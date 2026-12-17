@@ -24,8 +24,14 @@
   text-transform: uppercase;
 }
 
+.actions {
+  display: flex;
+  gap: 2px;
+}
+
 .body {
+  display: flex;
   flex: 1;
+  flex-direction: column;
   min-height: 0;
-  overflow: auto;
 }
