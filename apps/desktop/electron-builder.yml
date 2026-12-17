@@ -35,6 +35,11 @@ mac:
   target: dmg
   category: public.app-category.developer-tools
 linux:
+  # Without this, the Linux executable takes the scoped package name, @trainlossdesktop.
+  executableName: trainloss
+  # Names the installed .desktop file after desktopName in package.json, which Electron
+  # also uses as the window's app ID, so desktops match windows to the launcher.
+  syncDesktopName: true
   target:
     - AppImage
     - deb
