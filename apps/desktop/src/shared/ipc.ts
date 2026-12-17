@@ -1,3 +1,4 @@
+import type { EngineCallResult, EngineStatus } from './engine';
 import type { SecretKey, Settings } from './settings';
 
 /**
@@ -78,12 +79,24 @@ export interface IpcRequests {
   /** Reports which secrets are stored. The values themselves stay in the main process. */
   'secrets:status': { args: []; result: Record<SecretKey, boolean> };
   'secrets:set': { args: [key: string, value: string | null]; result: void };
+  'engine:status': { args: []; result: EngineStatus };
+  'engine:call': {
+    args: [method: string, params: Record<string, unknown>];
+    result: EngineCallResult;
+  };
+  'engine:restart': { args: []; result: EngineStatus };
+  'engine:stop': { args: []; result: void };
+  'engine:install': { args: [packages: string[]]; result: boolean };
+  'output:history': { args: []; result: string[] };
 }
 
 export interface IpcEvents {
   'settings:changed': { payload: Settings };
   'workspace:changed': { payload: WorkspaceInfo | null };
   'fs:changed': { payload: { paths: string[] } };
+  'engine:status': { payload: EngineStatus };
+  'engine:notification': { payload: { method: string; params: unknown } };
+  'output:append': { payload: { lines: string[] } };
 }
 
 export type RequestChannel = keyof IpcRequests;
@@ -112,12 +125,21 @@ const REQUESTS: Record<RequestChannel, true> = {
   'settings:set': true,
   'secrets:status': true,
   'secrets:set': true,
+  'engine:status': true,
+  'engine:call': true,
+  'engine:restart': true,
+  'engine:stop': true,
+  'engine:install': true,
+  'output:history': true,
 };
 
 const EVENTS: Record<EventChannel, true> = {
   'settings:changed': true,
   'workspace:changed': true,
   'fs:changed': true,
+  'engine:status': true,
+  'engine:notification': true,
+  'output:append': true,
 };
 
 export const REQUEST_CHANNELS = Object.keys(REQUESTS) as RequestChannel[];

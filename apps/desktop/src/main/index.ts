@@ -1,5 +1,6 @@
 import { join, resolve } from 'node:path';
 import { app, BrowserWindow } from 'electron';
+import { engine } from './engine/engine';
 import { registerIpc } from './ipc';
 import { handleAppScheme, registerAppScheme } from './protocol';
 import { applySecurityDefaults } from './security';
@@ -39,6 +40,8 @@ if (!app.requestSingleInstanceLock()) {
       if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
     });
   });
+
+  app.on('will-quit', () => engine.stop());
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();

@@ -1,6 +1,10 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { IpcRequests, Platform, RequestChannel } from '@shared/ipc';
+import { isAllowedEngineMethod } from '@shared/engine';
 import { showContextMenu } from './context-menu';
+import { engine } from './engine/engine';
+import { installPackages } from './engine/install';
+import { outputHistory } from './output';
 import { APP_ORIGIN } from './protocol';
 import { secretStatus, setSecret } from './secrets';
 import { openExternal } from './security';
@@ -90,4 +94,16 @@ export function registerIpc(): void {
   handle('settings:set', (_context, key, value) => setSetting(key, value));
   handle('secrets:status', () => secretStatus());
   handle('secrets:set', (_context, key, value) => setSecret(key, value));
+
+  handle('engine:status', () => engine.status);
+  handle('engine:call', (_context, method, params) => {
+    if (!isAllowedEngineMethod(method)) {
+      return { ok: false, code: -32601, message: `Method not allowed: ${method}` };
+    }
+    return engine.call(method, params ?? {});
+  });
+  handle('engine:restart', () => engine.restart());
+  handle('engine:stop', () => engine.stop());
+  handle('engine:install', (_context, packages) => installPackages(packages));
+  handle('output:history', () => outputHistory());
 }
