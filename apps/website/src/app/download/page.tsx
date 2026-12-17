@@ -54,7 +54,7 @@ export default function DownloadPage() {
         <ul>
           <li>Windows: an NSIS installer</li>
           <li>macOS: a disk image</li>
-          <li>Linux: an AppImage and a deb package</li>
+          <li>Linux: an AppImage</li>
         </ul>
       </div>
     </article>

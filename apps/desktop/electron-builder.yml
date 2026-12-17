@@ -1,5 +1,6 @@
 # Packaging settings for electron-builder. `pnpm dist` builds the app and an installer for
-# the current operating system into release/.
+# the current operating system into release/. A deb target needs a homepage in
+# package.json, which the project does not have yet.
 appId: org.trainloss.desktop
 productName: TrainLoss
 copyright: Copyright 2026 The TrainLoss Authors
@@ -40,8 +41,5 @@ linux:
   # Names the installed .desktop file after desktopName in package.json, which Electron
   # also uses as the window's app ID, so desktops match windows to the launcher.
   syncDesktopName: true
-  target:
-    - AppImage
-    - deb
+  target: AppImage
   category: Development
-  maintainer: The TrainLoss Authors
