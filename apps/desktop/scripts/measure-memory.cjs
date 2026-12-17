@@ -8,8 +8,9 @@
 // and of each process the app started, such as the Python engine or a terminal shell.
 //
 // On Windows it prints the private working set, the figure in the Memory column of Task
-// Manager, and the commit size. On macOS and Linux it prints the resident set size, which
-// counts shared pages once for each process.
+// Manager, and the commit size. On Linux it prints the proportional set size, which splits
+// each shared page among the processes that map it, and the resident set size. On macOS it
+// prints the resident set size, which counts shared pages once for each process.
 
 const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -59,6 +60,16 @@ function windowsMemory(root, electronPids) {
     encoding: 'utf8',
   });
   return JSON.parse(output || '[]');
+}
+
+/** Proportional set size in bytes on Linux, or null where the kernel does not report it. */
+function proportional(pid) {
+  try {
+    const match = /^Pss:\s+(\d+) kB/m.exec(fs.readFileSync(`/proc/${pid}/smaps_rollup`, 'utf8'));
+    return match ? Number(match[1]) * 1024 : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Resident set sizes in bytes of the processes started by `root`, found with pgrep. */
@@ -118,8 +129,19 @@ function report() {
       name: types.get(metric.pid),
       workingSet: metric.memory.workingSetSize * 1024,
     }));
-    rows = [...electron, ...unixChildren(process.pid).filter((row) => !types.has(row.pid))];
+    // Chromium's zygote processes on Linux run the Electron binary but are not in getAppMetrics.
+    const binary = path.basename(process.execPath);
+    for (const row of unixChildren(process.pid)) {
+      if (types.has(row.pid)) continue;
+      if (row.name === binary) types.set(row.pid, 'Zygote');
+      electron.push({ ...row, name: types.get(row.pid) ?? row.name });
+    }
+    rows = electron;
     columns = [['Resident MB', 'workingSet']];
+    if (process.platform === 'linux') {
+      for (const row of rows) row.proportional = proportional(row.pid) ?? row.workingSet;
+      columns.unshift(['PSS MB', 'proportional']);
+    }
   }
   rows.sort((a, b) => Number(!types.has(a.pid)) - Number(!types.has(b.pid)));
   const total = (filter, name) =>
