@@ -3,6 +3,7 @@ import type { KeyboardEvent, MouseEvent } from 'react';
 import { useEditors, type EditorTab } from '../state/editors';
 import styles from './EditorArea.module.css';
 import { EditorHost } from './EditorHost';
+import { Shortcuts } from './Shortcuts';
 
 function Tab({ tab, active }: { tab: EditorTab; active: boolean }) {
   const activate = useEditors((state) => state.activate);
@@ -63,7 +64,7 @@ export function EditorArea() {
         </div>
       ) : null}
       <div className={styles.content} role={active ? 'tabpanel' : undefined}>
-        {active ? <EditorHost key={active.id} tab={active} /> : null}
+        {active ? <EditorHost key={active.id} tab={active} /> : <Shortcuts />}
       </div>
     </section>
   );

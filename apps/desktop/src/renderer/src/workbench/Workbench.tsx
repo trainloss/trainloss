@@ -1,3 +1,6 @@
+import { useEffect } from 'react';
+import { CommandPalette } from '../commands/CommandPalette';
+import { dispatchKeyboardEvent } from '../commands/registry';
 import { useLayout } from '../state/layout';
 import { ActivityBar } from './ActivityBar';
 import { AgentPanel } from './AgentPanel';
@@ -19,6 +22,14 @@ export function Workbench() {
   const agentVisible = useLayout((state) => state.agentVisible);
   const agentWidth = useLayout((state) => state.agentWidth);
   const setAgentWidth = useLayout((state) => state.setAgentWidth);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      dispatchKeyboardEvent(event);
+    };
+    window.addEventListener('keydown', onKeyDown, { capture: true });
+    return () => window.removeEventListener('keydown', onKeyDown, { capture: true });
+  }, []);
 
   return (
     <div className={styles.workbench}>
@@ -74,6 +85,7 @@ export function Workbench() {
         ) : null}
       </div>
       <StatusBar />
+      <CommandPalette />
     </div>
   );
 }

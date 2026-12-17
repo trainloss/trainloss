@@ -29,6 +29,8 @@ app.on('browser-window-created', (_event, window) => {
   window.setSize(width, height);
   window.webContents.once('did-finish-load', async () => {
     if (args.script) {
+      // Give the renderer time to mount before driving it.
+      await wait(500);
       const code = fs.readFileSync(path.resolve(args.script), 'utf8');
       await window.webContents.executeJavaScript(code, true);
     }

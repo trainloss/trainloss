@@ -1,0 +1,33 @@
+.list {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  transform: translate(-50%, -50%);
+  color: var(--ink-3);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 32px;
+}
+
+.row dt,
+.row dd {
+  margin: 0;
+}
+
+.row dt {
+  text-align: right;
+}
+
+.kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+}
