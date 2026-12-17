@@ -22,7 +22,8 @@ const sessions = new Map<number, Session>();
 const exitWaiters = new Set<() => void>();
 let lastId = 0;
 
-async function terminalEnv(): Promise<Record<string, string>> {
+/** The environment terminals and agent commands run with. */
+export async function terminalEnv(): Promise<Record<string, string>> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (value !== undefined) env[key] = value;

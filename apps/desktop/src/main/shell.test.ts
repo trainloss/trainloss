@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pythonFolders, shellCommand, virtualEnvRoot } from './shell';
+import { commandInvocation, pythonFolders, shellCommand, virtualEnvRoot } from './shell';
 
 describe('shellCommand', () => {
   it('uses the configured shell as given', () => {
@@ -40,5 +40,36 @@ describe('virtualEnvRoot', () => {
     );
     expect(root?.replaceAll('\\', '/')).toBe('/work/.venv');
     expect(virtualEnvRoot('/usr/bin/python3', () => false)).toBeNull();
+  });
+});
+
+describe('commandInvocation', () => {
+  it('runs PowerShell without a profile or prompts', () => {
+    expect(
+      commandInvocation({ file: 'powershell.exe', args: ['-NoLogo'] }, 'pip list', 'win32'),
+    ).toEqual({
+      file: 'powershell.exe',
+      args: ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', 'pip list'],
+    });
+  });
+
+  it('passes cmd command lines through as one string', () => {
+    expect(
+      commandInvocation({ file: 'C:/Windows/System32/cmd.exe', args: [] }, 'dir', 'win32'),
+    ).toEqual({
+      cmd: 'C:/Windows/System32/cmd.exe',
+      line: 'dir',
+    });
+  });
+
+  it('uses a login shell on macOS only', () => {
+    expect(commandInvocation({ file: '/bin/zsh', args: ['-l'] }, 'ls', 'darwin')).toEqual({
+      file: '/bin/zsh',
+      args: ['-lc', 'ls'],
+    });
+    expect(commandInvocation({ file: '/bin/bash', args: [] }, 'ls', 'linux')).toEqual({
+      file: '/bin/bash',
+      args: ['-c', 'ls'],
+    });
   });
 });
