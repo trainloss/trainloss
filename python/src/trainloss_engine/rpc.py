@@ -7,8 +7,8 @@ interleave. Logs go to standard error, which the desktop app shows in its Output
 
 from __future__ import annotations
 
-import io
 import json
+import os
 import sys
 import threading
 import traceback
@@ -132,16 +132,31 @@ def notify(method_name: str, params: dict[str, Any]) -> None:
         _server.notify(method_name, params)
 
 
+def protocol_streams() -> tuple[TextIO, TextIO]:
+    """Moves the protocol off the standard input and output.
+
+    The protocol reads and writes duplicates of the original handles, as UTF-8 with LF
+    line endings on every platform. Standard input then reads the null device and
+    standard output writes to standard error, so:
+
+    - output from native code cannot corrupt the protocol stream;
+    - native code that inspects standard input while it loads does not wait for the
+      protocol's blocking read. On Windows a pending synchronous read on a pipe holds up
+      other calls on it, which made importing SciPy wait for the next request.
+    """
+    sys.stdout.flush()
+    reader = open(os.dup(0), encoding="utf-8")  # noqa: SIM115
+    writer = open(os.dup(1), "w", encoding="utf-8", newline="\n")  # noqa: SIM115
+    null = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(null, 0)
+    os.close(null)
+    os.dup2(2, 1)
+    sys.stdout = sys.stderr
+    return reader, writer
+
+
 def serve_stdio() -> None:
     global _server
-    stdin = sys.stdin
-    stdout = sys.stdout
-    # The protocol needs UTF-8 and \n line endings regardless of the platform defaults.
-    if isinstance(stdin, io.TextIOWrapper):
-        stdin.reconfigure(encoding="utf-8")
-    if isinstance(stdout, io.TextIOWrapper):
-        stdout.reconfigure(encoding="utf-8", newline="\n")
-    # Anything a library prints must not corrupt the protocol stream.
-    sys.stdout = sys.stderr
-    _server = Server(stdin, stdout)
+    reader, writer = protocol_streams()
+    _server = Server(reader, writer)
     _server.serve()

@@ -63,3 +63,42 @@ def test_engine_process_answers_system_info() -> None:
     assert response["id"] == 1
     assert response["result"]["python"]["executable"]
     assert "system.info" in response["result"]["methods"]
+
+
+# Registers a method that writes to the standard handles the way native code would, then
+# serves the protocol over the process's real stdin and stdout.
+NATIVE_SCRIPT = """
+import os
+from trainloss_engine.rpc import method, serve_stdio
+
+@method("test.native")
+def native() -> dict:
+    os.write(1, b"printed by native code")
+    # Standard input is the null device, so this returns at once instead of
+    # reading the protocol pipe.
+    return {"stdin": os.read(0, 1).decode()}
+
+serve_stdio()
+"""
+
+
+def test_standard_handles_do_not_touch_the_protocol() -> None:
+    source = Path(__file__).resolve().parents[1] / "src"
+    env = {**os.environ, "PYTHONPATH": str(source)}
+    requests = [
+        json.dumps({"jsonrpc": "2.0", "id": 1, "method": "test.native"}),
+        json.dumps({"jsonrpc": "2.0", "id": 2, "method": "test.native"}),
+    ]
+    completed = subprocess.run(
+        [sys.executable, "-c", NATIVE_SCRIPT],
+        input="\n".join(requests) + "\n",
+        capture_output=True,
+        text=True,
+        env=env,
+        timeout=60,
+        check=True,
+    )
+    responses = [json.loads(line) for line in completed.stdout.splitlines()]
+    assert sorted(response["id"] for response in responses) == [1, 2]
+    assert all(response["result"] == {"stdin": ""} for response in responses)
+    assert "printed by native code" in completed.stderr

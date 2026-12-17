@@ -2,7 +2,9 @@
 
 The Python process behind the TrainLoss desktop app. The app starts it with the Python
 interpreter chosen in Settings and talks to it with JSON-RPC 2.0 over standard input and
-output, one message per line.
+output, one message per line. At startup the engine moves the protocol to duplicates of
+those handles and points the originals at the null device and standard error, so output
+from native code cannot reach the protocol stream.
 
 The engine starts on a bare Python 3.10 or newer. Each feature imports its packages when
 it is first used and reports the missing package otherwise:
