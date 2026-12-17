@@ -1,0 +1,173 @@
+import {
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
+import { basename, join } from 'node:path';
+import { BrowserWindow, dialog, shell } from 'electron';
+import type { DirEntry, FileContent, WorkspaceInfo } from '@shared/ipc';
+import { broadcast } from './broadcast';
+import { JsonStore } from './json-store';
+import { resolveInside } from './paths';
+import { TreeWatcher } from './watcher';
+
+const MAX_RECENT = 10;
+const MAX_TEXT_BYTES = 10 * 1024 * 1024;
+const HIDDEN_NAMES = new Set(['.git', '.DS_Store', 'Thumbs.db']);
+
+interface WorkspaceState {
+  recent: string[];
+  last: string | null;
+}
+
+const store = new JsonStore<WorkspaceState>('workspaces', { recent: [], last: null });
+
+let current: WorkspaceInfo | null = null;
+let watcher: TreeWatcher | null = null;
+
+export function currentWorkspace(): WorkspaceInfo | null {
+  return current;
+}
+
+function requireRoot(): string {
+  if (!current) throw new Error('No folder is open');
+  return current.root;
+}
+
+/** Resolves a path for a file operation, refusing anything outside the open folder. */
+export async function workspacePath(path: string): Promise<string> {
+  return resolveInside(requireRoot(), path);
+}
+
+async function activate(folder: string): Promise<WorkspaceInfo> {
+  const root = await realpath(folder);
+  if (!(await stat(root)).isDirectory()) throw new Error(`Not a folder: ${folder}`);
+
+  watcher?.stop();
+  current = { root, name: basename(root) || root };
+  watcher = new TreeWatcher(root, (paths) => broadcast('fs:changed', { paths }));
+  watcher.start();
+
+  await store.update((state) => ({
+    recent: [root, ...state.recent.filter((entry) => entry !== root)].slice(0, MAX_RECENT),
+    last: root,
+  }));
+  broadcast('workspace:changed', current);
+  return current;
+}
+
+export async function openWorkspace(path?: string): Promise<WorkspaceInfo | null> {
+  if (path) {
+    const { recent } = await store.read();
+    if (!recent.includes(path)) throw new Error('Only recent folders can be opened by path');
+    return activate(path);
+  }
+  const window = BrowserWindow.getFocusedWindow();
+  const options: Electron.OpenDialogOptions = { properties: ['openDirectory', 'createDirectory'] };
+  const result = window
+    ? await dialog.showOpenDialog(window, options)
+    : await dialog.showOpenDialog(options);
+  const [folder] = result.filePaths;
+  if (result.canceled || !folder) return null;
+  return activate(folder);
+}
+
+export async function restoreLastWorkspace(): Promise<void> {
+  const { last } = await store.read();
+  if (!last) return;
+  try {
+    await activate(last);
+  } catch {
+    await store.update((state) => ({ ...state, last: null }));
+  }
+}
+
+export async function closeWorkspace(): Promise<void> {
+  watcher?.stop();
+  watcher = null;
+  current = null;
+  await store.update((state) => ({ ...state, last: null }));
+  broadcast('workspace:changed', null);
+}
+
+export async function recentWorkspaces(): Promise<string[]> {
+  return (await store.read()).recent;
+}
+
+export async function listDirectory(dir: string): Promise<DirEntry[]> {
+  const resolved = await workspacePath(dir);
+  const entries = await readdir(resolved, { withFileTypes: true });
+  return entries
+    .filter((entry) => !HIDDEN_NAMES.has(entry.name))
+    .map<DirEntry>((entry) => ({
+      name: entry.name,
+      path: join(resolved, entry.name),
+      kind: entry.isDirectory() ? 'directory' : 'file',
+    }))
+    .sort((a, b) => {
+      if (a.kind !== b.kind) return a.kind === 'directory' ? -1 : 1;
+      return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+    });
+}
+
+async function looksBinary(path: string): Promise<boolean> {
+  const handle = await open(path, 'r');
+  try {
+    const buffer = Buffer.alloc(8192);
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+    return buffer.subarray(0, bytesRead).includes(0);
+  } finally {
+    await handle.close();
+  }
+}
+
+export async function readTextFile(path: string): Promise<FileContent> {
+  const resolved = await workspacePath(path);
+  const info = await stat(resolved);
+  if (info.size > MAX_TEXT_BYTES) {
+    throw new Error(`File is larger than ${MAX_TEXT_BYTES / 1024 / 1024} MB`);
+  }
+  if (await looksBinary(resolved)) throw new Error('File is binary');
+  const text = await readFile(resolved, 'utf8');
+  return { path: resolved, text, size: info.size, mtimeMs: info.mtimeMs };
+}
+
+export async function writeTextFile(path: string, text: string): Promise<{ mtimeMs: number }> {
+  const resolved = await workspacePath(path);
+  await writeFile(resolved, text, 'utf8');
+  return { mtimeMs: (await stat(resolved)).mtimeMs };
+}
+
+export async function createEntry(path: string, kind: 'file' | 'directory'): Promise<void> {
+  const resolved = await workspacePath(path);
+  if (kind === 'directory') {
+    await mkdir(resolved);
+  } else {
+    await writeFile(resolved, '', { flag: 'wx' });
+  }
+}
+
+export async function renameEntry(from: string, to: string): Promise<void> {
+  const source = await workspacePath(from);
+  const target = await workspacePath(to);
+  try {
+    await stat(target);
+    throw new Error(`${basename(target)} already exists`);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+  await rename(source, target);
+}
+
+export async function trashEntry(path: string): Promise<void> {
+  await shell.trashItem(await workspacePath(path));
+}
+
+export async function revealEntry(path: string): Promise<void> {
+  shell.showItemInFolder(await workspacePath(path));
+}

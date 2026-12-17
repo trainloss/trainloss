@@ -12,20 +12,90 @@ export interface AppInfo {
   versions: { electron: string; chrome: string; node: string };
 }
 
+export interface WorkspaceInfo {
+  root: string;
+  name: string;
+}
+
+export interface DirEntry {
+  name: string;
+  path: string;
+  kind: 'file' | 'directory';
+}
+
+export interface FileContent {
+  path: string;
+  text: string;
+  size: number;
+  mtimeMs: number;
+}
+
+export interface MenuItemSpec {
+  id: string;
+  label: string;
+  enabled?: boolean;
+  accelerator?: string;
+}
+
+/** A separator between groups of menu items. */
+export const MENU_SEPARATOR = '-';
+
 export interface IpcRequests {
   'app:info': { args: []; result: AppInfo };
+  'workspace:current': { args: []; result: WorkspaceInfo | null };
+  'workspace:recent': { args: []; result: string[] };
+  /** Opens a folder picker when no path is given; a given path must be a recent workspace. */
+  'workspace:open': { args: [path?: string]; result: WorkspaceInfo | null };
+  'workspace:close': { args: []; result: void };
+  'fs:list': { args: [dir: string]; result: DirEntry[] };
+  'fs:read': { args: [path: string]; result: FileContent };
+  'fs:write': { args: [path: string, text: string]; result: { mtimeMs: number } };
+  'fs:create': { args: [path: string, kind: 'file' | 'directory']; result: void };
+  'fs:rename': { args: [from: string, to: string]; result: void };
+  'fs:trash': { args: [path: string]; result: void };
+  'shell:reveal': { args: [path: string]; result: void };
+  'shell:openExternal': { args: [url: string]; result: void };
+  'clipboard:write': { args: [text: string]; result: void };
+  'menu:context': {
+    args: [items: (MenuItemSpec | typeof MENU_SEPARATOR)[]];
+    result: string | null;
+  };
 }
 
 export interface IpcEvents {
-  'app:ping': { payload: number };
+  'workspace:changed': { payload: WorkspaceInfo | null };
+  'fs:changed': { payload: { paths: string[] } };
 }
 
 export type RequestChannel = keyof IpcRequests;
 export type EventChannel = keyof IpcEvents;
 
-export const REQUEST_CHANNELS = ['app:info'] as const satisfies readonly RequestChannel[];
+// Records rather than arrays so the compiler reports a channel that is missing here.
+const REQUESTS: Record<RequestChannel, true> = {
+  'app:info': true,
+  'workspace:current': true,
+  'workspace:recent': true,
+  'workspace:open': true,
+  'workspace:close': true,
+  'fs:list': true,
+  'fs:read': true,
+  'fs:write': true,
+  'fs:create': true,
+  'fs:rename': true,
+  'fs:trash': true,
+  'shell:reveal': true,
+  'shell:openExternal': true,
+  'clipboard:write': true,
+  'menu:context': true,
+};
 
-export const EVENT_CHANNELS = ['app:ping'] as const satisfies readonly EventChannel[];
+const EVENTS: Record<EventChannel, true> = {
+  'workspace:changed': true,
+  'fs:changed': true,
+};
+
+export const REQUEST_CHANNELS = Object.keys(REQUESTS) as RequestChannel[];
+export const EVENT_CHANNELS = Object.keys(EVENTS) as EventChannel[];
 
 export interface TrainLossBridge {
   platform: Platform;

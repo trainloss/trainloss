@@ -1,9 +1,17 @@
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { app, BrowserWindow } from 'electron';
 import { registerIpc } from './ipc';
 import { handleAppScheme, registerAppScheme } from './protocol';
 import { applySecurityDefaults } from './security';
 import { createMainWindow } from './window';
+import { restoreLastWorkspace } from './workspace';
+
+app.setName('TrainLoss');
+
+// `--user-data-dir=<path>` keeps settings and state in a separate folder, which tests
+// and screenshots use to start from a known state.
+const userDataArg = process.argv.find((arg) => arg.startsWith('--user-data-dir='));
+if (userDataArg) app.setPath('userData', resolve(userDataArg.slice('--user-data-dir='.length)));
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -17,11 +25,12 @@ if (!app.requestSingleInstanceLock()) {
     window.focus();
   });
 
-  void app.whenReady().then(() => {
+  void app.whenReady().then(async () => {
     if (process.platform === 'win32') app.setAppUserModelId('dev.trainloss.desktop');
     applySecurityDefaults();
     handleAppScheme(join(__dirname, '../renderer'));
     registerIpc();
+    await restoreLastWorkspace();
     createMainWindow();
 
     app.on('activate', () => {

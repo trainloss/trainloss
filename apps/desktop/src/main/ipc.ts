@@ -1,8 +1,28 @@
-import { app, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { IpcRequests, Platform, RequestChannel } from '@shared/ipc';
+import { showContextMenu } from './context-menu';
 import { APP_ORIGIN } from './protocol';
+import { openExternal } from './security';
+import {
+  closeWorkspace,
+  createEntry,
+  currentWorkspace,
+  listDirectory,
+  openWorkspace,
+  readTextFile,
+  recentWorkspaces,
+  renameEntry,
+  revealEntry,
+  trashEntry,
+  writeTextFile,
+} from './workspace';
+
+interface HandlerContext {
+  window: BrowserWindow | null;
+}
 
 type Handler<C extends RequestChannel> = (
+  context: HandlerContext,
   ...args: IpcRequests[C]['args']
 ) => IpcRequests[C]['result'] | Promise<IpcRequests[C]['result']>;
 
@@ -16,7 +36,8 @@ function isTrustedSender(event: IpcMainInvokeEvent): boolean {
 export function handle<C extends RequestChannel>(channel: C, handler: Handler<C>): void {
   ipcMain.handle(channel, (event, ...args) => {
     if (!isTrustedSender(event)) throw new Error('Untrusted sender');
-    return handler(...(args as IpcRequests[C]['args']));
+    const context = { window: BrowserWindow.fromWebContents(event.sender) };
+    return handler(context, ...(args as IpcRequests[C]['args']));
   });
 }
 
@@ -30,4 +51,22 @@ export function registerIpc(): void {
       node: process.versions.node,
     },
   }));
+
+  handle('workspace:current', () => currentWorkspace());
+  handle('workspace:recent', () => recentWorkspaces());
+  handle('workspace:open', (_context, path) => openWorkspace(path));
+  handle('workspace:close', () => closeWorkspace());
+
+  handle('fs:list', (_context, dir) => listDirectory(dir));
+  handle('fs:read', (_context, path) => readTextFile(path));
+  handle('fs:write', (_context, path, text) => writeTextFile(path, text));
+  handle('fs:create', (_context, path, kind) => createEntry(path, kind));
+  handle('fs:rename', (_context, from, to) => renameEntry(from, to));
+  handle('fs:trash', (_context, path) => trashEntry(path));
+
+  handle('shell:reveal', (_context, path) => revealEntry(path));
+  handle('shell:openExternal', (_context, url) => openExternal(url));
+  handle('clipboard:write', (_context, text) => clipboard.writeText(text));
+
+  handle('menu:context', ({ window }, items) => (window ? showContextMenu(window, items) : null));
 }
