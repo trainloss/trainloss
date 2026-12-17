@@ -187,3 +187,21 @@ def matrix(
         "data": encode(means),
         "rms": encode(rms),
     }
+
+
+MAX_ROWS = 256
+
+
+@method("weights.rows")
+def rows(source: dict[str, Any], file: str, name: str, indices: list[int]) -> dict[str, Any]:
+    """Selected rows of a 2D tensor, such as the embedding vectors of some tokens."""
+    if not indices or len(indices) > MAX_ROWS:
+        raise EngineError(f"Request between 1 and {MAX_ROWS} rows", INVALID_PARAMS)
+    opened = open_source(source)
+    info = tensor_info(opened, file, name)
+    if len(info.shape) != 2:
+        raise EngineError(f"{name} is not a matrix", INVALID_PARAMS)
+    if any(not 0 <= index < info.shape[0] for index in indices):
+        raise EngineError("Row index out of range", INVALID_PARAMS)
+    values = to_float32(opened.read_rows(file, info, list(indices)), info.dtype)
+    return {"count": len(indices), "width": int(info.shape[1]), "data": encode(values)}

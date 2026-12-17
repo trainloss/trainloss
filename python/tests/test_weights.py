@@ -112,3 +112,13 @@ def test_rejects_files_outside_the_folder(model: dict[str, str]) -> None:
 def test_reports_unknown_tensors(model: dict[str, str]) -> None:
     with pytest.raises(EngineError, match="No tensor named missing"):
         weights.stats(model, [{"file": "model.safetensors", "name": "missing"}])
+
+
+def test_rows_returns_selected_rows(model: dict[str, str]) -> None:
+    rng = np.random.default_rng(0)
+    expected = rng.normal(size=(6, 8)).astype(np.float32)
+    result = weights.rows(model, "model.safetensors", "dense.weight", [4, 1])
+    assert result["width"] == 8
+    assert decode(result["data"]).reshape(2, 8) == pytest.approx(expected[[4, 1]])
+    with pytest.raises(EngineError, match="out of range"):
+        weights.rows(model, "model.safetensors", "dense.weight", [6])

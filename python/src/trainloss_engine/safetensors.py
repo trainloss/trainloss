@@ -12,6 +12,7 @@ import struct
 import threading
 import urllib.request
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -105,6 +106,10 @@ class Source:
         """Returns the tensor's stored values with its shape, before widening."""
         raise NotImplementedError
 
+    def read_rows(self, file: str, info: TensorInfo, rows: list[int]) -> np.ndarray:
+        """Returns selected rows of a 2D tensor, before widening."""
+        return np.asarray(self.read(file, info)[rows])
+
 
 class LocalSource(Source):
     def __init__(self, folder: str) -> None:
@@ -189,6 +194,22 @@ class HubSource(Source):
                     _, dropped = self._cache.popitem(last=False)
                     self._cached_bytes -= len(dropped)
         return np.frombuffer(raw, dtype=DTYPES[info.dtype]).reshape(info.shape)
+
+    def read_rows(self, file: str, info: TensorInfo, rows: list[int]) -> np.ndarray:
+        """Fetches each row with its own range request instead of the whole tensor."""
+        header = self.header(file)
+        dtype = np.dtype(DTYPES[info.dtype])
+        width = info.count // info.shape[0]
+        row_bytes = width * dtype.itemsize
+        base = header.data_start + info.start
+
+        def fetch(row: int) -> bytes:
+            start = base + row * row_bytes
+            return self._get(file, start, start + row_bytes - 1)
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            chunks = list(pool.map(fetch, rows))
+        return np.frombuffer(b"".join(chunks), dtype=dtype).reshape(len(rows), width)
 
 
 _sources: dict[tuple[str, ...], Source] = {}
