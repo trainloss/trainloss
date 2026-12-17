@@ -181,7 +181,7 @@ def main() -> None:
         optimizer.load_state_dict(state["optimizer"])
         step = state["step"]
         generator.set_state(state["generator"])
-    print(f"{model.parameter_count():,} parameters on {device}")
+    print(f"{model.parameter_count():,} parameters on {device}", flush=True)
 
     train_data = TokenFile(data / "train.bin", meta["dtype"], config.block_size, device)
     val_data = TokenFile(data / "val.bin", meta["dtype"], config.block_size, device)
@@ -234,14 +234,16 @@ def main() -> None:
                 tokens=step * tokens_per_step,
                 tokens_per_second=speed,
             )
-            print(f"step {step}  loss {loss_value:.4f}  lr {lr:.2e}  {speed:,.0f} tok/s")
+            print(
+                f"step {step}  loss {loss_value:.4f}  lr {lr:.2e}  {speed:,.0f} tok/s", flush=True
+            )
             started = time.perf_counter()
             window_tokens = 0
         paused = False
         if step % config.eval_interval == 0 or step == config.max_steps:
             eval_loss = evaluate(forward, val_data, config, autocast)
             metrics.log(step=step, **{"eval/loss": eval_loss})
-            print(f"step {step}  eval loss {eval_loss:.4f}")
+            print(f"step {step}  eval loss {eval_loss:.4f}", flush=True)
             paused = True
         if step % config.save_interval == 0 or step == config.max_steps:
             save()
