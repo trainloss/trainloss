@@ -1,0 +1,6 @@
+torch>=2.1
+numpy
+safetensors
+transformers>=4.46
+# Needed only to read .parquet files.
+pyarrow
