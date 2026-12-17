@@ -5,7 +5,7 @@ import type { ModelFile, ModelInfo, ModelTensor } from '@shared/models';
 import { readLocalHeader } from './safetensors';
 
 const MAX_CONFIG_BYTES = 5 * 1024 * 1024;
-const SKIP_DIRS = new Set([
+export const SKIP_DIRS = new Set([
   'node_modules',
   '.git',
   '.venv',

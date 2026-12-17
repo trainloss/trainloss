@@ -131,3 +131,116 @@
 .table tbody tr:hover {
   background: var(--hover);
 }
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.control {
+  display: grid;
+  gap: 4px;
+  min-width: 200px;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.control select {
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--ink);
+}
+
+.measures {
+  display: flex;
+  gap: 2px;
+  margin: -4px 0 12px;
+}
+
+.measures button {
+  height: 22px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.measures button[aria-selected='true'] {
+  background: var(--selected);
+  color: var(--ink);
+}
+
+.measures button:disabled {
+  opacity: 0.4;
+}
+
+.stale {
+  opacity: 0.55;
+  transition: opacity var(--duration-fast);
+}
+
+.note {
+  margin: 8px 0 0;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+.chart {
+  margin: 0;
+}
+
+.chart svg {
+  display: block;
+  width: 100%;
+  max-width: 880px;
+}
+
+.baseline {
+  stroke: var(--line-2);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.column {
+  fill: var(--chart-1);
+}
+
+.columnActive {
+  fill: var(--chart-1);
+  filter: brightness(1.25);
+}
+
+.hit {
+  fill: transparent;
+}
+
+.tick {
+  fill: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+.caption {
+  margin-top: 6px;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.caption strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.error {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  margin-top: 12px;
+}

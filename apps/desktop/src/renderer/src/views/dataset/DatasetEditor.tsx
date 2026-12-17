@@ -1,46 +1,19 @@
 import { formatDatasetSize, type DocumentedDataset } from '@trainloss/models';
 import { invoke } from '../../lib/bridge';
 import { EmptyState } from '../../ui/EmptyState';
-import { compositionRows, documentedDataset, type CompositionRow } from './composition';
+import { Bars } from './Bars';
+import {
+  CATALOG_PREFIX,
+  compositionRows,
+  documentedDataset,
+  formatShare,
+  type CompositionRow,
+} from './composition';
+import { LocalDataset } from './LocalDataset';
 import styles from './DatasetEditor.module.css';
-
-function share(value: number): string {
-  if (value < 0.001) return '<0.1%';
-  return `${(value * 100).toFixed(value < 0.1 ? 1 : 0)}%`;
-}
 
 function documents(value: number): string {
   return formatDatasetSize(value, 'documents').replace(' documents', '');
-}
-
-/** One bar per component, longest first, with the size and share written out. */
-function CompositionBars({
-  dataset,
-  rows,
-}: {
-  dataset: DocumentedDataset;
-  rows: CompositionRow[];
-}) {
-  const largest = rows[0]?.share ?? 1;
-  return (
-    <ol className={styles.bars} aria-label={`${dataset.measure} by component`}>
-      {rows.map((row) => (
-        <li key={row.name}>
-          <span className={styles.barLabel} title={row.name}>
-            {row.name}
-          </span>
-          <span className={styles.barTrack}>
-            <span
-              className={styles.bar}
-              style={{ width: `${Math.max(0.5, (row.share / largest) * 100)}%` }}
-            />
-          </span>
-          <span className={styles.barValue}>{formatDatasetSize(row.size, dataset.unit)}</span>
-          <span className={styles.barShare}>{share(row.share)}</span>
-        </li>
-      ))}
-    </ol>
-  );
 }
 
 function CompositionTable({
@@ -70,8 +43,8 @@ function CompositionTable({
           <tr key={row.name}>
             <th scope="row">{row.name}</th>
             <td>{formatDatasetSize(row.size, dataset.unit)}</td>
-            <td>{share(row.share)}</td>
-            {hasWeight ? <td>{row.weight === undefined ? '' : share(row.weight)}</td> : null}
+            <td>{formatShare(row.share)}</td>
+            {hasWeight ? <td>{row.weight === undefined ? '' : formatShare(row.weight)}</td> : null}
             {hasEpochs ? <td>{row.epochs ?? ''}</td> : null}
             {hasDocuments ? (
               <td>{row.documents === undefined ? '' : documents(row.documents)}</td>
@@ -129,7 +102,11 @@ function Documented({ dataset }: { dataset: DocumentedDataset }) {
       {rows.length > 1 ? (
         <section className={styles.section}>
           <h3 className={styles.heading}>{dataset.measure} by component</h3>
-          <CompositionBars dataset={dataset} rows={rows} />
+          <Bars
+            label={`${dataset.measure} by component`}
+            rows={rows.map((row) => ({ name: row.name, value: row.size, share: row.share }))}
+            format={(value) => formatDatasetSize(value, dataset.unit)}
+          />
         </section>
       ) : null}
       <section className={styles.section}>
@@ -141,7 +118,10 @@ function Documented({ dataset }: { dataset: DocumentedDataset }) {
 }
 
 export function DatasetEditor({ source }: { source: string }) {
-  const dataset = documentedDataset(source);
-  if (!dataset) return <EmptyState message="Dataset not found" />;
-  return <Documented dataset={dataset} />;
+  if (source.startsWith(CATALOG_PREFIX)) {
+    const dataset = documentedDataset(source);
+    if (!dataset) return <EmptyState message="Dataset not found" />;
+    return <Documented dataset={dataset} />;
+  }
+  return <LocalDataset path={source} />;
 }

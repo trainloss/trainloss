@@ -3,6 +3,7 @@ import type { IpcRequests, Platform, RequestChannel } from '@shared/ipc';
 import { isAllowedEngineMethod } from '@shared/engine';
 import { showContextMenu } from './context-menu';
 import { engine } from './engine/engine';
+import { chooseDataset, recentDatasets, scanDatasets } from './datasets';
 import { checkEngineParams } from './engine/params';
 import { installPackages } from './engine/install';
 import { chooseModelFolder, inspectModel, recentModels, scanModels } from './models';
@@ -119,4 +120,8 @@ export function registerIpc(): void {
   handle('models:open', () => chooseModelFolder());
   handle('models:recent', () => recentModels());
   handle('models:scan', () => scanModels());
+
+  handle('datasets:open', (_context, kind) => chooseDataset(kind === 'folder' ? 'folder' : 'file'));
+  handle('datasets:recent', () => recentDatasets());
+  handle('datasets:scan', () => scanDatasets());
 }

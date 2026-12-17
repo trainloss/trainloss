@@ -96,6 +96,9 @@ export interface IpcRequests {
     args: [];
     result: { workspace: string[]; cache: { repo: string; path: string }[] };
   };
+  'datasets:open': { args: [kind: 'file' | 'folder']; result: string | null };
+  'datasets:recent': { args: []; result: string[] };
+  'datasets:scan': { args: []; result: string[] };
 }
 
 export interface IpcEvents {
@@ -143,6 +146,9 @@ const REQUESTS: Record<RequestChannel, true> = {
   'models:open': true,
   'models:recent': true,
   'models:scan': true,
+  'datasets:open': true,
+  'datasets:recent': true,
+  'datasets:scan': true,
 };
 
 const EVENTS: Record<EventChannel, true> = {

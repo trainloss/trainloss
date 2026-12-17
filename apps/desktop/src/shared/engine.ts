@@ -21,6 +21,7 @@ export const ENGINE_NAMESPACES = [
   'weights',
   'tokenizer',
   'inference',
+  'dataset',
   'notebook',
 ];
 
@@ -33,6 +34,7 @@ export function isAllowedEngineMethod(method: string): boolean {
 export const INSTALLABLE_PACKAGES = [
   'numpy',
   'tokenizers',
+  'pyarrow',
   'torch',
   'transformers',
   'safetensors',

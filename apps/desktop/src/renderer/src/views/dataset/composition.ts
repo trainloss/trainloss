@@ -29,3 +29,8 @@ export function compositionRows(dataset: DocumentedDataset): CompositionRow[] {
     .sort((a, b) => b.size - a.size)
     .map((part) => ({ ...part, share: part.size / sum }));
 }
+
+export function formatShare(value: number): string {
+  if (value < 0.001) return '<0.1%';
+  return `${(value * 100).toFixed(value < 0.1 ? 1 : 0)}%`;
+}

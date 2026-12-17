@@ -14,7 +14,7 @@ import { notifyError } from '../../state/notifications';
 import { useWorkspace } from '../../state/workspace';
 import { Button } from '../../ui/Button';
 import { IconButton } from '../../ui/IconButton';
-import { Item, Section } from '../../ui/SideList';
+import { Item, Section, SideView } from '../../ui/SideList';
 import styles from './ModelsView.module.css';
 
 const LANDMARKS = LANDMARK_MODELS.map((model) => ({
@@ -90,16 +90,18 @@ export function ModelsView() {
   };
 
   return (
-    <div className={styles.view}>
-      <div className={styles.actions}>
-        <IconButton label="Open model folder" size="sm" onClick={() => void openFolder()}>
-          <FolderOpen size={14} strokeWidth={1.8} />
-        </IconButton>
-        <IconButton label="Refresh" size="sm" onClick={refresh}>
-          <RefreshCw size={13} strokeWidth={1.8} />
-        </IconButton>
-      </div>
-
+    <SideView
+      actions={
+        <>
+          <IconButton label="Open model folder" size="sm" onClick={() => void openFolder()}>
+            <FolderOpen size={14} strokeWidth={1.8} />
+          </IconButton>
+          <IconButton label="Refresh" size="sm" onClick={refresh}>
+            <RefreshCw size={13} strokeWidth={1.8} />
+          </IconButton>
+        </>
+      }
+    >
       <HubForm />
 
       {workspace && scan?.workspace.length ? (
@@ -142,6 +144,6 @@ export function ModelsView() {
           />
         ))}
       </Section>
-    </div>
+    </SideView>
   );
 }

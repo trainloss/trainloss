@@ -8,24 +8,15 @@ import {
 } from '@trainloss/models';
 import type { ElementTarget } from '@trainloss/viz';
 
-export const count = (value: number) => value.toLocaleString('en-US');
+import { count } from '../../lib/format';
+
+export { count, formatBytes } from '../../lib/format';
 
 /** Shows round token counts compactly and others in full. */
 export function formatTokens(value: number): string {
   if (value % 1e12 === 0) return `${value / 1e12}T`;
   if (value % 1e9 === 0) return `${value / 1e9}B`;
   return count(value);
-}
-
-export function formatBytes(bytes: number): string {
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  let value = bytes;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return `${value >= 100 || unit === 0 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`;
 }
 
 const MATRIX_NAMES: Record<string, string> = {

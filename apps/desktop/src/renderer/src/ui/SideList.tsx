@@ -1,6 +1,16 @@
 import type { ReactNode } from 'react';
 import styles from './SideList.module.css';
 
+/** A side view's body, with icon actions placed in the view's header. */
+export function SideView({ actions, children }: { actions?: ReactNode; children: ReactNode }) {
+  return (
+    <div className={styles.view}>
+      {actions ? <div className={styles.actions}>{actions}</div> : null}
+      {children}
+    </div>
+  );
+}
+
 /** A titled list in a side view. */
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
