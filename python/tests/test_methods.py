@@ -37,3 +37,13 @@ def test_weights_report_missing_numpy() -> None:
     )
     assert '"code": -32001' in completed.stdout
     assert "numpy" in completed.stdout
+
+
+def test_optional_modules_list_every_method() -> None:
+    """The fallback for a missing package must cover each method its module defines."""
+    from trainloss_engine import methods, rpc
+
+    registered = set(rpc._methods)
+    for module, (_package, _feature, names) in methods.OPTIONAL_MODULES.items():
+        defined = {name for name in registered if name.startswith(f"{module}.")}
+        assert defined == set(names), module

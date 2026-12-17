@@ -17,8 +17,9 @@ OPTIONAL_MODULES: dict[str, tuple[str, str, list[str]]] = {
     "weights": (
         "numpy",
         "Weight statistics",
-        ["weights.stats", "weights.unitNorms", "weights.matrix"],
+        ["weights.stats", "weights.unitNorms", "weights.matrix", "weights.rows"],
     ),
+    "tokenizer": ("tokenizers", "Tokenizer traces", ["tokenizer.info", "tokenizer.trace"]),
 }
 
 
