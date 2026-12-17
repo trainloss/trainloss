@@ -105,7 +105,7 @@ def _load(source: dict[str, Any], file: str, name: str) -> tuple[Source, TensorI
 
 
 @method("weights.stats")
-def stats(source: dict[str, Any], tensors: list[dict[str, str]], bins: int = 48) -> dict[str, Any]:
+def stats(source: dict[str, Any], tensors: list[dict[str, str]], bins: int = 64) -> dict[str, Any]:
     """Summary statistics and a histogram for each requested tensor."""
     if not 2 <= bins <= 512:
         raise EngineError("bins must be between 2 and 512", INVALID_PARAMS)
@@ -151,7 +151,7 @@ def _bin_edges(size: int, bins: int) -> np.ndarray:
 def matrix(
     source: dict[str, Any], file: str, name: str, rows: int = 96, cols: int = 96
 ) -> dict[str, Any]:
-    """Averages the tensor over a grid of blocks, keeping the sign of each block mean."""
+    """Splits the tensor into a grid of blocks and returns each block's mean and RMS."""
     if not (1 <= rows <= 1024 and 1 <= cols <= 1024):
         raise EngineError("rows and cols must be between 1 and 1024", INVALID_PARAMS)
     _, info, values = _load(source, file, name)
@@ -161,19 +161,29 @@ def matrix(
     col_edges = _bin_edges(data.shape[1], out_cols)
     row_of = (np.arange(data.shape[0]) * out_rows) // data.shape[0]
     sums = np.zeros((out_rows, out_cols), dtype=np.float64)
+    squares = np.zeros((out_rows, out_cols), dtype=np.float64)
     counts = np.zeros((out_rows, out_cols), dtype=np.float64)
     widths = np.diff(col_edges).astype(np.float64)
     for start, chunk in _row_chunks(data, info.dtype):
-        column_sums = np.add.reduceat(chunk.astype(np.float64), col_edges[:-1], axis=1)
+        wide = chunk.astype(np.float64)
         bins = row_of[start : start + chunk.shape[0]]
-        np.add.at(sums, bins, column_sums)
-        np.add.at(counts, bins, np.broadcast_to(widths, column_sums.shape))
-    means = sums / np.maximum(counts, 1)
-    finite = means[np.isfinite(means)]
+        np.add.at(sums, bins, np.add.reduceat(wide, col_edges[:-1], axis=1))
+        np.add.at(squares, bins, np.add.reduceat(np.square(wide), col_edges[:-1], axis=1))
+        np.add.at(counts, bins, np.broadcast_to(widths, (chunk.shape[0], out_cols)))
+    counts = np.maximum(counts, 1)
+    means = sums / counts
+    rms = np.sqrt(squares / counts)
+
+    def largest(grid: np.ndarray) -> float:
+        finite = grid[np.isfinite(grid)]
+        return float(np.abs(finite).max()) if finite.size else 0.0
+
     return {
         "shape": list(info.shape),
         "rows": out_rows,
         "cols": out_cols,
-        "absMax": float(np.abs(finite).max()) if finite.size else 0.0,
+        "absMax": largest(means),
+        "rmsMax": largest(rms),
         "data": encode(means),
+        "rms": encode(rms),
     }

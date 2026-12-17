@@ -98,6 +98,10 @@ def test_matrix_averages_blocks(model: dict[str, str]) -> None:
     grid = decode(result["data"]).reshape(3, 2)
     assert grid[0, 0] == pytest.approx(float(expected[0:2, 0:4].mean()), abs=1e-6)
     assert grid[2, 1] == pytest.approx(float(expected[4:6, 4:8].mean()), abs=1e-6)
+    rms = decode(result["rms"]).reshape(3, 2)
+    assert rms[1, 0] == pytest.approx(
+        float(np.sqrt(np.square(expected[2:4, 0:4]).mean())), abs=1e-6
+    )
 
 
 def test_rejects_files_outside_the_folder(model: dict[str, str]) -> None:
