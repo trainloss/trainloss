@@ -20,8 +20,10 @@ it is first used and reports the missing packages otherwise:
 With 1.0 installed, tokenizer traces list token IDs and pieces only; versions 0.15 to
 0.23 give the full trace.
 
-Inference traces load the model in float32, on the GPU when PyTorch finds one. The model
-stays loaded until another model is traced or the engine stops.
+Inference traces run the model on the GPU when PyTorch finds one. A model saved in
+bfloat16 runs in bfloat16, and one saved in float16 runs in float16 on a GPU; everything
+else runs in float32. The model stays loaded until another model is traced, its tab is
+closed, or the engine stops.
 
 ## Development
 

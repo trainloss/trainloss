@@ -52,6 +52,7 @@ class Loaded:
     layers: Any
     heads: int
     causal: bool
+    dtype: str
 
 
 @dataclass
@@ -111,6 +112,25 @@ def lens_head(model: Any) -> Any:
     return apply
 
 
+def stored_dtype(config: Any) -> str | None:
+    """The dtype the checkpoint was saved in, from its config, as a torch name."""
+    value = getattr(config, "dtype", None) or getattr(config, "torch_dtype", None)
+    if value is None:
+        return None
+    return str(value).removeprefix("torch.")
+
+
+def run_dtype(stored: str | None, device: str) -> str:
+    """The dtype to run in: the stored one where the device handles it, else float32.
+
+    Running in the stored dtype matches the published model and, for 16-bit
+    checkpoints, halves the memory. CPUs run bfloat16 but not float16 well.
+    """
+    if stored == "bfloat16" or (stored == "float16" and device == "cuda"):
+        return stored
+    return "float32"
+
+
 def _source_args(source: dict[str, Any]) -> tuple[tuple[str, ...], str, dict[str, Any]]:
     kind = source.get("kind")
     if kind == "local" and isinstance(source.get("path"), str):
@@ -159,11 +179,12 @@ def _load(source: dict[str, Any]) -> Loaded:
     architectures = getattr(config, "architectures", None) or []
     causal = any(name.endswith(("ForCausalLM", "LMHeadModel")) for name in architectures)
     model_class = transformers.AutoModelForCausalLM if causal else transformers.AutoModel
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    dtype = run_dtype(stored_dtype(config), device)
     # Eager attention is the implementation that can return attention weights.
     model = model_class.from_pretrained(
-        reference, dtype=torch.float32, attn_implementation="eager", **options
+        reference, dtype=getattr(torch, dtype), attn_implementation="eager", **options
     )
-    device = "cuda" if torch.cuda.is_available() else "cpu"
     model.to(device).eval()
     tokenizer = transformers.AutoTokenizer.from_pretrained(reference, **options)
     layers = find_layers(model, config.num_hidden_layers)
@@ -175,6 +196,7 @@ def _load(source: dict[str, Any]) -> Loaded:
         layers=layers,
         heads=config.num_attention_heads,
         causal=causal,
+        dtype=dtype,
     )
     return _loaded
 
@@ -204,7 +226,8 @@ def _capture(loaded: Loaded, input_ids: Any) -> tuple[Any, Any, Any]:
             handle.remove()
     if any(state is None for state in states) or not outputs.attentions:
         raise EngineError("The model did not report its layer outputs")
-    residual = torch.stack([state[0].float() for state in states])
+    # States keep the model's dtype so the lens runs them through the same weights.
+    residual = torch.stack([state[0] for state in states])
     attention = torch.stack([weights[0].float() for weights in outputs.attentions])
     logits = outputs.logits[0].float() if loaded.causal else None
     return residual, attention, logits
@@ -299,13 +322,15 @@ def trace(source: dict[str, Any], text: str) -> dict[str, Any]:
                 texts[token_id] = text_of(token_id)
 
         stats = head_statistics(attention.cpu())
-        norms = residual.norm(dim=-1)
-        updates = (residual[1:] - residual[:-1]).norm(dim=-1)
+        states = residual.float()
+        norms = states.norm(dim=-1)
+        updates = (states[1:] - states[:-1]).norm(dim=-1)
         _trace_count += 1
         _last = LastTrace(id=_trace_count, attention=attention.cpu())
         return {
             "id": _trace_count,
             "device": loaded.device,
+            "dtype": loaded.dtype,
             "tokens": [{"id": token_id, "text": texts[token_id]} for token_id in ids],
             "truncated": len(all_ids) > MAX_TOKENS,
             "layerCount": len(loaded.layers),
@@ -336,6 +361,12 @@ def attention(trace: int, layer: int, head: int) -> dict[str, Any]:
 
 
 @method("inference.unload")
-def unload() -> None:
+def unload(source: dict[str, Any] | None = None) -> bool:
+    """Frees the loaded model, or only if it came from `source`. Returns whether it did."""
     with _lock:
+        if _loaded is None:
+            return False
+        if source is not None and _source_args(source)[0] != _loaded.key:
+            return False
         _unload_locked()
+        return True

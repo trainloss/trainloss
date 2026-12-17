@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -148,3 +149,34 @@ def test_head_statistics_on_known_patterns() -> None:
     assert stats["previous"][0].tolist() == pytest.approx([1.0, uniform_previous])
     assert stats["spread"][0].tolist() == pytest.approx([0.0, 1.0], abs=1e-6)
     assert stats["first"][0, 0].item() == pytest.approx(1 / (count - 1))
+
+
+def test_run_dtype_keeps_16_bit_checkpoints_where_supported() -> None:
+    assert inference.run_dtype("bfloat16", "cpu") == "bfloat16"
+    assert inference.run_dtype("float16", "cpu") == "float32"
+    assert inference.run_dtype("float16", "cuda") == "float16"
+    assert inference.run_dtype(None, "cuda") == "float32"
+    config = transformers.LlamaConfig(dtype="bfloat16")
+    assert inference.stored_dtype(config) == "bfloat16"
+
+
+def test_bfloat16_models_trace(tmp_path: Path) -> None:
+    torch.manual_seed(0)
+    vocab = save_tokenizer(tmp_path)
+    llama(tmp_path, vocab)
+    config_path = tmp_path / "config.json"
+    config = json.loads(config_path.read_text())
+    config["dtype"] = config["torch_dtype"] = "bfloat16"
+    config_path.write_text(json.dumps(config))
+    inference.unload()
+    result = inference.trace({"kind": "local", "path": str(tmp_path)}, "the cat sat")
+    assert result["dtype"] == "bfloat16"
+    last_layer = result["lens"]["last"][-1]
+    assert [entry["id"] for entry in last_layer] == [entry["id"] for entry in result["next"][:5]]
+
+
+def test_unload_only_the_named_model(causal_model: dict[str, str], tmp_path: Path) -> None:
+    inference.trace(causal_model, "the cat")
+    assert inference.unload({"kind": "local", "path": str(tmp_path / "other")}) is False
+    assert inference.unload(causal_model) is True
+    assert inference.unload(causal_model) is False
