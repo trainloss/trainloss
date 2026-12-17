@@ -9,6 +9,7 @@
     "dev": "electron-vite dev",
     "build": "electron-vite build",
     "preview": "electron-vite preview",
+    "capture": "electron scripts/capture.cjs",
     "typecheck": "tsc -b",
     "test": "vitest run"
   },

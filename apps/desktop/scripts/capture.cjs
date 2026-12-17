@@ -1,0 +1,43 @@
+// Captures a screenshot of the built app.
+//
+//   electron scripts/capture.cjs --out shot.png [--size 1440x900] [--delay 1500] [--script setup.js]
+//
+// --script runs a file in the renderer before the capture, which is useful for opening
+// views. The app quits after writing the image.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { app, BrowserWindow } = require('electron');
+
+function readArgs(argv) {
+  const args = { out: 'capture.png', size: '1440x900', delay: '1500', script: null };
+  for (let i = 0; i < argv.length; i += 1) {
+    const key = argv[i];
+    if (key.startsWith('--') && i + 1 < argv.length) {
+      args[key.slice(2)] = argv[i + 1];
+      i += 1;
+    }
+  }
+  return args;
+}
+
+const args = readArgs(process.argv.slice(2));
+const [width, height] = args.size.split('x').map(Number);
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+app.on('browser-window-created', (_event, window) => {
+  window.setSize(width, height);
+  window.webContents.once('did-finish-load', async () => {
+    if (args.script) {
+      const code = fs.readFileSync(path.resolve(args.script), 'utf8');
+      await window.webContents.executeJavaScript(code, true);
+    }
+    await wait(Number(args.delay));
+    const image = await window.webContents.capturePage();
+    fs.writeFileSync(path.resolve(args.out), image.toPNG());
+    BrowserWindow.getAllWindows().forEach((w) => w.destroy());
+    app.quit();
+  });
+});
+
+require(path.join(__dirname, '../out/main/index.js'));

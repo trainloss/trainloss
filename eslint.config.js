@@ -32,4 +32,9 @@ export default defineConfig(
     files: ['**/*.{js,mjs,cjs}', '**/*.config.{ts,mts}', 'scripts/**'],
     languageOptions: { globals: globals.node },
   },
+  {
+    files: ['**/*.cjs'],
+    languageOptions: { sourceType: 'commonjs' },
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
 );
