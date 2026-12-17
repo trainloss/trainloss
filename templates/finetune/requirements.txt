@@ -1,0 +1,5 @@
+torch>=2.1
+transformers>=4.46
+accelerate>=1.1
+# Needed only to read .parquet files.
+pyarrow
