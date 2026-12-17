@@ -11,6 +11,7 @@ import { chooseModelFolder, inspectModel, recentModels, scanModels } from './mod
 import { outputHistory } from './output';
 import { APP_ORIGIN } from './protocol';
 import { secretStatus, setSecret } from './secrets';
+import { createTargets, readTargets } from './targets';
 import { readRun, scanRuns } from './runs';
 import { openExternal } from './security';
 import { createTerminal, killTerminal, resizeTerminal, writeTerminal } from './terminal';
@@ -136,6 +137,8 @@ export function registerIpc(): void {
   handle('agent:approve', (_context, id, allow) => approveAgentCall(id, allow));
   handle('agent:stop', () => stopAgent());
   handle('agent:reset', () => resetAgent());
+  handle('targets:list', () => readTargets());
+  handle('targets:create', () => createTargets());
   handle('terminal:create', (_context, cols, rows) => createTerminal(cols, rows));
   handle('terminal:write', (_context, id, data) => writeTerminal(id, data));
   handle('terminal:resize', (_context, id, cols, rows) => resizeTerminal(id, cols, rows));

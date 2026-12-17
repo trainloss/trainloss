@@ -3,6 +3,7 @@ import type { EngineCallResult, EngineStatus } from './engine';
 import type { ModelInfo } from './models';
 import type { RunChunk, RunEntry } from './runs';
 import type { SecretKey, Settings } from './settings';
+import type { TargetsResult } from './targets';
 
 /**
  * The contract between the main process and the renderer. Every request channel the
@@ -113,6 +114,8 @@ export interface IpcRequests {
   'agent:approve': { args: [id: string, allow: boolean]; result: void };
   'agent:stop': { args: []; result: void };
   'agent:reset': { args: []; result: void };
+  'targets:list': { args: []; result: TargetsResult };
+  'targets:create': { args: []; result: string };
 }
 
 export interface IpcEvents {
@@ -178,6 +181,8 @@ const REQUESTS: Record<RequestChannel, true> = {
   'agent:approve': true,
   'agent:stop': true,
   'agent:reset': true,
+  'targets:list': true,
+  'targets:create': true,
 };
 
 const EVENTS: Record<EventChannel, true> = {
