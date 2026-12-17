@@ -2,6 +2,12 @@ import { lazy, Suspense } from 'react';
 import type { EditorTab } from '../state/editors';
 import { EmptyState } from '../ui/EmptyState';
 
+const SettingsEditor = lazy(() =>
+  import('../views/settings/SettingsEditor').then((module) => ({
+    default: module.SettingsEditor,
+  })),
+);
+
 const CodeEditor = lazy(() =>
   import('../editor/CodeEditor').then((module) => ({ default: module.CodeEditor })),
 );
@@ -13,6 +19,12 @@ export function EditorHost({ tab }: { tab: EditorTab }) {
       return (
         <Suspense fallback={null}>
           <CodeEditor path={tab.input.path} />
+        </Suspense>
+      );
+    case 'settings':
+      return (
+        <Suspense fallback={null}>
+          <SettingsEditor />
         </Suspense>
       );
     default:

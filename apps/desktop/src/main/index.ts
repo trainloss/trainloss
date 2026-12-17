@@ -3,6 +3,7 @@ import { app, BrowserWindow } from 'electron';
 import { registerIpc } from './ipc';
 import { handleAppScheme, registerAppScheme } from './protocol';
 import { applySecurityDefaults } from './security';
+import { initSettings } from './settings';
 import { createMainWindow } from './window';
 import { restoreLastWorkspace } from './workspace';
 
@@ -30,6 +31,7 @@ if (!app.requestSingleInstanceLock()) {
     applySecurityDefaults();
     handleAppScheme(join(__dirname, '../renderer'));
     registerIpc();
+    await initSettings();
     await restoreLastWorkspace();
     createMainWindow();
 

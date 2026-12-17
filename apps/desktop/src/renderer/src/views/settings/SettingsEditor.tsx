@@ -1,0 +1,268 @@
+import { useEffect, useId, useState } from 'react';
+import {
+  AGENT_PROVIDERS,
+  agentKeyName,
+  SETTINGS,
+  SETTINGS_SECTIONS,
+  type SecretKey,
+  type SettingKey,
+  type SettingSpec,
+  type Settings,
+  type SettingsSection,
+} from '@shared/settings';
+import { invoke } from '../../lib/bridge';
+import { notifyError } from '../../state/notifications';
+import { useSettings } from '../../state/settings';
+import { Button } from '../../ui/Button';
+import styles from './SettingsEditor.module.css';
+
+const KEYS = Object.keys(SETTINGS) as SettingKey[];
+
+/** Settings that only apply in some configurations. */
+const VISIBLE_WHEN: Partial<Record<SettingKey, (values: Settings) => boolean>> = {
+  'agent.baseUrl': (values) => values['agent.provider'] === 'openai-compatible',
+};
+
+function NumberField({ id, spec, value, onChange }: FieldProps<number>) {
+  const [draft, setDraft] = useState(String(value));
+  if (spec.type !== 'number') return null;
+  const commit = () => {
+    const parsed = Number(draft);
+    if (Number.isFinite(parsed)) onChange(parsed);
+    else setDraft(String(value));
+  };
+  return (
+    <div className={styles.inline}>
+      <input
+        id={id}
+        className={styles.input}
+        type="number"
+        min={spec.min}
+        max={spec.max}
+        step={spec.step ?? 1}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => event.key === 'Enter' && commit()}
+        style={{ width: 96 }}
+      />
+      {spec.unit ? <span className={styles.unit}>{spec.unit}</span> : null}
+    </div>
+  );
+}
+
+function StringField({ id, spec, value, onChange }: FieldProps<string>) {
+  const [draft, setDraft] = useState(value);
+  if (spec.type !== 'string') return null;
+  const commit = (next = draft) => {
+    if (next !== value) onChange(next);
+  };
+  const browse = async () => {
+    const path = await invoke('dialog:openFile', spec.label);
+    if (path) {
+      setDraft(path);
+      commit(path);
+    }
+  };
+  return (
+    <div className={styles.inline}>
+      <input
+        id={id}
+        className={styles.input}
+        spellCheck={false}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={() => commit()}
+        onKeyDown={(event) => event.key === 'Enter' && commit()}
+      />
+      {spec.browse ? <Button onClick={() => void browse()}>Browse</Button> : null}
+    </div>
+  );
+}
+
+interface FieldProps<T> {
+  id: string;
+  spec: SettingSpec;
+  value: T;
+  onChange(value: T): void;
+}
+
+function SettingRow({ settingKey }: { settingKey: SettingKey }) {
+  const id = useId();
+  const spec: SettingSpec = SETTINGS[settingKey];
+  const value = useSettings((state) => state.values[settingKey]);
+  const set = useSettings((state) => state.set);
+  const update = (next: unknown) => set(settingKey, next as never);
+
+  if (spec.type === 'boolean') {
+    return (
+      <div className={styles.row}>
+        <label className={styles.checkbox}>
+          <input
+            type="checkbox"
+            checked={value as boolean}
+            onChange={(e) => update(e.target.checked)}
+          />
+          {spec.label}
+        </label>
+      </div>
+    );
+  }
+
+  return (
+    <div className={styles.row}>
+      <label htmlFor={id} className={styles.label}>
+        {spec.label}
+      </label>
+      {spec.type === 'enum' ? (
+        <select
+          id={id}
+          className={styles.select}
+          value={value as string}
+          onChange={(event) => update(event.target.value)}
+        >
+          {spec.options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      ) : spec.type === 'number' ? (
+        // Keyed by value so the draft resets when the setting changes elsewhere.
+        <NumberField
+          key={String(value)}
+          id={id}
+          spec={spec}
+          value={value as number}
+          onChange={update}
+        />
+      ) : (
+        <StringField
+          key={String(value)}
+          id={id}
+          spec={spec}
+          value={value as string}
+          onChange={update}
+        />
+      )}
+    </div>
+  );
+}
+
+function SecretRow({
+  secretKey,
+  label,
+  stored,
+  onChanged,
+}: {
+  secretKey: SecretKey;
+  label: string;
+  stored: boolean;
+  onChanged(): void;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState('');
+
+  const save = async (value: string | null) => {
+    try {
+      await invoke('secrets:set', secretKey, value);
+      setDraft('');
+      onChanged();
+    } catch (error) {
+      notifyError(error);
+    }
+  };
+
+  return (
+    <div className={styles.row}>
+      <label htmlFor={id} className={styles.label}>
+        {label}
+      </label>
+      <div className={styles.inline}>
+        <input
+          id={id}
+          className={styles.input}
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => event.key === 'Enter' && draft && void save(draft)}
+        />
+        <Button disabled={!draft} onClick={() => void save(draft)}>
+          Save
+        </Button>
+        {stored ? (
+          <Button variant="danger" onClick={() => void save(null)}>
+            Remove
+          </Button>
+        ) : null}
+      </div>
+      <span className={styles.status}>{stored ? 'Stored' : 'Not set'}</span>
+    </div>
+  );
+}
+
+function Secrets({ section }: { section: SettingsSection }) {
+  const provider = useSettings((state) => state.values['agent.provider']);
+  const [status, setStatus] = useState<Record<SecretKey, boolean> | null>(null);
+  const refresh = () => {
+    invoke('secrets:status').then(setStatus).catch(notifyError);
+  };
+  useEffect(refresh, []);
+  if (!status || section !== 'Agent') return null;
+
+  const providerLabel = AGENT_PROVIDERS.find((option) => option.value === provider)?.label;
+  const key = agentKeyName(provider);
+  return (
+    <>
+      <SecretRow
+        secretKey={key}
+        label={`${providerLabel ?? 'Provider'} API key`}
+        stored={status[key]}
+        onChanged={refresh}
+      />
+      <SecretRow
+        secretKey="huggingface.token"
+        label="Hugging Face token"
+        stored={status['huggingface.token']}
+        onChanged={refresh}
+      />
+    </>
+  );
+}
+
+export function SettingsEditor() {
+  const [section, setSection] = useState<SettingsSection>('Appearance');
+  const values = useSettings((state) => state.values);
+  const keys = KEYS.filter(
+    (key) => SETTINGS[key].section === section && (VISIBLE_WHEN[key]?.(values) ?? true),
+  );
+
+  return (
+    <div className={styles.settings}>
+      <nav className={styles.nav} aria-label="Settings sections">
+        {SETTINGS_SECTIONS.map((name) => (
+          <button
+            key={name}
+            type="button"
+            className={styles.navItem}
+            aria-current={name === section ? 'page' : undefined}
+            onClick={() => setSection(name)}
+          >
+            {name}
+          </button>
+        ))}
+      </nav>
+      <div className={styles.content}>
+        <h2 className={styles.heading}>{section}</h2>
+        <form className={styles.form} onSubmit={(event) => event.preventDefault()}>
+          {keys.map((key) => (
+            <SettingRow key={key} settingKey={key} />
+          ))}
+          <Secrets section={section} />
+        </form>
+      </div>
+    </div>
+  );
+}

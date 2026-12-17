@@ -2,7 +2,9 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, type IpcMainInvokeEvent
 import type { IpcRequests, Platform, RequestChannel } from '@shared/ipc';
 import { showContextMenu } from './context-menu';
 import { APP_ORIGIN } from './protocol';
+import { secretStatus, setSecret } from './secrets';
 import { openExternal } from './security';
+import { allSettings, setSetting } from './settings';
 import {
   closeWorkspace,
   createEntry,
@@ -76,4 +78,16 @@ export function registerIpc(): void {
       : await dialog.showMessageBox(options);
     return result.response;
   });
+  handle('dialog:openFile', async ({ window }, title) => {
+    const options: Electron.OpenDialogOptions = { title, properties: ['openFile'] };
+    const result = window
+      ? await dialog.showOpenDialog(window, options)
+      : await dialog.showOpenDialog(options);
+    return result.canceled ? null : (result.filePaths[0] ?? null);
+  });
+
+  handle('settings:all', () => allSettings());
+  handle('settings:set', (_context, key, value) => setSetting(key, value));
+  handle('secrets:status', () => secretStatus());
+  handle('secrets:set', (_context, key, value) => setSecret(key, value));
 }

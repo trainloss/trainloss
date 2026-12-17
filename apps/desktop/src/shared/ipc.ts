@@ -1,3 +1,5 @@
+import type { SecretKey, Settings } from './settings';
+
 /**
  * The contract between the main process and the renderer. Every request channel the
  * renderer may call is listed in `IpcRequests`, and every event the main process may
@@ -70,9 +72,16 @@ export interface IpcRequests {
   };
   /** Shows a native message box and resolves with the index of the chosen button. */
   'dialog:message': { args: [spec: MessageBoxSpec]; result: number };
+  'dialog:openFile': { args: [title: string]; result: string | null };
+  'settings:all': { args: []; result: Settings };
+  'settings:set': { args: [key: string, value: unknown]; result: Settings };
+  /** Reports which secrets are stored. The values themselves stay in the main process. */
+  'secrets:status': { args: []; result: Record<SecretKey, boolean> };
+  'secrets:set': { args: [key: string, value: string | null]; result: void };
 }
 
 export interface IpcEvents {
+  'settings:changed': { payload: Settings };
   'workspace:changed': { payload: WorkspaceInfo | null };
   'fs:changed': { payload: { paths: string[] } };
 }
@@ -98,9 +107,15 @@ const REQUESTS: Record<RequestChannel, true> = {
   'clipboard:write': true,
   'menu:context': true,
   'dialog:message': true,
+  'dialog:openFile': true,
+  'settings:all': true,
+  'settings:set': true,
+  'secrets:status': true,
+  'secrets:set': true,
 };
 
 const EVENTS: Record<EventChannel, true> = {
+  'settings:changed': true,
   'workspace:changed': true,
   'fs:changed': true,
 };

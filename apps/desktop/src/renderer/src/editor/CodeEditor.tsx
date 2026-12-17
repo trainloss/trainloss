@@ -13,7 +13,7 @@ import {
   indentUnit,
 } from '@codemirror/language';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
-import { EditorState, type Extension } from '@codemirror/state';
+import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import {
   crosshairCursor,
   drawSelection,
@@ -29,6 +29,7 @@ import {
 import { useEffect, useRef, useState } from 'react';
 import { errorMessage, invoke } from '../lib/bridge';
 import { editorId, useEditors } from '../state/editors';
+import { setting, useSettings } from '../state/settings';
 import { useStatus } from '../state/status';
 import { EmptyState } from '../ui/EmptyState';
 import styles from './CodeEditor.module.css';
@@ -36,8 +37,15 @@ import { getDocument, isDirty, markSaved, storeState } from './documents';
 import { languageFor } from './languages';
 import { editorHighlighting, editorTheme } from './theme';
 
+const wrapping = new Compartment();
+
+function wrapExtension(enabled: boolean): Extension {
+  return enabled ? EditorView.lineWrapping : [];
+}
+
 function baseExtensions(indent: string): Extension[] {
   return [
+    wrapping.of(wrapExtension(setting('editor.wordWrap'))),
     lineNumbers(),
     highlightActiveLineGutter(),
     highlightSpecialChars(),
@@ -120,10 +128,19 @@ export function CodeEditor({ path }: { path: string }) {
           if (transaction.docChanged || transaction.selection) reportCursor(editorView.state);
         },
       });
+      // The stored state may predate a change to the wrap setting.
+      view.dispatch({ effects: wrapping.reconfigure(wrapExtension(setting('editor.wordWrap'))) });
       useStatus.setState({ language: language.name });
       reportCursor(state);
       view.focus();
     };
+
+    const unsubscribe = useSettings.subscribe((next, previous) => {
+      const wrap = next.values['editor.wordWrap'];
+      if (view && wrap !== previous.values['editor.wordWrap']) {
+        view.dispatch({ effects: wrapping.reconfigure(wrapExtension(wrap)) });
+      }
+    });
 
     mount().catch((reason: unknown) => {
       if (!cancelled) setError(errorMessage(reason));
@@ -131,6 +148,7 @@ export function CodeEditor({ path }: { path: string }) {
 
     return () => {
       cancelled = true;
+      unsubscribe();
       if (view) storeState(path, view.state);
       view?.destroy();
       useStatus.setState({ cursor: null, language: null });

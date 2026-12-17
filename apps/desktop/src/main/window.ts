@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, nativeTheme } from 'electron';
 import { APP_ORIGIN } from './protocol';
 
 export const TITLE_BAR_HEIGHT = 36;
@@ -13,14 +13,14 @@ export function createMainWindow(): BrowserWindow {
     minWidth: 960,
     minHeight: 600,
     show: false,
-    backgroundColor: '#15181e',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#15181e' : '#f6f5f2',
     titleBarStyle: 'hidden',
     ...(isMac
       ? { trafficLightPosition: { x: 14, y: 11 } }
       : {
           titleBarOverlay: {
-            color: '#1e2228',
-            symbolColor: '#b3b8c2',
+            color: nativeTheme.shouldUseDarkColors ? '#1e2228' : '#e6e5e0',
+            symbolColor: nativeTheme.shouldUseDarkColors ? '#b3b8c2' : '#565c69',
             height: TITLE_BAR_HEIGHT,
           },
         }),
