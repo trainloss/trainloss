@@ -14,6 +14,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
     "@trainloss/models": "workspace:*",
     "@trainloss/viz": "workspace:*",
     "@codemirror/autocomplete": "^6.20.4",
@@ -36,6 +37,7 @@
     "dompurify": "^3.5.1",
     "lucide-react": "^1.94.0",
     "marked": "^18.4.0",
+    "openai": "^7.67.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "zustand": "^5.1.0"
