@@ -59,8 +59,7 @@ export default function Home() {
             />
           </div>
           <p className="note">
-            TrainLoss is open source under the Apache License 2.0. It runs on Windows, macOS and
-            Linux.
+            TrainLoss is open source under the Apache License 2.0. It runs on Windows and Linux.
           </p>
         </div>
       </section>
