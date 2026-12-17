@@ -124,7 +124,10 @@ const CHECKS = `(async () => {
     const reply = await api.invoke('engine:call', 'system.info', {});
     if (!reply.ok) return [false, JSON.stringify(reply.error ?? reply)];
     const { python, platform } = reply.value;
-    return [true, 'Python ' + python.version + ' on ' + platform.system + ' ' + platform.machine];
+    return [
+      true,
+      'Python ' + python.version + ' at ' + python.executable + ', ' + platform.system + ' ' + platform.machine,
+    ];
   });
   await check('terminal', async () => {
     let text = '';
