@@ -54,13 +54,13 @@ describe('RpcClient', () => {
 
 describe('failedCall', () => {
   it('passes on packages the app may install', () => {
-    const error = new RpcError('Inference traces need the torch package', -32001, {
+    const error = new RpcError('The Inference view needs the torch package', -32001, {
       packages: ['torch', 'transformers'],
     });
     expect(failedCall(error)).toEqual({
       ok: false,
       code: -32001,
-      message: 'Inference traces need the torch package',
+      message: 'The Inference view needs the torch package',
       missingPackages: ['torch', 'transformers'],
     });
   });
