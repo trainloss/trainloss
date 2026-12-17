@@ -8,6 +8,10 @@ export default function DownloadPage() {
     <article className="wrap narrow page">
       <h1>Download</h1>
       <div className="prose">
+        <p>
+          TrainLoss runs on Windows, macOS and Linux. The model views, notebooks and inference need
+          Python 3.10 or later, which TrainLoss does not include.
+        </p>
         {SITE.releases ? (
           <>
             <h2>Installers</h2>
@@ -41,6 +45,17 @@ export default function DownloadPage() {
         <p>
           <code>pnpm dev</code> builds the app and opens it with live reloading.
         </p>
+
+        <h2>Build an installer</h2>
+        <p>
+          <code>pnpm dist</code> builds the app and an installer for the operating system it runs
+          on, in the <code>apps/desktop/release</code> folder:
+        </p>
+        <ul>
+          <li>Windows: an NSIS installer</li>
+          <li>macOS: a disk image</li>
+          <li>Linux: an AppImage and a deb package</li>
+        </ul>
       </div>
     </article>
   );
