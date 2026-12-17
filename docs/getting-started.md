@@ -19,6 +19,8 @@ The model views, notebooks and the Inference view run in a Python engine that Tr
 2. A virtual environment in the project, in a folder named `.venv`, `venv` or `env`.
 3. `py -3` or `python` on Windows, and `python3` or `python` on macOS and Linux.
 
+On macOS and Linux, when TrainLoss is not started from a terminal, it reads PATH from your login shell, so it finds the Python that your terminal finds.
+
 When a feature needs a package that the interpreter lacks, such as `torch` or `tokenizers`, TrainLoss offers to install it.
 
 ## Look inside a model
