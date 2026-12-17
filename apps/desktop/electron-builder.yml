@@ -1,0 +1,42 @@
+# Packaging settings for electron-builder. `pnpm dist` builds the app and an installer for
+# the current operating system into release/.
+appId: org.trainloss.desktop
+productName: TrainLoss
+copyright: Copyright 2026 The TrainLoss Authors
+directories:
+  output: release
+  buildResources: resources
+files:
+  - out/**/*
+  - package.json
+# The interface is English only, so other Chromium locales are left out.
+electronLanguages:
+  - en-US
+asarUnpack:
+  # node-pty loads native modules and starts helper programs, which cannot run from
+  # inside the archive.
+  - node_modules/@lydell/**
+extraResources:
+  - from: ../../templates
+    to: templates
+    filter:
+      - '**/*'
+      - '!**/__pycache__/**'
+  - from: ../../python/src
+    to: engine
+    filter:
+      - '**/*.py'
+win:
+  target: nsis
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+mac:
+  target: dmg
+  category: public.app-category.developer-tools
+linux:
+  target:
+    - AppImage
+    - deb
+  category: Development
+  maintainer: The TrainLoss Authors

@@ -5,3 +5,8 @@ packages:
 onlyBuiltDependencies:
   - electron
   - esbuild
+
+ignoredBuiltDependencies:
+  # Only the Squirrel.Windows target uses it; TrainLoss builds NSIS installers.
+  - electron-winstaller
+
