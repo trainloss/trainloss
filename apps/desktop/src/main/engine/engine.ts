@@ -37,6 +37,8 @@ class Engine {
   private client: RpcClient | null = null;
   private starting: Promise<RpcClient> | null = null;
   private idleTimer: NodeJS.Timeout | null = null;
+  /** Kernels the engine reports as running. */
+  private readonly kernels = new Set<string>();
   private interpreter: Interpreter | null = null;
   status: EngineStatus = { state: 'stopped', interpreter: null, pythonVersion: null, error: null };
 
@@ -97,9 +99,13 @@ class Engine {
     });
     this.child = child;
 
+    this.kernels.clear();
     const client = new RpcClient(
       (line) => child.stdin.write(line),
-      (method, params) => broadcast('engine:notification', { method, params }),
+      (method, params) => {
+        this.trackKernel(method, params);
+        broadcast('engine:notification', { method, params });
+      },
     );
     child.stdout.setEncoding('utf8');
     child.stdout.on('data', (chunk: string) => client.receive(chunk));
@@ -109,6 +115,7 @@ class Engine {
     child.on('exit', (code, signal) => {
       if (this.child !== child) return;
       client.failAll('The engine stopped');
+      this.kernels.clear();
       this.child = null;
       this.client = null;
       this.clearIdle();
@@ -138,6 +145,26 @@ class Engine {
     return client;
   }
 
+  private trackKernel(method: string, params: unknown): void {
+    if (method !== 'notebook.kernel' || !params || typeof params !== 'object') return;
+    const { kernel, state } = params as { kernel?: unknown; state?: unknown };
+    if (typeof kernel !== 'string') return;
+    if (state === 'started') this.kernels.add(kernel);
+    if ((state === 'stopped' || state === 'dead') && this.kernels.delete(kernel)) {
+      if (this.kernels.size === 0) this.scheduleIdle();
+    }
+  }
+
+  /** Stops the kernels running now, such as those of a window that reloaded or closed. */
+  async shutdownKernels(): Promise<void> {
+    const client = this.client;
+    if (!client) return;
+    const kernels = [...this.kernels];
+    await Promise.all(
+      kernels.map((kernel) => client.call('notebook.shutdown', { kernel }).catch(() => undefined)),
+    );
+  }
+
   private clearIdle(): void {
     if (this.idleTimer) clearTimeout(this.idleTimer);
     this.idleTimer = null;
@@ -148,7 +175,8 @@ class Engine {
     void getSetting('python.engineIdleMinutes').then((minutes) => {
       this.clearIdle();
       this.idleTimer = setTimeout(() => {
-        if (this.client && !this.client.busy) {
+        // A running kernel holds the user's notebook state; stopping would lose it.
+        if (this.client && !this.client.busy && this.kernels.size === 0) {
           appendOutput('Stopping the idle engine');
           this.stop();
         }

@@ -1,6 +1,7 @@
 import { REPO_PATTERN } from '@shared/models';
 import { assertDatasetPath } from '../datasets';
 import { assertModelPath } from '../models';
+import { workspacePath } from '../workspace';
 
 async function checkModelSource(source: unknown): Promise<Record<string, unknown>> {
   if (!source || typeof source !== 'object') throw new Error('Invalid model source');
@@ -22,7 +23,8 @@ async function checkModelSource(source: unknown): Promise<Record<string, unknown
 /**
  * Engine methods read files named in their parameters. Before a call is forwarded, a
  * model `source` or `tokenizer` must be a folder the renderer may read or a valid Hub
- * repository, and a dataset `path` must be in the open folder or picked in a dialog.
+ * repository, a dataset `path` must be in the open folder or picked in a dialog, and a
+ * kernel's `cwd` must be in the open folder.
  */
 export async function checkEngineParams(
   params: Record<string, unknown>,
@@ -36,6 +38,10 @@ export async function checkEngineParams(
   if (params['path'] !== undefined) {
     if (typeof params['path'] !== 'string') throw new Error('Invalid dataset path');
     checked['path'] = await assertDatasetPath(params['path']);
+  }
+  if (params['cwd'] !== undefined) {
+    if (typeof params['cwd'] !== 'string') throw new Error('Invalid working folder');
+    checked['cwd'] = await workspacePath(params['cwd']);
   }
   return checked;
 }
