@@ -11,6 +11,7 @@
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "capture": "electron scripts/capture.cjs",
+    "measure-memory": "electron scripts/measure-memory.cjs",
     "typecheck": "tsc -b",
     "test": "vitest run",
     "dist": "electron-vite build && electron-builder"
