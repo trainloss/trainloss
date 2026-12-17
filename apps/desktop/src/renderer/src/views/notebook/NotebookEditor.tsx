@@ -10,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { memo, useEffect, useMemo } from 'react';
+import { openLinks } from '../../lib/links';
 import { useEngine } from '../../state/engine';
 import { notifyError } from '../../state/notifications';
 import { useStatus } from '../../state/status';
@@ -20,7 +21,7 @@ import { InstallButton } from '../model/InstallButton';
 import { CellEditor, focusCell, type CellKeys } from './CellEditor';
 import type { Cell, CellType } from './nbformat';
 import styles from './NotebookEditor.module.css';
-import { openLinks, Outputs } from './Outputs';
+import { Outputs } from './Outputs';
 import { renderMarkdown } from './render';
 import {
   clearOutputs,

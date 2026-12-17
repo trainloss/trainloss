@@ -1,5 +1,5 @@
-import { memo, useMemo, type CSSProperties, type MouseEvent } from 'react';
-import { invoke } from '../../lib/bridge';
+import { memo, useMemo, type CSSProperties } from 'react';
+import { openLinks } from '../../lib/links';
 import { parseAnsi, type AnsiSpan } from './ansi';
 import type { DataOutput, JsonObject, Output } from './nbformat';
 import styles from './NotebookEditor.module.css';
@@ -34,15 +34,6 @@ function AnsiText({ text, className }: { text: string; className?: string }) {
       })}
     </pre>
   );
-}
-
-/** Opens web links from outputs in the browser; other links do nothing. */
-export function openLinks(event: MouseEvent<HTMLElement>): void {
-  const anchor = (event.target as HTMLElement).closest('a');
-  if (!anchor) return;
-  event.preventDefault();
-  const href = anchor.getAttribute('href') ?? '';
-  if (/^https?:\/\//i.test(href)) void invoke('shell:openExternal', href);
 }
 
 function Html({ html, className }: { html: string; className?: string }) {
