@@ -4,6 +4,7 @@ import { App } from './App';
 import { registerBuiltinCommands } from './commands/builtin';
 import { initDocuments } from './editor/documents';
 import { initEngine } from './state/engine';
+import { initNotebooks } from './views/notebook/store';
 import { initOutput } from './state/output';
 import { initSettings } from './state/settings';
 import { initTree } from './state/tree';
@@ -13,6 +14,7 @@ import './styles/base.css';
 
 registerBuiltinCommands();
 initDocuments();
+initNotebooks();
 void initSettings();
 void initOutput();
 void initEngine();

@@ -1,14 +1,19 @@
 import { invoke } from '../lib/bridge';
 import { useEditors } from '../state/editors';
 import { notifyError } from '../state/notifications';
+import { isNotebookPath, saveNotebook } from '../views/notebook/store';
 import { saveDocument } from './documents';
+
+function saveFile(path: string): Promise<void> {
+  return isNotebookPath(path) ? saveNotebook(path) : saveDocument(path);
+}
 
 export async function saveActiveEditor(): Promise<void> {
   const { tabs, activeId } = useEditors.getState();
   const tab = tabs.find((candidate) => candidate.id === activeId);
   if (tab?.input.kind !== 'file') return;
   try {
-    await saveDocument(tab.input.path);
+    await saveFile(tab.input.path);
   } catch (error) {
     notifyError(error);
   }
@@ -30,7 +35,7 @@ export async function requestClose(id: string): Promise<void> {
     if (choice === 2) return;
     if (choice === 0) {
       try {
-        await saveDocument(tab.input.path);
+        await saveFile(tab.input.path);
       } catch (error) {
         notifyError(error);
         return;

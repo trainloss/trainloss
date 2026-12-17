@@ -1,0 +1,454 @@
+import { create } from 'zustand';
+import { errorMessage, invoke, subscribe } from '../../lib/bridge';
+import { dirname } from '../../lib/paths';
+import { editorId, useEditors } from '../../state/editors';
+import { callEngine, missingPackagesOf, useEngine } from '../../state/engine';
+import { notifyError } from '../../state/notifications';
+import {
+  appendOutput,
+  newCell,
+  parseNotebook,
+  readOutput,
+  serializeNotebook,
+  type Cell,
+  type CellType,
+  type Notebook,
+  type Output,
+} from './nbformat';
+
+export type KernelStatus = 'off' | 'starting' | 'idle' | 'restarting';
+
+export interface KernelState {
+  id: string | null;
+  status: KernelStatus;
+  python: string | null;
+  error: { message: string; missingPackages: string[] } | null;
+}
+
+export interface OpenNotebook {
+  notebook: Notebook;
+  /** Counts changes; the notebook is dirty while it differs from `savedVersion`. */
+  version: number;
+  savedVersion: number;
+  kernel: KernelState;
+  /** Cells sent to the kernel that have not finished, by cell key. */
+  running: Record<string, 'queued' | 'running'>;
+  selected: string | null;
+  /** Markdown cells shown as source. */
+  editing: Record<string, true>;
+  /** Cells whose outputs clear when their next output arrives. */
+  clearPending: Record<string, true>;
+}
+
+interface NotebooksState {
+  open: Record<string, OpenNotebook>;
+  errors: Record<string, string>;
+}
+
+export const useNotebooks = create<NotebooksState>()(() => ({ open: {}, errors: {} }));
+
+const NO_KERNEL: KernelState = { id: null, status: 'off', python: null, error: null };
+const loading = new Map<string, Promise<void>>();
+const starting = new Map<string, Promise<string | null>>();
+
+export function isNotebookPath(path: string): boolean {
+  return path.toLowerCase().endsWith('.ipynb');
+}
+
+function current(path: string): OpenNotebook | undefined {
+  return useNotebooks.getState().open[path];
+}
+
+function update(path: string, change: (notebook: OpenNotebook) => Partial<OpenNotebook>): void {
+  useNotebooks.setState((state) => {
+    const existing = state.open[path];
+    if (!existing) return state;
+    return { open: { ...state.open, [path]: { ...existing, ...change(existing) } } };
+  });
+}
+
+/** Replaces cells, counting the change towards the dirty state. */
+function changeCells(
+  path: string,
+  change: (cells: Cell[], notebook: OpenNotebook) => Cell[],
+): void {
+  update(path, (open) => ({
+    notebook: { ...open.notebook, cells: change(open.notebook.cells, open) },
+    version: open.version + 1,
+  }));
+}
+
+function changeCell(path: string, key: string, change: (cell: Cell) => Cell): void {
+  changeCells(path, (cells) => cells.map((cell) => (cell.key === key ? change(cell) : cell)));
+}
+
+export function loadNotebook(path: string): Promise<void> {
+  if (current(path)) return Promise.resolve();
+  let pending = loading.get(path);
+  if (!pending) {
+    pending = invoke('fs:read', path)
+      .then((file) => {
+        const notebook = parseNotebook(file.text);
+        const first = notebook.cells[0]?.key ?? null;
+        useNotebooks.setState((state) => ({
+          open: {
+            ...state.open,
+            [path]: {
+              notebook,
+              version: 0,
+              savedVersion: 0,
+              kernel: NO_KERNEL,
+              running: {},
+              selected: first,
+              editing: {},
+              clearPending: {},
+            },
+          },
+        }));
+      })
+      .catch((error: unknown) => {
+        useNotebooks.setState((state) => ({
+          errors: { ...state.errors, [path]: errorMessage(error) },
+        }));
+      })
+      .finally(() => loading.delete(path));
+    loading.set(path, pending);
+  }
+  return pending;
+}
+
+export async function saveNotebook(path: string): Promise<void> {
+  const open = current(path);
+  if (!open) return;
+  const version = open.version;
+  await invoke('fs:write', path, serializeNotebook(open.notebook));
+  update(path, () => ({ savedVersion: version }));
+}
+
+export function editSource(path: string, key: string, source: string): void {
+  changeCell(path, key, (cell) => ({ ...cell, source }));
+}
+
+export function selectCell(path: string, key: string | null): void {
+  if (current(path)?.selected !== key) update(path, () => ({ selected: key }));
+}
+
+export function setEditing(path: string, key: string, editing: boolean): void {
+  update(path, (open) => {
+    const next = { ...open.editing };
+    if (editing) next[key] = true;
+    else delete next[key];
+    return { editing: next };
+  });
+}
+
+/** Adds a cell after `after`, or at the end. Returns its key. */
+export function insertCell(path: string, type: CellType, after: string | null): string | null {
+  const open = current(path);
+  if (!open) return null;
+  const cell = newCell(type, open.notebook.nbformatMinor);
+  changeCells(path, (cells) => {
+    const index = after === null ? cells.length : cells.findIndex((c) => c.key === after) + 1;
+    return [...cells.slice(0, index), cell, ...cells.slice(index)];
+  });
+  update(path, (state) => ({
+    selected: cell.key,
+    editing: type === 'code' ? state.editing : { ...state.editing, [cell.key]: true },
+  }));
+  return cell.key;
+}
+
+export function deleteCell(path: string, key: string): void {
+  const open = current(path);
+  if (!open || open.running[key]) return;
+  const cells = open.notebook.cells;
+  const index = cells.findIndex((cell) => cell.key === key);
+  if (index === -1) return;
+  const neighbour = cells[index + 1] ?? cells[index - 1] ?? null;
+  changeCells(path, (list) => list.filter((cell) => cell.key !== key));
+  update(path, () => ({ selected: neighbour?.key ?? null }));
+}
+
+export function moveCell(path: string, key: string, offset: -1 | 1): void {
+  changeCells(path, (cells) => {
+    const index = cells.findIndex((cell) => cell.key === key);
+    const target = index + offset;
+    if (index === -1 || target < 0 || target >= cells.length) return cells;
+    const next = [...cells];
+    [next[index], next[target]] = [next[target]!, next[index]!];
+    return next;
+  });
+}
+
+export function setCellType(path: string, key: string, type: CellType): void {
+  if (current(path)?.running[key]) return;
+  changeCell(path, key, (cell) =>
+    cell.type === type ? cell : { ...cell, type, outputs: [], executionCount: null },
+  );
+  if (type !== 'code') setEditing(path, key, true);
+}
+
+export function clearOutputs(path: string, key?: string): void {
+  changeCells(path, (cells) =>
+    cells.map((cell) =>
+      (key === undefined || cell.key === key) && cell.type === 'code' && cell.outputs.length
+        ? { ...cell, outputs: [] }
+        : cell,
+    ),
+  );
+}
+
+function failure(error: unknown): KernelState['error'] {
+  return { message: errorMessage(error), missingPackages: missingPackagesOf(error) };
+}
+
+function ensureKernel(path: string): Promise<string | null> {
+  const open = current(path);
+  if (!open) return Promise.resolve(null);
+  if (open.kernel.id) return Promise.resolve(open.kernel.id);
+  let pending = starting.get(path);
+  if (!pending) {
+    update(path, () => ({ kernel: { ...NO_KERNEL, status: 'starting' } }));
+    pending = callEngine<{ kernel: string; python: string }>('notebook.start', {
+      cwd: dirname(path),
+    })
+      .then(({ kernel, python }) => {
+        if (!current(path)) {
+          void callEngine('notebook.shutdown', { kernel }).catch(() => undefined);
+          return null;
+        }
+        update(path, () => ({ kernel: { id: kernel, status: 'idle', python, error: null } }));
+        return kernel;
+      })
+      .catch((error: unknown) => {
+        update(path, () => ({ kernel: { ...NO_KERNEL, error: failure(error) } }));
+        return null;
+      })
+      .finally(() => starting.delete(path));
+    starting.set(path, pending);
+  }
+  return pending;
+}
+
+function finish(path: string, keys: string[]): void {
+  update(path, (open) => {
+    const running = { ...open.running };
+    const clearPending = { ...open.clearPending };
+    for (const key of keys) {
+      delete running[key];
+      delete clearPending[key];
+    }
+    return { running, clearPending };
+  });
+}
+
+/** Runs code cells in order. Markdown cells leave source view. */
+export async function runCells(path: string, keys: string[]): Promise<void> {
+  const open = current(path);
+  if (!open) return;
+  const cells = keys
+    .map((key) => open.notebook.cells.find((cell) => cell.key === key))
+    .filter((cell): cell is Cell => cell !== undefined);
+  for (const cell of cells) {
+    if (cell.type === 'markdown' && cell.source.trim()) setEditing(path, cell.key, false);
+  }
+  const code = cells.filter(
+    (cell) => cell.type === 'code' && cell.source.trim() && !open.running[cell.key],
+  );
+  if (!code.length) return;
+  const queued = code.map((cell) => cell.key);
+  changeCells(path, (list) =>
+    list.map((cell) =>
+      queued.includes(cell.key) ? { ...cell, outputs: [], executionCount: null } : cell,
+    ),
+  );
+  update(path, (state) => ({
+    running: { ...state.running, ...Object.fromEntries(queued.map((key) => [key, 'queued'])) },
+  }));
+
+  const kernel = await ensureKernel(path);
+  if (!kernel) {
+    finish(path, queued);
+    return;
+  }
+  for (const cell of code) {
+    // Sent one at a time so the kernel receives them in order.
+    try {
+      await callEngine('notebook.execute', { kernel, cell: cell.key, code: cell.source });
+    } catch (error) {
+      finish(path, queued.slice(queued.indexOf(cell.key)));
+      notifyError(error);
+      return;
+    }
+  }
+}
+
+export function runAll(path: string): Promise<void> {
+  const open = current(path);
+  return open
+    ? runCells(
+        path,
+        open.notebook.cells.map((cell) => cell.key),
+      )
+    : Promise.resolve();
+}
+
+export async function interruptKernel(path: string): Promise<void> {
+  const kernel = current(path)?.kernel.id;
+  if (!kernel) return;
+  await callEngine('notebook.interrupt', { kernel }).catch(notifyError);
+}
+
+export async function restartKernel(path: string): Promise<void> {
+  const open = current(path);
+  const kernel = open?.kernel.id;
+  if (!open || !kernel) return;
+  update(path, (state) => ({ kernel: { ...state.kernel, status: 'restarting' } }));
+  try {
+    await callEngine('notebook.restart', { kernel });
+    update(path, (state) => ({ kernel: { ...state.kernel, status: 'idle' }, running: {} }));
+  } catch (error) {
+    update(path, () => ({ kernel: { ...NO_KERNEL, error: failure(error) }, running: {} }));
+  }
+}
+
+function shutdownKernel(kernel: string | null): void {
+  if (kernel) void callEngine('notebook.shutdown', { kernel }).catch(() => undefined);
+}
+
+function pathOfKernel(kernel: unknown): string | null {
+  const { open } = useNotebooks.getState();
+  return Object.keys(open).find((path) => open[path]?.kernel.id === kernel) ?? null;
+}
+
+function showOutput(path: string, key: string, params: Record<string, unknown>): void {
+  const open = current(path);
+  if (!open) return;
+  if (params['clear'] === true) {
+    if (params['wait'] === true) {
+      update(path, (state) => ({ clearPending: { ...state.clearPending, [key]: true } }));
+    } else {
+      changeCell(path, key, (cell) => ({ ...cell, outputs: [] }));
+    }
+    return;
+  }
+  const output = readOutput(params['output']);
+  if (!output) return;
+  const displayId = typeof params['displayId'] === 'string' ? params['displayId'] : null;
+  if (displayId && params['update'] === true && output.output_type !== 'stream') {
+    if (output.output_type === 'error') return;
+    // An update replaces every output showing that display, in any cell.
+    changeCells(path, (cells) =>
+      cells.map((cell) =>
+        cell.outputs.some(
+          (shown) =>
+            shown.output_type === 'display_data' && shown.transient?.display_id === displayId,
+        )
+          ? {
+              ...cell,
+              outputs: cell.outputs.map((shown) =>
+                shown.output_type === 'display_data' && shown.transient?.display_id === displayId
+                  ? { ...shown, data: output.data, metadata: output.metadata }
+                  : shown,
+              ),
+            }
+          : cell,
+      ),
+    );
+    return;
+  }
+  const shown: Output =
+    displayId && output.output_type === 'display_data'
+      ? { ...output, transient: { display_id: displayId } }
+      : output;
+  const clear = Boolean(open.clearPending[key]);
+  if (clear) {
+    update(path, (state) => {
+      const clearPending = { ...state.clearPending };
+      delete clearPending[key];
+      return { clearPending };
+    });
+  }
+  changeCell(path, key, (cell) => ({
+    ...cell,
+    outputs: appendOutput(clear ? [] : cell.outputs, shown),
+  }));
+}
+
+function handleNotification(method: string, params: unknown): void {
+  if (!method.startsWith('notebook.') || !params || typeof params !== 'object') return;
+  const values = params as Record<string, unknown>;
+  const path = pathOfKernel(values['kernel']);
+  if (!path) return;
+  const key = typeof values['cell'] === 'string' ? values['cell'] : null;
+  if (method === 'notebook.output' && key) {
+    showOutput(path, key, values);
+  } else if (method === 'notebook.cell' && key) {
+    if (values['state'] === 'running') {
+      const count = values['executionCount'];
+      update(path, (open) => ({ running: { ...open.running, [key]: 'running' } }));
+      if (typeof count === 'number') {
+        changeCell(path, key, (cell) => ({ ...cell, executionCount: count }));
+      }
+    } else if (values['state'] === 'done') {
+      finish(path, [key]);
+    }
+  } else if (method === 'notebook.kernel' && values['state'] === 'dead') {
+    const kernel = current(path)?.kernel.id ?? null;
+    update(path, () => ({
+      kernel: { ...NO_KERNEL, error: { message: 'The kernel stopped', missingPackages: [] } },
+      running: {},
+      clearPending: {},
+    }));
+    shutdownKernel(kernel);
+  }
+}
+
+/** Forgets a notebook and stops its kernel. */
+function closeNotebook(path: string): void {
+  const open = current(path);
+  shutdownKernel(open?.kernel.id ?? null);
+  useNotebooks.setState((state) => {
+    const { [path]: _closed, ...rest } = state.open;
+    const { [path]: _error, ...errors } = state.errors;
+    return { open: rest, errors };
+  });
+}
+
+export function initNotebooks(): void {
+  subscribe('engine:notification', ({ method, params }) => handleNotification(method, params));
+
+  // Kernels run inside the engine and stop with it.
+  useEngine.subscribe((engine, previous) => {
+    if (engine.state === previous.state || engine.state === 'running') return;
+    if (engine.state === 'starting') return;
+    useNotebooks.setState((state) => ({
+      open: Object.fromEntries(
+        Object.entries(state.open).map(([path, open]) => [
+          path,
+          open.kernel.id ? { ...open, kernel: NO_KERNEL, running: {}, clearPending: {} } : open,
+        ]),
+      ),
+    }));
+  });
+
+  useEditors.subscribe((state, previous) => {
+    if (state.tabs === previous.tabs) return;
+    const tabs = new Set(
+      state.tabs.flatMap((tab) => (tab.input.kind === 'file' ? [tab.input.path] : [])),
+    );
+    for (const path of Object.keys(useNotebooks.getState().open)) {
+      if (!tabs.has(path)) closeNotebook(path);
+    }
+  });
+
+  useNotebooks.subscribe((state, previous) => {
+    for (const [path, open] of Object.entries(state.open)) {
+      const before = previous.open[path];
+      const dirty = open.version !== open.savedVersion;
+      if (!before || dirty !== (before.version !== before.savedVersion)) {
+        useEditors.getState().setDirty(editorId({ kind: 'file', path }), dirty);
+      }
+    }
+  });
+}

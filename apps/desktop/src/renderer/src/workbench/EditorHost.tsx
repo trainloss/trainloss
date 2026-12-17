@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import type { EditorTab } from '../state/editors';
 import { EmptyState } from '../ui/EmptyState';
+import { isNotebookPath } from '../views/notebook/store';
 
 const SettingsEditor = lazy(() =>
   import('../views/settings/SettingsEditor').then((module) => ({
@@ -16,6 +17,12 @@ const DatasetEditor = lazy(() =>
   import('../views/dataset/DatasetEditor').then((module) => ({ default: module.DatasetEditor })),
 );
 
+const NotebookEditor = lazy(() =>
+  import('../views/notebook/NotebookEditor').then((module) => ({
+    default: module.NotebookEditor,
+  })),
+);
+
 const CodeEditor = lazy(() =>
   import('../editor/CodeEditor').then((module) => ({ default: module.CodeEditor })),
 );
@@ -26,7 +33,11 @@ export function EditorHost({ tab }: { tab: EditorTab }) {
     case 'file':
       return (
         <Suspense fallback={null}>
-          <CodeEditor path={tab.input.path} />
+          {isNotebookPath(tab.input.path) ? (
+            <NotebookEditor key={tab.input.path} path={tab.input.path} />
+          ) : (
+            <CodeEditor path={tab.input.path} />
+          )}
         </Suspense>
       );
     case 'model':
