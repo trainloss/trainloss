@@ -1,0 +1,220 @@
+// Starts a packaged build of TrainLoss and checks the parts that packaging can break: the
+// project templates, the Python engine and the terminal. It also reports whether the window
+// can use WebGL 2, which the 3D views need.
+//
+//   node scripts/check-package.cjs [--app <executable>] [--require-webgl]
+//     [--screenshot <file.png>]
+//
+// Without --app it starts the unpacked build that `pnpm dist` leaves in release/ for this
+// operating system. The engine check needs Python 3.10 or later on PATH. The script exits
+// with code 1 if a check fails.
+
+const { spawn, execFileSync } = require('node:child_process');
+const fs = require('node:fs');
+const net = require('node:net');
+const os = require('node:os');
+const path = require('node:path');
+
+const RELEASE = path.join(__dirname, '..', 'release');
+const TIMEOUT_MS = 180_000;
+
+function readArgs(argv) {
+  const args = { app: null, requireWebgl: false, screenshot: null };
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] === '--app') args.app = argv[++i];
+    else if (argv[i] === '--require-webgl') args.requireWebgl = true;
+    else if (argv[i] === '--screenshot') args.screenshot = argv[++i];
+  }
+  return args;
+}
+
+/** The unpacked executable that electron-builder writes for this operating system. */
+function defaultApp() {
+  const candidates = {
+    win32: [path.join(RELEASE, 'win-unpacked', 'TrainLoss.exe')],
+    darwin: ['mac-arm64', 'mac', 'mac-universal'].map((folder) =>
+      path.join(RELEASE, folder, 'TrainLoss.app', 'Contents', 'MacOS', 'TrainLoss'),
+    ),
+    linux: [path.join(RELEASE, 'linux-unpacked', 'trainloss')],
+  }[process.platform];
+  return (candidates ?? []).find((candidate) => fs.existsSync(candidate)) ?? null;
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Connects to the app window over the DevTools protocol. */
+async function connect(port) {
+  for (let attempt = 0; attempt < 200; attempt += 1) {
+    try {
+      const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      const page = targets.find((target) => target.type === 'page');
+      if (page) {
+        const socket = new WebSocket(page.webSocketDebuggerUrl);
+        await new Promise((resolve, reject) => {
+          socket.addEventListener('open', resolve);
+          socket.addEventListener('error', reject);
+        });
+        return socket;
+      }
+    } catch {
+      // The app is still starting.
+    }
+    await wait(300);
+  }
+  throw new Error('The app window did not open');
+}
+
+function client(socket) {
+  let next = 1;
+  const pending = new Map();
+  socket.addEventListener('message', (event) => {
+    const message = JSON.parse(event.data);
+    pending.get(message.id)?.(message);
+    pending.delete(message.id);
+  });
+  const send = (method, params = {}) =>
+    new Promise((resolve) => {
+      const id = next++;
+      pending.set(id, resolve);
+      socket.send(JSON.stringify({ id, method, params }));
+    });
+  const evaluate = async (expression) => {
+    const reply = await send('Runtime.evaluate', {
+      expression,
+      awaitPromise: true,
+      returnByValue: true,
+    });
+    if (reply.result?.exceptionDetails) {
+      throw new Error(reply.result.exceptionDetails.exception?.description ?? 'Script failed');
+    }
+    return reply.result?.result?.value;
+  };
+  return { send, evaluate };
+}
+
+// Runs in the app window. Each check reports whether it passed and what it found.
+const CHECKS = `(async () => {
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const api = window.trainloss;
+  const results = [];
+  const check = async (name, run) => {
+    try {
+      const [ok, detail] = await run();
+      results.push({ name, ok, detail });
+    } catch (error) {
+      results.push({ name, ok: false, detail: String(error) });
+    }
+  };
+  await check('templates', async () => {
+    const names = (await api.invoke('templates:list')).map((template) => template.name);
+    return [names.length > 0, names.join(', ')];
+  });
+  await check('engine', async () => {
+    const reply = await api.invoke('engine:call', 'system.info', {});
+    if (!reply.ok) return [false, JSON.stringify(reply.error ?? reply)];
+    const { python, platform } = reply.value;
+    return [true, 'Python ' + python.version + ' on ' + platform.system + ' ' + platform.machine];
+  });
+  await check('terminal', async () => {
+    let text = '';
+    const stop = api.on('terminal:data', (payload) => { text += payload.data; });
+    const { id, shell } = await api.invoke('terminal:create', 100, 30);
+    await wait(1500);
+    await api.invoke('terminal:write', id, 'echo trainloss-$((6 * 7))\\r');
+    const started = Date.now();
+    while (Date.now() - started < 15000 && !text.includes('trainloss-42')) await wait(200);
+    await api.invoke('terminal:kill', id);
+    if (typeof stop === 'function') stop();
+    return [text.includes('trainloss-42'), shell];
+  });
+  results.push({
+    name: 'webgl2',
+    ok: !!document.createElement('canvas').getContext('webgl2'),
+    detail: 'needed by the 3D views',
+  });
+  return results;
+})()`;
+
+async function main() {
+  const args = readArgs(process.argv.slice(2));
+  const app = args.app ?? defaultApp();
+  if (!app || !fs.existsSync(app)) {
+    console.error('No packaged build found. Run `pnpm dist` first or pass --app.');
+    process.exit(1);
+  }
+  const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'trainloss-check-'));
+  const port = await freePort();
+  // Unpacked Linux builds have no setuid sandbox helper, and CI runners often block the
+  // namespace sandbox.
+  const extra = process.platform === 'linux' ? ['--no-sandbox'] : [];
+  const child = spawn(
+    app,
+    [...extra, `--user-data-dir=${userData}`, `--remote-debugging-port=${port}`],
+    {
+      stdio: 'ignore',
+      detached: process.platform !== 'win32',
+    },
+  );
+  const stop = () => {
+    try {
+      if (process.platform === 'win32') {
+        execFileSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+      } else {
+        process.kill(-child.pid, 'SIGKILL');
+      }
+    } catch {
+      // Already gone.
+    }
+  };
+  const timer = setTimeout(() => {
+    console.error(`The checks did not finish within ${TIMEOUT_MS / 1000} seconds`);
+    stop();
+    process.exit(1);
+  }, TIMEOUT_MS);
+
+  let failed = true;
+  try {
+    const socket = await connect(port);
+    const { send, evaluate } = client(socket);
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      if (await evaluate(`!!document.querySelector('nav[aria-label="Views"]')`)) break;
+      await wait(200);
+    }
+    const results = await evaluate(CHECKS);
+    for (const result of results) {
+      const counts = result.ok || (result.name === 'webgl2' && !args.requireWebgl);
+      console.log(
+        `${result.ok ? 'pass' : counts ? 'note' : 'FAIL'}  ${result.name.padEnd(10)}${result.detail}`,
+      );
+    }
+    failed = results.some(
+      (result) => !result.ok && (result.name !== 'webgl2' || args.requireWebgl),
+    );
+    if (args.screenshot) {
+      const shot = await send('Page.captureScreenshot', { format: 'png' });
+      fs.writeFileSync(args.screenshot, Buffer.from(shot.result.data, 'base64'));
+    }
+    socket.close();
+  } catch (error) {
+    console.error(error.message);
+  } finally {
+    clearTimeout(timer);
+    stop();
+    await wait(1000);
+    fs.rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+  }
+  process.exit(failed ? 1 : 0);
+}
+
+void main();

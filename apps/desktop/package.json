@@ -15,7 +15,8 @@
     "measure-memory": "electron scripts/measure-memory.cjs",
     "typecheck": "tsc -b",
     "test": "vitest run",
-    "dist": "electron-vite build && electron-builder"
+    "dist": "electron-vite build && electron-builder",
+    "check-package": "node scripts/check-package.cjs"
   },
   "dependencies": {
     "@lydell/node-pty": "^1.1.0"

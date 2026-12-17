@@ -26,9 +26,14 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @trainloss/desktop build
       - run: pnpm --filter @trainloss/desktop exec electron-builder --publish never
+      - name: Check the packaged app
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}node apps/desktop/scripts/check-package.cjs
       - uses: actions/upload-artifact@v7
         with:
           name: trainloss-${{ runner.os }}
