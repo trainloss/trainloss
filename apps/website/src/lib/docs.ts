@@ -6,7 +6,7 @@ import { marked } from 'marked';
 const DOCS = join(process.cwd(), '..', '..', 'docs');
 
 /** Order of documents in the index; others follow alphabetically. */
-const ORDER = ['getting-started', 'run-targets', 'extending'];
+const ORDER = ['getting-started', 'run-targets', 'extending', 'memory'];
 
 export interface Doc {
   slug: string;
