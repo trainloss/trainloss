@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { errorMessage, invoke, subscribe } from '../../lib/bridge';
 import { dirname } from '../../lib/paths';
+import { confirmOverwrite } from '../../editor/documents';
 import { editorId, useEditors } from '../../state/editors';
 import { callEngine, missingPackagesOf, useEngine } from '../../state/engine';
 import { notifyError } from '../../state/notifications';
@@ -30,6 +31,8 @@ export interface OpenNotebook {
   /** Counts changes; the notebook is dirty while it differs from `savedVersion`. */
   version: number;
   savedVersion: number;
+  /** The file as last read or written, to tell changes made by other programs. */
+  diskText: string;
   kernel: KernelState;
   /** Cells sent to the kernel that have not finished, by cell key. */
   running: Record<string, 'queued' | 'running'>;
@@ -97,6 +100,7 @@ export function loadNotebook(path: string): Promise<void> {
               notebook,
               version: 0,
               savedVersion: 0,
+              diskText: file.text,
               kernel: NO_KERNEL,
               running: {},
               selected: first,
@@ -120,9 +124,46 @@ export function loadNotebook(path: string): Promise<void> {
 export async function saveNotebook(path: string): Promise<void> {
   const open = current(path);
   if (!open) return;
-  const version = open.version;
-  await invoke('fs:write', path, serializeNotebook(open.notebook));
-  update(path, () => ({ savedVersion: version }));
+  const onDisk = await invoke('fs:read', path).then(
+    (file) => file.text,
+    () => null,
+  );
+  if (onDisk !== null && onDisk !== open.diskText && !(await confirmOverwrite(path))) return;
+  const latest = current(path) ?? open;
+  const version = latest.version;
+  const text = serializeNotebook(latest.notebook);
+  await invoke('fs:write', path, text);
+  update(path, () => ({ savedVersion: version, diskText: text }));
+}
+
+/** Loads a notebook changed by another program, unless it has unsaved changes. */
+async function reloadNotebook(path: string): Promise<void> {
+  const open = current(path);
+  if (!open || open.version !== open.savedVersion) return;
+  let text: string;
+  let notebook: Notebook;
+  try {
+    text = (await invoke('fs:read', path)).text;
+    if (text === current(path)?.diskText) return;
+    notebook = parseNotebook(text);
+  } catch {
+    // Deleted, or caught halfway through being written; a later change reloads it.
+    return;
+  }
+  update(path, (latest) => {
+    if (latest.version !== latest.savedVersion) return {};
+    const keys = new Set(notebook.cells.map((cell) => cell.key));
+    return {
+      notebook,
+      diskText: text,
+      selected:
+        latest.selected && keys.has(latest.selected)
+          ? latest.selected
+          : (notebook.cells[0]?.key ?? null),
+      editing: {},
+      clearPending: {},
+    };
+  });
 }
 
 export function editSource(path: string, key: string, source: string): void {
@@ -417,6 +458,12 @@ function closeNotebook(path: string): void {
 
 export function initNotebooks(): void {
   subscribe('engine:notification', ({ method, params }) => handleNotification(method, params));
+  subscribe('fs:changed', ({ paths }) => {
+    const { open } = useNotebooks.getState();
+    for (const path of paths) {
+      if (open[path]) void reloadNotebook(path);
+    }
+  });
 
   // Kernels run inside the engine and stop with it.
   useEngine.subscribe((engine, previous) => {

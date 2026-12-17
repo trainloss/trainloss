@@ -33,7 +33,7 @@ import { setting, useSettings } from '../state/settings';
 import { useStatus } from '../state/status';
 import { EmptyState } from '../ui/EmptyState';
 import styles from './CodeEditor.module.css';
-import { getDocument, isDirty, markSaved, storeState } from './documents';
+import { attachView, detachView, getDocument, isDirty, markSaved, storeState } from './documents';
 import { languageFor } from './languages';
 import { editorHighlighting, editorTheme } from './theme';
 
@@ -128,6 +128,7 @@ export function CodeEditor({ path }: { path: string }) {
           if (transaction.docChanged || transaction.selection) reportCursor(editorView.state);
         },
       });
+      attachView(path, view);
       // The stored state may predate a change to the wrap setting.
       view.dispatch({ effects: wrapping.reconfigure(wrapExtension(setting('editor.wordWrap'))) });
       useStatus.setState({ language: language.name });
@@ -149,8 +150,11 @@ export function CodeEditor({ path }: { path: string }) {
     return () => {
       cancelled = true;
       unsubscribe();
-      if (view) storeState(path, view.state);
-      view?.destroy();
+      if (view) {
+        storeState(path, view.state);
+        detachView(path, view);
+        view.destroy();
+      }
       useStatus.setState({ cursor: null, language: null });
     };
   }, [path]);
