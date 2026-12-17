@@ -111,7 +111,7 @@ export function CodeEditor({ path }: { path: string }) {
           doc: file.text,
           extensions: [baseExtensions(language.indent), languageSupport],
         });
-        markSaved(path, state.doc, file.mtimeMs);
+        markSaved(path, state.doc, file.mtimeMs, file.text);
         storeState(path, state);
       }
       if (cancelled) return;
