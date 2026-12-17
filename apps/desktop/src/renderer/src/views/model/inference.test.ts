@@ -13,6 +13,7 @@ import {
 const trace: InferenceTrace = {
   id: 1,
   device: 'cpu',
+  dtype: 'float32',
   tokens: [
     { id: 10, text: 'The' },
     { id: 11, text: ' cat' },

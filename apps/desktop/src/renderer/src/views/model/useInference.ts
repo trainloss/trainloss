@@ -1,8 +1,8 @@
 import { visibleText, type ElementTarget } from '@trainloss/viz';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ModelInfo } from '@shared/models';
 import { errorMessage } from '../../lib/bridge';
-import { missingPackagesOf } from '../../state/engine';
+import { callEngine, missingPackagesOf } from '../../state/engine';
 import {
   headLevels,
   layerLevels,
@@ -13,6 +13,7 @@ import {
   type HeadMetric,
   type InferenceTrace,
 } from './inference';
+import { engineSource } from './weights';
 
 interface RunResult {
   trace: InferenceTrace | null;
@@ -42,8 +43,20 @@ export function useInference(info: ModelInfo | null, selected: ElementTarget | n
   const [metric, setMetric] = useState<HeadMetric>('spread');
   const [attention, setAttention] = useState<{ key: string; values: Float32Array } | null>(null);
 
+  // Closing the model frees it in the engine, if this view loaded it.
+  const loaded = useRef<ModelInfo | null>(null);
+  useEffect(
+    () => () => {
+      const model = loaded.current;
+      const source = model ? engineSource(model) : null;
+      if (source) void callEngine('inference.unload', { source }).catch(() => undefined);
+    },
+    [],
+  );
+
   const run = async () => {
     if (!info || !text.trim() || running) return;
+    loaded.current = info;
     setRunning(true);
     try {
       const trace = await runTrace(info, text);

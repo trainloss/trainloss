@@ -22,6 +22,8 @@ export interface Prediction {
 export interface InferenceTrace {
   id: number;
   device: string;
+  /** The torch dtype the model ran in, such as bfloat16. */
+  dtype: string;
   tokens: { id: number; text: string }[];
   truncated: boolean;
   layerCount: number;
@@ -41,6 +43,7 @@ export interface InferenceTrace {
 interface RawTrace {
   id: number;
   device: string;
+  dtype: string;
   tokens: { id: number; text: string }[];
   truncated: boolean;
   layerCount: number;

@@ -17,6 +17,12 @@ import { InstallButton } from './InstallButton';
 import styles from './ModelEditor.module.css';
 import type { InferenceState } from './useInference';
 
+const PRECISION: Record<string, string> = {
+  float32: 'FP32',
+  bfloat16: 'BF16',
+  float16: 'FP16',
+};
+
 function stateLabel(state: number): string {
   return state === 0 ? 'Input' : String(state - 1);
 }
@@ -254,6 +260,7 @@ export function InferenceSection({ state }: { state: InferenceState }) {
           <Rows
             rows={[
               ['Device', trace.device === 'cuda' ? 'CUDA' : 'CPU'],
+              ['Precision', PRECISION[trace.dtype] ?? trace.dtype],
               ['Time', `${count(trace.elapsedMs)} ms`],
               [
                 'Tokens',
