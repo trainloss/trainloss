@@ -24,6 +24,11 @@ export interface WorkspaceInfo {
   name: string;
 }
 
+export interface ProjectTemplate {
+  id: string;
+  name: string;
+}
+
 export interface DirEntry {
   name: string;
   path: string;
@@ -116,6 +121,8 @@ export interface IpcRequests {
   'agent:reset': { args: []; result: void };
   'targets:list': { args: []; result: TargetsResult };
   'targets:create': { args: []; result: string };
+  'templates:list': { args: []; result: ProjectTemplate[] };
+  'templates:create': { args: [id: string]; result: { root: string; open: string | null } | null };
 }
 
 export interface IpcEvents {
@@ -183,6 +190,8 @@ const REQUESTS: Record<RequestChannel, true> = {
   'agent:reset': true,
   'targets:list': true,
   'targets:create': true,
+  'templates:list': true,
+  'templates:create': true,
 };
 
 const EVENTS: Record<EventChannel, true> = {

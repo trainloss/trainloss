@@ -12,6 +12,7 @@ import { outputHistory } from './output';
 import { APP_ORIGIN } from './protocol';
 import { secretStatus, setSecret } from './secrets';
 import { createTargets, readTargets } from './targets';
+import { createFromTemplate, listTemplates } from './templates';
 import { readRun, scanRuns } from './runs';
 import { openExternal } from './security';
 import { createTerminal, killTerminal, resizeTerminal, writeTerminal } from './terminal';
@@ -139,6 +140,8 @@ export function registerIpc(): void {
   handle('agent:reset', () => resetAgent());
   handle('targets:list', () => readTargets());
   handle('targets:create', () => createTargets());
+  handle('templates:list', () => listTemplates());
+  handle('templates:create', (_context, id) => createFromTemplate(id));
   handle('terminal:create', (_context, cols, rows) => createTerminal(cols, rows));
   handle('terminal:write', (_context, id, data) => writeTerminal(id, data));
   handle('terminal:resize', (_context, id, cols, rows) => resizeTerminal(id, cols, rows));

@@ -20,6 +20,7 @@ import { IconButton } from '../../ui/IconButton';
 import { VirtualList } from '../../ui/VirtualList';
 import styles from './Explorer.module.css';
 import { FileIcon } from './FileIcon';
+import { newProject } from './newProject';
 
 const ROW_HEIGHT = 22;
 
@@ -156,6 +157,7 @@ export function Explorer() {
           <Button variant="primary" onClick={() => void openWorkspace().catch(notifyError)}>
             Open folder
           </Button>
+          <Button onClick={() => void newProject()}>New project</Button>
         </EmptyState>
         <RecentList />
       </>

@@ -45,6 +45,12 @@ export function registerBuiltinCommands(): () => void {
       run: () => useWorkspace.getState().open().catch(notifyError),
     },
     {
+      id: 'workspace.newProject',
+      title: 'New project from template',
+      category: 'File',
+      run: () => import('../views/explorer/newProject').then(({ newProject }) => newProject()),
+    },
+    {
       id: 'file.save',
       title: 'Save',
       category: 'File',

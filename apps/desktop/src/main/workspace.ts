@@ -77,6 +77,11 @@ export async function openWorkspace(path?: string): Promise<WorkspaceInfo | null
   return activate(folder);
 }
 
+/** Opens a folder the main process chose, such as a new project. */
+export function openFolder(folder: string): Promise<WorkspaceInfo> {
+  return activate(folder);
+}
+
 export async function restoreLastWorkspace(): Promise<void> {
   const { last } = await store.read();
   if (!last) return;
