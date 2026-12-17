@@ -2,17 +2,17 @@ import type { ArchitectureSpec } from '@trainloss/models';
 import { useEffect, useState } from 'react';
 import type { ModelInfo } from '@shared/models';
 import { errorMessage } from '../../lib/bridge';
-import { EngineError } from '../../state/engine';
+import { missingPackagesOf } from '../../state/engine';
 import { loadEmbeddings, traceText, type TokenizerTrace } from './tokenizer';
 import type { TokenizerState } from './TokenizerSection';
 
 interface TraceResult {
   trace: TokenizerTrace | null;
   error: string | null;
-  missingPackage: string | null;
+  missingPackages: string[];
 }
 
-const EMPTY: TraceResult = { trace: null, error: null, missingPackage: null };
+const EMPTY: TraceResult = { trace: null, error: null, missingPackages: [] };
 
 /** Traces the text as the user types and loads the selected token's embedding. */
 export function useTokenizer(info: ModelInfo | null, spec: ArchitectureSpec | null) {
@@ -37,7 +37,7 @@ export function useTokenizer(info: ModelInfo | null, spec: ArchitectureSpec | nu
       traceText(info, text).then(
         (trace) => {
           if (cancelled) return;
-          setResult({ trace, error: null, missingPackage: null });
+          setResult({ trace, error: null, missingPackages: [] });
           setSelected(null);
         },
         (error: unknown) => {
@@ -45,8 +45,7 @@ export function useTokenizer(info: ModelInfo | null, spec: ArchitectureSpec | nu
           setResult({
             trace: null,
             error: errorMessage(error),
-            missingPackage:
-              error instanceof EngineError && error.missingDependency ? 'tokenizers' : null,
+            missingPackages: missingPackagesOf(error),
           });
         },
       );
@@ -86,7 +85,7 @@ export function useTokenizer(info: ModelInfo | null, spec: ArchitectureSpec | nu
     text,
     trace: result.trace,
     error: result.error,
-    missingPackage: result.missingPackage,
+    missingPackages: result.missingPackages,
     selected,
     embeddingNorm: norm,
   };

@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ModelInfo, ModelTensor } from '@shared/models';
-import { errorMessage, invoke } from '../../lib/bridge';
-import { notifyError } from '../../state/notifications';
-import { Button } from '../../ui/Button';
+import { errorMessage } from '../../lib/bridge';
 import type { WeightStatus } from './ArchitectureCanvas';
 import { count } from './describe';
+import { InstallButton } from './InstallButton';
 import styles from './ModelEditor.module.css';
 import { loadMatrix, loadStats, type BlockMatrix, type TensorStats } from './weights';
 
@@ -223,12 +222,13 @@ export function WeightsSection({
   info,
   tensors,
   status,
+  onRetry,
 }: {
   info: ModelInfo;
   tensors: ModelTensor[];
   status: WeightStatus;
+  onRetry(): void;
 }) {
-  const [installing, setInstalling] = useState(false);
   const key = tensors
     .slice(0, MAX_TENSORS)
     .map((tensor) => tensor.name)
@@ -236,17 +236,6 @@ export function WeightsSection({
   // Recomputed only when the set of tensors changes, so the list does not reload.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const shown = useMemo(() => tensors.slice(0, MAX_TENSORS), [key]);
-
-  const install = async (pkg: string) => {
-    setInstalling(true);
-    try {
-      await invoke('engine:install', [pkg]);
-    } catch (reason) {
-      notifyError(reason);
-    } finally {
-      setInstalling(false);
-    }
-  };
 
   return (
     <section className={styles.section}>
@@ -259,11 +248,7 @@ export function WeightsSection({
       {status.state === 'error' ? (
         <div className={styles.error}>
           <p className={styles.note}>{status.message}</p>
-          {status.missingPackage ? (
-            <Button disabled={installing} onClick={() => void install(status.missingPackage!)}>
-              {installing ? 'Installing' : `Install ${status.missingPackage}`}
-            </Button>
-          ) : null}
+          <InstallButton packages={status.missingPackages} onInstalled={onRetry} />
         </div>
       ) : null}
       {shown.length ? <TensorStatsList key={key} info={info} tensors={shown} /> : null}

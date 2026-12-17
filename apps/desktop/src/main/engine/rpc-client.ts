@@ -3,10 +3,17 @@
  * which keeps it easy to test.
  */
 
+import {
+  isInstallablePackage,
+  type EngineCallResult,
+  type InstallablePackage,
+} from '@shared/engine';
+
 export class RpcError extends Error {
   constructor(
     message: string,
     readonly code: number,
+    readonly data?: unknown,
   ) {
     super(message);
   }
@@ -61,7 +68,7 @@ export class RpcClient {
       method?: string;
       params?: unknown;
       result?: unknown;
-      error?: { code: number; message: string };
+      error?: { code: number; message: string; data?: unknown };
     };
     try {
       message = JSON.parse(line);
@@ -77,8 +84,9 @@ export class RpcClient {
     if (!pending) return;
     this.pending.delete(message.id);
     if (pending.timer) clearTimeout(pending.timer);
-    if (message.error) pending.reject(new RpcError(message.error.message, message.error.code));
-    else pending.resolve(message.result);
+    if (message.error) {
+      pending.reject(new RpcError(message.error.message, message.error.code, message.error.data));
+    } else pending.resolve(message.result);
   }
 
   /** Rejects every call still waiting, for example when the server exits. */
@@ -94,4 +102,23 @@ export class RpcClient {
   get busy(): boolean {
     return this.pending.size > 0;
   }
+}
+
+/** The result the renderer receives for a call that threw. */
+export function failedCall(error: unknown): EngineCallResult & { ok: false } {
+  if (!(error instanceof RpcError)) {
+    return { ok: false, code: -32000, message: (error as Error).message };
+  }
+  // Offer an install only when the app may install every package named.
+  const missing = (error.data as { packages?: unknown } | undefined)?.packages;
+  const installable =
+    Array.isArray(missing) &&
+    missing.length > 0 &&
+    missing.every((name) => typeof name === 'string' && isInstallablePackage(name));
+  return {
+    ok: false,
+    code: error.code,
+    message: error.message,
+    ...(installable ? { missingPackages: missing as InstallablePackage[] } : {}),
+  };
 }

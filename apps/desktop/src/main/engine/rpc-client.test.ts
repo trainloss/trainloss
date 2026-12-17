@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { RpcClient, RpcError } from './rpc-client';
+import { failedCall, RpcClient, RpcError } from './rpc-client';
 
 function setup() {
   const written: string[] = [];
@@ -49,5 +49,35 @@ describe('RpcClient', () => {
     client.failAll('Engine stopped');
     await expect(result).rejects.toThrow('Engine stopped');
     expect(client.busy).toBe(false);
+  });
+});
+
+describe('failedCall', () => {
+  it('passes on packages the app may install', () => {
+    const error = new RpcError('Inference traces need the torch package', -32001, {
+      packages: ['torch', 'transformers'],
+    });
+    expect(failedCall(error)).toEqual({
+      ok: false,
+      code: -32001,
+      message: 'Inference traces need the torch package',
+      missingPackages: ['torch', 'transformers'],
+    });
+  });
+
+  it('offers no install when any package is not on the list', () => {
+    const error = new RpcError('Needs packages', -32001, { packages: ['torch', 'evil-package'] });
+    expect(failedCall(error)).not.toHaveProperty('missingPackages');
+    expect(failedCall(new RpcError('Needs packages', -32001, { packages: [] }))).not.toHaveProperty(
+      'missingPackages',
+    );
+  });
+
+  it('reports other errors without a code from the engine', () => {
+    expect(failedCall(new Error('spawn failed'))).toEqual({
+      ok: false,
+      code: -32000,
+      message: 'spawn failed',
+    });
   });
 });

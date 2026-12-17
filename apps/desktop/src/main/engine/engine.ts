@@ -8,7 +8,7 @@ import { readSecret } from '../secrets';
 import { getSetting } from '../settings';
 import { currentWorkspace } from '../workspace';
 import { findInterpreter, MINIMUM_PYTHON, type Interpreter } from './interpreter';
-import { RpcClient, RpcError } from './rpc-client';
+import { failedCall, RpcClient } from './rpc-client';
 
 const START_TIMEOUT_MS = 30_000;
 const STOP_GRACE_MS = 2_000;
@@ -52,8 +52,7 @@ class Engine {
       const value = await client.call(method, params);
       return { ok: true, value };
     } catch (error) {
-      if (error instanceof RpcError) return { ok: false, code: error.code, message: error.message };
-      return { ok: false, code: -32000, message: (error as Error).message };
+      return failedCall(error);
     } finally {
       this.scheduleIdle();
     }

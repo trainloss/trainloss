@@ -1,9 +1,7 @@
 import { visibleText } from '@trainloss/viz';
-import { useId, useState } from 'react';
-import { invoke } from '../../lib/bridge';
-import { notifyError } from '../../state/notifications';
-import { Button } from '../../ui/Button';
+import { useId } from 'react';
 import { count, type DetailRow } from './describe';
+import { InstallButton } from './InstallButton';
 import styles from './ModelEditor.module.css';
 import { preTokenIndex, utf8Hex, type TokenizerTrace } from './tokenizer';
 
@@ -11,7 +9,7 @@ export interface TokenizerState {
   text: string;
   trace: TokenizerTrace | null;
   error: string | null;
-  missingPackage: string | null;
+  missingPackages: string[];
   selected: number | null;
   embeddingNorm: number | null;
 }
@@ -73,23 +71,10 @@ export function TokenizerSection({
   onRetry(): void;
 }) {
   const id = useId();
-  const [installing, setInstalling] = useState(false);
   const { trace, text, selected } = state;
   const token = trace && selected !== null ? trace.tokens[selected] : undefined;
   const wordIndex = trace && token ? preTokenIndex(trace, token) : null;
   const merges = wordIndex !== null ? trace?.merges?.[wordIndex] : undefined;
-
-  const install = async () => {
-    setInstalling(true);
-    try {
-      await invoke('engine:install', ['tokenizers']);
-      onRetry();
-    } catch (error) {
-      notifyError(error);
-    } finally {
-      setInstalling(false);
-    }
-  };
 
   return (
     <>
@@ -108,11 +93,7 @@ export function TokenizerSection({
         {state.error ? (
           <div className={styles.error}>
             <p className={styles.note}>{state.error}</p>
-            {state.missingPackage ? (
-              <Button disabled={installing} onClick={() => void install()}>
-                {installing ? 'Installing' : `Install ${state.missingPackage}`}
-              </Button>
-            ) : null}
+            <InstallButton packages={state.missingPackages} onInstalled={onRetry} />
           </div>
         ) : null}
       </section>

@@ -13,6 +13,8 @@ export class EngineError extends Error {
   constructor(
     message: string,
     readonly code: number,
+    /** Packages to install, when the engine names ones this app may install. */
+    readonly missingPackages: string[] = [],
   ) {
     super(message);
   }
@@ -22,13 +24,18 @@ export class EngineError extends Error {
   }
 }
 
+/** The packages an error asks for, if the app can install them. */
+export function missingPackagesOf(error: unknown): string[] {
+  return error instanceof EngineError ? error.missingPackages : [];
+}
+
 /** Calls an engine method, starting the engine first if it is not running. */
 export async function callEngine<T>(
   method: string,
   params: Record<string, unknown> = {},
 ): Promise<T> {
   const result = await invoke('engine:call', method, params);
-  if (!result.ok) throw new EngineError(result.message, result.code);
+  if (!result.ok) throw new EngineError(result.message, result.code, result.missingPackages);
   return result.value as T;
 }
 

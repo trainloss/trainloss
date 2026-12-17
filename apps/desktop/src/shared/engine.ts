@@ -8,7 +8,8 @@ export interface EngineStatus {
 }
 
 export type EngineCallResult =
-  { ok: true; value: unknown } | { ok: false; code: number; message: string };
+  | { ok: true; value: unknown }
+  | { ok: false; code: number; message: string; missingPackages?: InstallablePackage[] };
 
 /** Error code the engine uses when a feature needs a package that is not installed. */
 export const MISSING_DEPENDENCY = -32001;

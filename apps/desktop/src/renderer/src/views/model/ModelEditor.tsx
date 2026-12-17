@@ -120,6 +120,7 @@ function Inspector({
   selected,
   mode,
   weightStatus,
+  onRetryWeights,
   tokenizer,
 }: {
   spec: ArchitectureSpec;
@@ -129,6 +130,7 @@ function Inspector({
   selected: ElementTarget | null;
   mode: ViewMode;
   weightStatus: WeightStatus;
+  onRetryWeights(): void;
   tokenizer: ReturnType<typeof useTokenizer>;
 }) {
   const stored = useMemo(
@@ -176,7 +178,12 @@ function Inspector({
       ) : null}
 
       {mode === 'weights' && info ? (
-        <WeightsSection info={info} tensors={selectedTensors} status={weightStatus} />
+        <WeightsSection
+          info={info}
+          tensors={selectedTensors}
+          status={weightStatus}
+          onRetry={onRetryWeights}
+        />
       ) : null}
 
       <section className={styles.section}>
@@ -219,6 +226,7 @@ export function ModelEditor({ source }: { source: string }) {
   const [selected, setSelected] = useState<ElementTarget | null>(null);
   const [mode, setMode] = useState<ViewMode>('architecture');
   const [weightStatus, setWeightStatus] = useState<WeightStatus>({ state: 'idle' });
+  const [weightAttempt, setWeightAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -267,6 +275,7 @@ export function ModelEditor({ source }: { source: string }) {
         onSelect={setSelected}
         onModeChange={setMode}
         onWeightStatus={setWeightStatus}
+        weightAttempt={weightAttempt}
         tokens={tokenizer.state.trace?.tokens ?? null}
         selectedToken={tokenizer.state.selected}
         tokenVector={tokenizer.vector}
@@ -280,6 +289,7 @@ export function ModelEditor({ source }: { source: string }) {
         selected={selected}
         mode={mode}
         weightStatus={weightStatus}
+        onRetryWeights={() => setWeightAttempt((value) => value + 1)}
         tokenizer={tokenizer}
       />
     </div>

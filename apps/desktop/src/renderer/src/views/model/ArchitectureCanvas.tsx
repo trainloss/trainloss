@@ -12,7 +12,7 @@ import { Maximize, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ModelInfo } from '@shared/models';
 import { errorMessage } from '../../lib/bridge';
-import { EngineError } from '../../state/engine';
+import { missingPackagesOf } from '../../state/engine';
 import { IconButton } from '../../ui/IconButton';
 import styles from './ArchitectureCanvas.module.css';
 import { targetName } from './describe';
@@ -25,7 +25,7 @@ export type WeightStatus =
   | { state: 'idle' }
   | { state: 'loading'; loaded: number; total: number }
   | { state: 'done'; loaded: number; total: number }
-  | { state: 'error'; message: string; missingPackage: string | null };
+  | { state: 'error'; message: string; missingPackages: string[] };
 
 interface Props {
   spec: ArchitectureSpec;
@@ -36,6 +36,8 @@ interface Props {
   onSelect(target: ElementTarget | null): void;
   onModeChange(mode: ViewMode): void;
   onWeightStatus(status: WeightStatus): void;
+  /** Changing it reads the weights again, after installing a missing package. */
+  weightAttempt: number;
   tokens: TokenTile[] | null;
   selectedToken: number | null;
   tokenVector: Float32Array | null;
@@ -58,6 +60,7 @@ export function ArchitectureCanvas({
   onSelect,
   onModeChange,
   onWeightStatus,
+  weightAttempt,
   tokens,
   selectedToken,
   tokenVector,
@@ -211,8 +214,7 @@ export function ArchitectureCanvas({
           onWeightStatus({
             state: 'error',
             message: errorMessage(error),
-            missingPackage:
-              error instanceof EngineError && error.missingDependency ? 'numpy' : null,
+            missingPackages: missingPackagesOf(error),
           });
           return;
         }
@@ -222,7 +224,7 @@ export function ArchitectureCanvas({
     return () => {
       cancelled = true;
     };
-  }, [mode, info, spec, focusLayer, onWeightStatus]);
+  }, [mode, info, spec, focusLayer, onWeightStatus, weightAttempt]);
 
   useEffect(() => {
     if (mode === 'tokenizer') model.current?.setEmphasis(null, null, null);
