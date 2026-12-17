@@ -1,6 +1,5 @@
 import { STEP_FIELDS, type RunRow } from '@shared/runs';
 
-
 export interface Series {
   x: number[];
   y: number[];
