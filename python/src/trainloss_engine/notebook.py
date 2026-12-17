@@ -51,6 +51,8 @@ class Kernel:
     # take this lock to use the shell channel.
     shell: threading.Lock = field(default_factory=threading.Lock)
     thread: threading.Thread | None = None
+    # kernel_info requests sent after a restart, set once their messages reach iopub.
+    probes: dict[str, threading.Event] = field(default_factory=dict)
 
 
 _kernels: dict[str, Kernel] = {}
@@ -117,6 +119,10 @@ def _listen(kernel: Kernel) -> None:
                 return
             continue
         parent = message.get("parent_header", {}).get("msg_id")
+        probe = kernel.probes.get(parent) if parent else None
+        if probe is not None:
+            probe.set()
+            continue
         cell = kernel.owners.get(parent) if parent else None
         if cell is None:
             continue
@@ -245,18 +251,40 @@ def restart(kernel: str) -> None:
 
 
 def _wait_ready(found: Kernel) -> None:
-    """Waits for a kernel_info reply on the shell channel, leaving iopub to the listener."""
+    """Waits until the restarted kernel answers on the shell channel and on iopub.
+
+    The iopub socket reconnects to the new kernel on its own, and zmq drops messages
+    published before it does. A cell run in that gap would never report that it finished,
+    so kernel_info requests are sent until the listener sees one of them on iopub.
+    """
     deadline = time.monotonic() + START_TIMEOUT
-    with found.shell:
-        request = found.client.kernel_info()
-        while time.monotonic() < deadline:
-            try:
-                reply = found.client.get_shell_msg(timeout=0.5)
-            except Empty:
-                continue
-            if reply.get("parent_header", {}).get("msg_id") == request:
+    while time.monotonic() < deadline:
+        heard = threading.Event()
+        # Registered before sending, so the listener knows the request when its status arrives.
+        message = found.client.session.msg("kernel_info_request")
+        request: str = message["header"]["msg_id"]
+        found.probes[request] = heard
+        with found.shell:
+            found.client.shell_channel.send(message)
+            answered = _shell_reply(found, request, deadline)
+        try:
+            if answered and heard.wait(timeout=1):
                 return
+        finally:
+            found.probes.pop(request, None)
     raise EngineError("The kernel did not restart")
+
+
+def _shell_reply(found: Kernel, request: str, deadline: float) -> bool:
+    """Reads the shell channel until the reply to `request` arrives or time runs out."""
+    while time.monotonic() < deadline:
+        try:
+            reply = found.client.get_shell_msg(timeout=0.5)
+        except Empty:
+            continue
+        if reply.get("parent_header", {}).get("msg_id") == request:
+            return True
+    return False
 
 
 def _stop(found: Kernel) -> None:
