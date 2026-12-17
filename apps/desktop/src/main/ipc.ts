@@ -4,6 +4,7 @@ import { isAllowedEngineMethod } from '@shared/engine';
 import { showContextMenu } from './context-menu';
 import { engine } from './engine/engine';
 import { installPackages } from './engine/install';
+import { chooseModelFolder, inspectModel, recentModels, scanModels } from './models';
 import { outputHistory } from './output';
 import { APP_ORIGIN } from './protocol';
 import { secretStatus, setSecret } from './secrets';
@@ -106,4 +107,9 @@ export function registerIpc(): void {
   handle('engine:stop', () => engine.stop());
   handle('engine:install', (_context, packages) => installPackages(packages));
   handle('output:history', () => outputHistory());
+
+  handle('models:inspect', (_context, source) => inspectModel(source));
+  handle('models:open', () => chooseModelFolder());
+  handle('models:recent', () => recentModels());
+  handle('models:scan', () => scanModels());
 }

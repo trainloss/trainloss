@@ -1,0 +1,66 @@
+/** Types for model inspection, shared by the main process and the renderer. */
+
+export interface ModelTensor {
+  name: string;
+  dtype: string;
+  shape: number[];
+  /** The safetensors file that stores it, relative to the model folder. */
+  file: string;
+}
+
+export interface ModelFile {
+  name: string;
+  size: number;
+}
+
+export interface ModelInfo {
+  source: string;
+  name: string;
+  /** The folder or file on disk, or null for models read from the Hugging Face Hub. */
+  path: string | null;
+  config: Record<string, unknown> | null;
+  tensors: ModelTensor[];
+  files: ModelFile[];
+  hasTokenizer: boolean;
+  /** The Hub commit the files were read from. */
+  revision: string | null;
+}
+
+export type ModelSource =
+  { kind: 'local'; path: string } | { kind: 'hub'; repo: string; revision: string };
+
+const HUB_PREFIX = 'hf:';
+export const REPO_PATTERN = /^[A-Za-z0-9][\w.-]*\/[\w.-]+$/;
+const REVISION_PATTERN = /^[\w.-]+$/;
+
+export function hubSource(repo: string, revision = 'main'): string {
+  return revision === 'main' ? `${HUB_PREFIX}${repo}` : `${HUB_PREFIX}${repo}@${revision}`;
+}
+
+export function parseModelSource(source: string): ModelSource {
+  if (!source.startsWith(HUB_PREFIX)) return { kind: 'local', path: source };
+  const [repo = '', revision = 'main'] = source.slice(HUB_PREFIX.length).split('@');
+  if (!REPO_PATTERN.test(repo) || !REVISION_PATTERN.test(revision)) {
+    throw new Error(`Not a Hugging Face repository: ${source}`);
+  }
+  return { kind: 'hub', repo, revision };
+}
+
+/** Bytes per element for each safetensors data type. */
+export const DTYPE_BYTES: Record<string, number> = {
+  F64: 8,
+  F32: 4,
+  F16: 2,
+  BF16: 2,
+  F8_E4M3: 1,
+  F8_E5M2: 1,
+  I64: 8,
+  I32: 4,
+  I16: 2,
+  I8: 1,
+  U64: 8,
+  U32: 4,
+  U16: 2,
+  U8: 1,
+  BOOL: 1,
+};

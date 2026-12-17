@@ -1,4 +1,5 @@
 import type { EngineCallResult, EngineStatus } from './engine';
+import type { ModelInfo } from './models';
 import type { SecretKey, Settings } from './settings';
 
 /**
@@ -88,6 +89,13 @@ export interface IpcRequests {
   'engine:stop': { args: []; result: void };
   'engine:install': { args: [packages: string[]]; result: boolean };
   'output:history': { args: []; result: string[] };
+  'models:inspect': { args: [source: string]; result: ModelInfo };
+  'models:open': { args: []; result: string | null };
+  'models:recent': { args: []; result: string[] };
+  'models:scan': {
+    args: [];
+    result: { workspace: string[]; cache: { repo: string; path: string }[] };
+  };
 }
 
 export interface IpcEvents {
@@ -131,6 +139,10 @@ const REQUESTS: Record<RequestChannel, true> = {
   'engine:stop': true,
   'engine:install': true,
   'output:history': true,
+  'models:inspect': true,
+  'models:open': true,
+  'models:recent': true,
+  'models:scan': true,
 };
 
 const EVENTS: Record<EventChannel, true> = {
