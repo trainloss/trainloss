@@ -4,14 +4,19 @@ The Python process behind the TrainLoss desktop app. The app starts it with the 
 interpreter chosen in Settings and talks to it with JSON-RPC 2.0 over standard input and
 output, one message per line.
 
-The engine needs only NumPy. Features that need more load their packages when they are
-first used and report the missing package otherwise:
+The engine starts on a bare Python 3.10 or newer. Each feature imports its packages when
+it is first used and reports the missing package otherwise:
 
-| Feature              | Packages                    |
-| -------------------- | --------------------------- |
-| Tokenizer traces     | `tokenizers`                |
-| Inference traces     | `torch`, `transformers`     |
-| Notebook kernels     | `jupyter_client`, `ipykernel` |
+| Feature          | Packages                      |
+| ---------------- | ----------------------------- |
+| Weight views     | `numpy`                       |
+| Tokenizer traces | `tokenizers`                  |
+| Inference traces | `torch`, `transformers`       |
+| Notebook kernels | `jupyter_client`, `ipykernel` |
+
+`tokenizers` 1.0 removed offsets, normalization and pre-tokenization from its Python API.
+With 1.0 installed, tokenizer traces list token IDs and pieces only; versions 0.15 to
+0.23 give the full trace.
 
 ## Development
 
