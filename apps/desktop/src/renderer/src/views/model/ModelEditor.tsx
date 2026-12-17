@@ -25,6 +25,8 @@ import {
   type DetailRow,
 } from './describe';
 import styles from './ModelEditor.module.css';
+import { TokenizerSection } from './TokenizerSection';
+import { useTokenizer } from './useTokenizer';
 import { WeightsSection } from './WeightsSection';
 
 const COMPONENT_LABELS: Record<Component | 'other', string> = {
@@ -118,6 +120,7 @@ function Inspector({
   selected,
   mode,
   weightStatus,
+  tokenizer,
 }: {
   spec: ArchitectureSpec;
   info: ModelInfo | null;
@@ -126,6 +129,7 @@ function Inspector({
   selected: ElementTarget | null;
   mode: ViewMode;
   weightStatus: WeightStatus;
+  tokenizer: ReturnType<typeof useTokenizer>;
 }) {
   const stored = useMemo(
     () => (info && info.tensors.length ? summarizeTensors(info.tensors, spec) : null),
@@ -142,7 +146,15 @@ function Inspector({
 
   return (
     <aside className={styles.inspector} aria-label="Model details">
-      {selected ? (
+      {mode === 'tokenizer' ? (
+        <TokenizerSection
+          state={tokenizer.state}
+          onText={tokenizer.setText}
+          onSelect={tokenizer.select}
+          onRetry={tokenizer.retry}
+        />
+      ) : null}
+      {selected && mode !== 'tokenizer' ? (
         <section className={styles.section}>
           <h3 className={styles.heading}>{targetName(selected, spec)}</h3>
           <Rows rows={targetDetails(selected, spec)} />
@@ -235,6 +247,8 @@ export function ModelEditor({ source }: { source: string }) {
     }
   }, [config]);
 
+  const tokenizer = useTokenizer(info, parsed.spec);
+
   if (!parsed.spec) {
     if (parsed.error) return <EmptyState message={parsed.error} />;
     if (infoError) return <EmptyState message={infoError} />;
@@ -253,6 +267,10 @@ export function ModelEditor({ source }: { source: string }) {
         onSelect={setSelected}
         onModeChange={setMode}
         onWeightStatus={setWeightStatus}
+        tokens={tokenizer.state.trace?.tokens ?? null}
+        selectedToken={tokenizer.state.selected}
+        tokenVector={tokenizer.vector}
+        onSelectToken={tokenizer.select}
       />
       <Inspector
         spec={parsed.spec}
@@ -262,6 +280,7 @@ export function ModelEditor({ source }: { source: string }) {
         selected={selected}
         mode={mode}
         weightStatus={weightStatus}
+        tokenizer={tokenizer}
       />
     </div>
   );

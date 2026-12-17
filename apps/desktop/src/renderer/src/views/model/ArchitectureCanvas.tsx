@@ -1,5 +1,13 @@
 import type { ArchitectureSpec } from '@trainloss/models';
-import { ArchitectureModel, Hologram, sameTarget, type ElementTarget } from '@trainloss/viz';
+import {
+  ArchitectureModel,
+  Hologram,
+  MAX_TOKEN_TILES,
+  sameTarget,
+  TokenStream,
+  type ElementTarget,
+  type TokenTile,
+} from '@trainloss/viz';
 import { Maximize, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import type { ModelInfo } from '@shared/models';
@@ -11,7 +19,7 @@ import { targetName } from './describe';
 import { loadLayerWeights, type LayerWeights } from './weights';
 import './viz-labels.css';
 
-export type ViewMode = 'architecture' | 'weights';
+export type ViewMode = 'architecture' | 'weights' | 'tokenizer';
 
 export type WeightStatus =
   | { state: 'idle' }
@@ -28,12 +36,17 @@ interface Props {
   onSelect(target: ElementTarget | null): void;
   onModeChange(mode: ViewMode): void;
   onWeightStatus(status: WeightStatus): void;
+  tokens: TokenTile[] | null;
+  selectedToken: number | null;
+  tokenVector: Float32Array | null;
+  onSelectToken(index: number | null): void;
 }
 
 const CLICK_TOLERANCE = 4;
 const MODES: { id: ViewMode; label: string }[] = [
   { id: 'architecture', label: 'Architecture' },
   { id: 'weights', label: 'Weights' },
+  { id: 'tokenizer', label: 'Tokenizer' },
 ];
 
 export function ArchitectureCanvas({
@@ -45,12 +58,21 @@ export function ArchitectureCanvas({
   onSelect,
   onModeChange,
   onWeightStatus,
+  tokens,
+  selectedToken,
+  tokenVector,
+  onSelectToken,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const hologram = useRef<Hologram | null>(null);
   const model = useRef<ArchitectureModel | null>(null);
   const pointerDown = useRef<{ x: number; y: number } | null>(null);
   const weightCache = useRef(new Map<number, LayerWeights>());
+  const tokenStream = useRef<TokenStream | null>(null);
+  const selectToken = useRef(onSelectToken);
+  useEffect(() => {
+    selectToken.current = onSelectToken;
+  }, [onSelectToken]);
   const [hover, setHover] = useState<{ target: ElementTarget; x: number; y: number } | null>(null);
   const [focusLayer, setFocusLayer] = useState<number | null>(null);
 
@@ -91,11 +113,57 @@ export function ArchitectureCanvas({
     const bottom = scene.fitObject(built.group, false);
     scene.setFloor(bottom - 1.2);
     setFocusLayer(null);
+    const stream = new TokenStream(spec, {
+      pixelRatio: scene.pixelRatio,
+      onSelect: (index) => selectToken.current(index),
+    });
+    scene.scene.add(stream.group);
+    tokenStream.current = stream;
     return () => {
       built.dispose();
+      stream.dispose();
       model.current = null;
+      tokenStream.current = null;
     };
   }, [spec]);
+
+  // The tokenizer view looks at the input end of the model, where tokens enter. The camera
+  // moves only when entering or leaving it, so Architecture and Weights share a view.
+  const tokenView = mode === 'tokenizer';
+  useEffect(() => {
+    const scene = hologram.current;
+    const stream = tokenStream.current;
+    const current = model.current;
+    if (!scene || !stream || !current) return;
+    stream.group.visible = tokenView;
+    current.showInputOnly(tokenView);
+    if (tokenView) scene.fit(stream.bounds, true, stream.view);
+    else scene.fitObject(current.group);
+  }, [tokenView, spec]);
+
+  useEffect(() => {
+    const stream = tokenStream.current;
+    const scene = hologram.current;
+    if (!stream || !scene) return;
+    const rows = stream.rows;
+    stream.setTokens(tokens ?? []);
+    // Reframe when the text grows or shrinks by a row of tiles.
+    if (mode === 'tokenizer' && stream.rows !== rows) {
+      scene.fit(stream.bounds, true, stream.view);
+    }
+    scene.requestRender();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tokens, spec]);
+
+  useEffect(() => {
+    tokenStream.current?.setSelected(selectedToken);
+    hologram.current?.requestRender();
+  }, [selectedToken, tokens, spec]);
+
+  useEffect(() => {
+    tokenStream.current?.setVector(mode === 'tokenizer' ? tokenVector : null);
+    hologram.current?.requestRender();
+  }, [tokenVector, mode, spec]);
 
   useEffect(() => {
     weightCache.current.clear();
@@ -157,9 +225,10 @@ export function ArchitectureCanvas({
   }, [mode, info, spec, focusLayer, onWeightStatus]);
 
   useEffect(() => {
-    model.current?.setEmphasis(hover?.target ?? null, selected, focusLayer);
+    if (mode === 'tokenizer') model.current?.setEmphasis(null, null, null);
+    else model.current?.setEmphasis(hover?.target ?? null, selected, focusLayer);
     hologram.current?.requestRender();
-  }, [hover, selected, focusLayer]);
+  }, [hover, selected, focusLayer, mode]);
 
   const pickAt = (clientX: number, clientY: number): ElementTarget | null => {
     const scene = hologram.current;
@@ -178,7 +247,7 @@ export function ArchitectureCanvas({
           pointerDown.current = { x: event.clientX, y: event.clientY };
         }}
         onPointerMove={(event) => {
-          if (event.buttons !== 0) return;
+          if (event.buttons !== 0 || mode === 'tokenizer') return;
           const target = pickAt(event.clientX, event.clientY);
           const rect = event.currentTarget.getBoundingClientRect();
           setHover((previous) => {
@@ -196,6 +265,13 @@ export function ArchitectureCanvas({
             start &&
             Math.hypot(event.clientX - start.x, event.clientY - start.y) > CLICK_TOLERANCE
           ) {
+            return;
+          }
+          if (mode === 'tokenizer') {
+            const stream = tokenStream.current;
+            const hit =
+              stream && hologram.current?.pick(event.clientX, event.clientY, stream.targets);
+            onSelectToken(hit ? stream.tokenFor(hit) : null);
             return;
           }
           const target = pickAt(event.clientX, event.clientY);
@@ -216,7 +292,10 @@ export function ArchitectureCanvas({
             role="tab"
             aria-selected={mode === id}
             className={styles.mode}
-            disabled={id === 'weights' && !info?.tensors.length}
+            disabled={
+              (id === 'weights' && !info?.tensors.length) ||
+              (id === 'tokenizer' && !info?.hasTokenizer)
+            }
             onClick={() => onModeChange(id)}
           >
             {label}
@@ -224,12 +303,17 @@ export function ArchitectureCanvas({
         ))}
       </div>
       <div className={styles.toolbar}>
+        {mode === 'tokenizer' && tokens && tokens.length > MAX_TOKEN_TILES ? (
+          <span className={styles.progress}>
+            First {MAX_TOKEN_TILES} of {tokens.length.toLocaleString('en-US')} tokens
+          </span>
+        ) : null}
         {weightStatus.state === 'loading' ? (
           <span className={styles.progress}>
             {weightStatus.loaded} of {weightStatus.total} layers read
           </span>
         ) : null}
-        {focusLayer !== null ? (
+        {focusLayer !== null && mode !== 'tokenizer' ? (
           <span className={styles.focus}>
             Layer {focusLayer}
             <IconButton

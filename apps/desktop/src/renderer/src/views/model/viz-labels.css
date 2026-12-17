@@ -24,3 +24,24 @@
   background: rgba(111, 211, 255, 0.16);
   color: #ffffff;
 }
+
+.trainloss-viz-token {
+  padding: 1px 4px;
+  border-radius: 3px;
+  color: #dff4ff;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: pre;
+  text-shadow: 0 0 6px rgba(111, 211, 255, 0.6);
+  cursor: pointer;
+}
+
+.trainloss-viz-token:hover,
+.trainloss-viz-token.is-selected {
+  background: rgba(111, 211, 255, 0.22);
+  color: #ffffff;
+}
+
+.trainloss-viz-token.is-dimmed {
+  opacity: 0.35;
+}

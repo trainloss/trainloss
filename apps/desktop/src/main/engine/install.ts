@@ -1,10 +1,18 @@
 import { spawn } from 'node:child_process';
-import { isInstallablePackage } from '@shared/engine';
+import { isInstallablePackage, type InstallablePackage } from '@shared/engine';
 import { appendOutput } from '../output';
 import { getSetting } from '../settings';
 import { currentWorkspace } from '../workspace';
 import { engine } from './engine';
 import { findInterpreter } from './interpreter';
+
+/**
+ * Version limits pip receives with each package. tokenizers 1.0 removed the offsets and
+ * pre-tokenization that tokenizer traces read; transformers 5 also needs a 0.x release.
+ */
+const REQUIREMENTS: Partial<Record<InstallablePackage, string>> = {
+  tokenizers: 'tokenizers>=0.15,<1',
+};
 
 /**
  * Installs packages into the engine's interpreter with pip. Only names from a fixed list
@@ -26,7 +34,8 @@ export async function installPackages(packages: string[]): Promise<boolean> {
     )?.path;
   if (!path) throw new Error('No Python interpreter was found');
 
-  const args = ['-m', 'pip', 'install', '--upgrade', ...packages];
+  const requirements = packages.map((name) => REQUIREMENTS[name as InstallablePackage] ?? name);
+  const args = ['-m', 'pip', 'install', '--upgrade', ...requirements];
   appendOutput(`${path} ${args.join(' ')}`);
 
   const code = await new Promise<number | null>((resolve) => {
