@@ -12,7 +12,7 @@ describe('runFileFormat', () => {
 
 describe('runName', () => {
   it('names a run after its folder', () => {
-    expect(runName({ path: '/w/runs/lr-3e-4/metrics.jsonl', format: 'jsonl' })).toBe('lr-3e-4');
-    expect(runName({ path: 'C:\\w\\out\\smol', format: 'trainer' })).toBe('smol');
+    expect(runName('/w/runs/lr-3e-4/metrics.jsonl')).toBe('lr-3e-4');
+    expect(runName('C:\\w\\out\\smol')).toBe('smol');
   });
 });

@@ -17,6 +17,10 @@ const DatasetEditor = lazy(() =>
   import('../views/dataset/DatasetEditor').then((module) => ({ default: module.DatasetEditor })),
 );
 
+const RunEditor = lazy(() =>
+  import('../views/run/RunEditor').then((module) => ({ default: module.RunEditor })),
+);
+
 const NotebookEditor = lazy(() =>
   import('../views/notebook/NotebookEditor').then((module) => ({
     default: module.NotebookEditor,
@@ -50,6 +54,12 @@ export function EditorHost({ tab }: { tab: EditorTab }) {
       return (
         <Suspense fallback={null}>
           <DatasetEditor key={tab.input.source} source={tab.input.source} />
+        </Suspense>
+      );
+    case 'run':
+      return (
+        <Suspense fallback={null}>
+          <RunEditor key={tab.input.source} source={tab.input.source} />
         </Suspense>
       );
     case 'settings':

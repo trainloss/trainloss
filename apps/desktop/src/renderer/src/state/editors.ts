@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { runName } from '@shared/runs';
 import { documentedDataset } from '../views/dataset/composition';
 
 /** Everything that can be open in an editor tab. */
@@ -6,7 +7,8 @@ export type EditorInput =
   | { kind: 'file'; path: string }
   | { kind: 'settings' }
   | { kind: 'model'; source: string }
-  | { kind: 'dataset'; source: string };
+  | { kind: 'dataset'; source: string }
+  | { kind: 'run'; source: string };
 
 export interface EditorTab {
   id: string;
@@ -41,6 +43,8 @@ export function editorTitle(input: EditorInput): string {
       return basename(input.source);
     case 'dataset':
       return documentedDataset(input.source)?.name ?? basename(input.source);
+    case 'run':
+      return runName(input.source);
   }
 }
 

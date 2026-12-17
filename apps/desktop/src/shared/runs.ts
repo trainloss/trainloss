@@ -34,8 +34,8 @@ export function runFileFormat(name: string): RunFormat | null {
 }
 
 /** A run's name: its folder's name, since metrics files share one file name. */
-export function runName(entry: RunEntry): string {
-  const parts = entry.path.split(/[\\/]/).filter(Boolean);
-  const name = entry.format === 'trainer' ? parts[parts.length - 1] : parts[parts.length - 2];
-  return name ?? entry.path;
+export function runName(path: string): string {
+  const parts = path.split(/[\\/]/).filter(Boolean);
+  const last = parts[parts.length - 1] ?? path;
+  return runFileFormat(last) ? (parts[parts.length - 2] ?? last) : last;
 }
