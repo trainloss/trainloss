@@ -1,0 +1,275 @@
+"""Jupyter kernels for notebooks.
+
+Each kernel runs `ipykernel` in the engine's own interpreter, so a notebook sees the same
+packages as the rest of the app. `notebook.execute` returns as soon as the code is sent;
+outputs arrive as notifications while the cell runs:
+
+- `notebook.output`: one nbformat output (stream, display_data, execute_result, error)
+  or a `clear_output` request, for a cell;
+- `notebook.cell`: a cell's execution count when it starts, and `done` when the kernel is
+  idle again;
+- `notebook.kernel`: `started`, `restarted`, `dead` or `stopped`.
+
+Kernels stop with `notebook.shutdown` and when the engine exits.
+"""
+
+from __future__ import annotations
+
+import atexit
+import importlib.util
+import os
+import sys
+import threading
+import time
+import uuid
+from dataclasses import dataclass, field
+from pathlib import Path
+from queue import Empty
+from typing import Any
+
+from .rpc import INVALID_PARAMS, EngineError, MissingDependency, method, notify
+
+REQUIRED = ("jupyter_client", "ipykernel")
+START_TIMEOUT = 60
+OUTPUT_TYPES = {"stream", "display_data", "update_display_data", "execute_result", "error"}
+
+
+@dataclass
+class Kernel:
+    id: str
+    manager: Any
+    client: Any
+    cells: dict[str, str] = field(default_factory=dict)
+    stopping: threading.Event = field(default_factory=threading.Event)
+    # zmq sockets are not thread-safe. The listener thread alone reads iopub; RPC threads
+    # take this lock to use the shell channel.
+    shell: threading.Lock = field(default_factory=threading.Lock)
+    thread: threading.Thread | None = None
+
+
+_kernels: dict[str, Kernel] = {}
+_lock = threading.Lock()
+
+
+def _require() -> None:
+    absent = [name for name in REQUIRED if importlib.util.find_spec(name) is None]
+    if absent:
+        raise MissingDependency(absent, "Notebooks")
+
+
+def _kernel(kernel: str) -> Kernel:
+    with _lock:
+        found = _kernels.get(kernel)
+    if found is None:
+        raise EngineError("The kernel is not running", INVALID_PARAMS)
+    return found
+
+
+def to_output(msg_type: str, content: dict[str, Any]) -> dict[str, Any]:
+    """Converts an iopub message to an nbformat output."""
+    if msg_type == "stream":
+        return {
+            "output_type": "stream",
+            "name": content.get("name", "stdout"),
+            "text": content.get("text", ""),
+        }
+    if msg_type == "error":
+        return {
+            "output_type": "error",
+            "ename": content.get("ename", ""),
+            "evalue": content.get("evalue", ""),
+            "traceback": content.get("traceback", []),
+        }
+    output: dict[str, Any] = {
+        "output_type": "display_data" if msg_type == "update_display_data" else msg_type,
+        "data": content.get("data", {}),
+        "metadata": content.get("metadata", {}),
+    }
+    if msg_type == "execute_result":
+        output["execution_count"] = content.get("execution_count")
+    return output
+
+
+def _listen(kernel: Kernel) -> None:
+    """Forwards iopub messages for cells of this kernel until it stops."""
+    checks = 0
+    while not kernel.stopping.is_set():
+        try:
+            message = kernel.client.get_iopub_msg(timeout=0.5)
+        except Empty:
+            checks += 1
+            if checks % 10 == 0 and not kernel.manager.is_alive() and not kernel.stopping.is_set():
+                for running in list(kernel.cells.values()):
+                    notify("notebook.cell", {"kernel": kernel.id, "cell": running, "state": "done"})
+                kernel.cells.clear()
+                notify("notebook.kernel", {"kernel": kernel.id, "state": "dead"})
+                return
+            continue
+        except Exception:
+            # The channels close while the kernel stops.
+            if kernel.stopping.is_set():
+                return
+            continue
+        parent = message.get("parent_header", {}).get("msg_id")
+        cell = kernel.cells.get(parent) if parent else None
+        if cell is None:
+            continue
+        msg_type = message.get("msg_type") or message.get("header", {}).get("msg_type")
+        content = message.get("content", {})
+        if msg_type in OUTPUT_TYPES:
+            notify(
+                "notebook.output",
+                {"kernel": kernel.id, "cell": cell, "output": to_output(msg_type, content)},
+            )
+        elif msg_type == "clear_output":
+            notify(
+                "notebook.output",
+                {
+                    "kernel": kernel.id,
+                    "cell": cell,
+                    "clear": True,
+                    "wait": bool(content.get("wait")),
+                },
+            )
+        elif msg_type == "execute_input":
+            notify(
+                "notebook.cell",
+                {
+                    "kernel": kernel.id,
+                    "cell": cell,
+                    "state": "running",
+                    "executionCount": content.get("execution_count"),
+                },
+            )
+        elif msg_type == "status" and content.get("execution_state") == "idle":
+            kernel.cells.pop(parent, None)
+            notify("notebook.cell", {"kernel": kernel.id, "cell": cell, "state": "done"})
+
+
+@method("notebook.start")
+def start(cwd: str | None = None) -> dict[str, Any]:
+    _require()
+    if sys.platform == "win32":
+        import asyncio
+
+        # pyzmq's asyncio support needs the selector event loop on Windows.
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+    from jupyter_client.kernelspec import KernelSpec, KernelSpecManager
+    from jupyter_client.manager import KernelManager
+
+    class EngineKernelSpecs(KernelSpecManager):
+        """Always runs ipykernel in the engine's interpreter."""
+
+        def get_kernel_spec(self, kernel_name: str) -> KernelSpec:
+            return KernelSpec(
+                argv=[sys.executable, "-m", "ipykernel_launcher", "-f", "{connection_file}"],
+                display_name="Python",
+                language="python",
+            )
+
+    folder = cwd if cwd and Path(cwd).is_dir() else None
+    manager = KernelManager(kernel_name="python3", kernel_spec_manager=EngineKernelSpecs())
+    manager.start_kernel(cwd=folder, env={**os.environ, "PYDEVD_DISABLE_FILE_VALIDATION": "1"})
+    client = manager.blocking_client()
+    client.start_channels()
+    try:
+        client.wait_for_ready(timeout=START_TIMEOUT)
+    except RuntimeError as error:
+        client.stop_channels()
+        manager.shutdown_kernel(now=True)
+        raise EngineError(f"The kernel did not start: {error}") from error
+    kernel = Kernel(id=uuid.uuid4().hex, manager=manager, client=client)
+    kernel.thread = threading.Thread(
+        target=_listen, args=(kernel,), name="kernel-iopub", daemon=True
+    )
+    kernel.thread.start()
+    with _lock:
+        _kernels[kernel.id] = kernel
+    notify("notebook.kernel", {"kernel": kernel.id, "state": "started"})
+    return {"kernel": kernel.id, "python": sys.version.split()[0]}
+
+
+@method("notebook.execute")
+def execute(kernel: str, cell: str, code: str) -> dict[str, Any]:
+    """Sends code to the kernel. Outputs and completion arrive as notifications."""
+    found = _kernel(kernel)
+    content = {
+        "code": code,
+        "silent": False,
+        "store_history": True,
+        "user_expressions": {},
+        "allow_stdin": False,
+        "stop_on_error": True,
+    }
+    # Record the cell before sending, so no reply can arrive before it is known.
+    message = found.client.session.msg("execute_request", content)
+    msg_id: str = message["header"]["msg_id"]
+    found.cells[msg_id] = cell
+    with found.shell:
+        found.client.shell_channel.send(message)
+    return {"messageId": msg_id}
+
+
+@method("notebook.interrupt")
+def interrupt(kernel: str) -> None:
+    _kernel(kernel).manager.interrupt_kernel()
+
+
+@method("notebook.restart")
+def restart(kernel: str) -> None:
+    found = _kernel(kernel)
+    for cell in list(found.cells.values()):
+        notify("notebook.cell", {"kernel": found.id, "cell": cell, "state": "done"})
+    found.cells.clear()
+    found.manager.restart_kernel(now=True)
+    _wait_ready(found)
+    notify("notebook.kernel", {"kernel": found.id, "state": "restarted"})
+
+
+def _wait_ready(found: Kernel) -> None:
+    """Waits for a kernel_info reply on the shell channel, leaving iopub to the listener."""
+    deadline = time.monotonic() + START_TIMEOUT
+    with found.shell:
+        request = found.client.kernel_info()
+        while time.monotonic() < deadline:
+            try:
+                reply = found.client.get_shell_msg(timeout=0.5)
+            except Empty:
+                continue
+            if reply.get("parent_header", {}).get("msg_id") == request:
+                return
+    raise EngineError("The kernel did not restart")
+
+
+def _stop(found: Kernel) -> None:
+    found.stopping.set()
+    try:
+        found.client.stop_channels()
+    finally:
+        if found.manager.is_alive():
+            found.manager.shutdown_kernel(now=True)
+    if found.thread is not None:
+        found.thread.join(timeout=2)
+
+
+@method("notebook.shutdown")
+def shutdown(kernel: str) -> None:
+    with _lock:
+        found = _kernels.pop(kernel, None)
+    if found is None:
+        return
+    _stop(found)
+    notify("notebook.kernel", {"kernel": kernel, "state": "stopped"})
+
+
+@atexit.register
+def _shutdown_all() -> None:
+    with _lock:
+        kernels = list(_kernels.values())
+        _kernels.clear()
+    for found in kernels:
+        try:
+            _stop(found)
+        except Exception:
+            # Stop the rest even if one fails while the engine exits.
+            continue
