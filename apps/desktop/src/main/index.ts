@@ -5,6 +5,7 @@ import { registerIpc } from './ipc';
 import { handleAppScheme, registerAppScheme } from './protocol';
 import { applySecurityDefaults } from './security';
 import { initSettings } from './settings';
+import { allTerminalsExited, hasTerminals, killAllTerminals } from './terminal';
 import { createMainWindow } from './window';
 import { restoreLastWorkspace } from './workspace';
 
@@ -39,6 +40,16 @@ if (!app.requestSingleInstanceLock()) {
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createMainWindow();
     });
+  });
+
+  // Terminal processes get a moment to exit, so none outlive the app.
+  let terminalsStopped = false;
+  app.on('before-quit', (event) => {
+    if (terminalsStopped || !hasTerminals()) return;
+    event.preventDefault();
+    terminalsStopped = true;
+    killAllTerminals();
+    void allTerminalsExited(2000).then(() => app.quit());
   });
 
   app.on('will-quit', () => engine.stop());

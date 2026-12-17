@@ -1,10 +1,16 @@
 import { Ban, X } from 'lucide-react';
+import { lazy, Suspense, useState } from 'react';
 import { useLayout, type PanelView } from '../state/layout';
 import { useOutput } from '../state/output';
-import { EmptyState } from '../ui/EmptyState';
 import { IconButton } from '../ui/IconButton';
 import { OutputView } from './OutputView';
 import styles from './Panel.module.css';
+
+const TerminalPanel = lazy(() =>
+  import('../views/terminal/TerminalPanel').then((module) => ({
+    default: module.TerminalPanel,
+  })),
+);
 
 const VIEWS: { id: PanelView; label: string }[] = [
   { id: 'terminal', label: 'Terminal' },
@@ -16,6 +22,8 @@ export function Panel() {
   const showPanel = useLayout((state) => state.showPanel);
   const togglePanel = useLayout((state) => state.togglePanel);
   const clearOutput = useOutput((state) => state.clear);
+  // The active view renders its own actions here.
+  const [viewActions, setViewActions] = useState<HTMLDivElement | null>(null);
 
   return (
     <section className={styles.panel} aria-label="Panel">
@@ -35,6 +43,7 @@ export function Panel() {
           ))}
         </div>
         <div className={styles.actions}>
+          <div ref={setViewActions} className={styles.actions} />
           {view === 'output' ? (
             <IconButton label="Clear output" size="sm" onClick={clearOutput}>
               <Ban size={13} strokeWidth={1.8} />
@@ -46,7 +55,13 @@ export function Panel() {
         </div>
       </header>
       <div className={styles.body} role="tabpanel">
-        {view === 'terminal' ? <EmptyState message="No terminal" /> : <OutputView />}
+        {view === 'terminal' ? (
+          <Suspense fallback={null}>
+            <TerminalPanel actions={viewActions} />
+          </Suspense>
+        ) : (
+          <OutputView />
+        )}
       </div>
     </section>
   );

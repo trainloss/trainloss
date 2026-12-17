@@ -1,0 +1,23 @@
+.host {
+  height: 100%;
+  padding: 2px 0 0 12px;
+}
+
+.host :global(.xterm) {
+  height: 100%;
+}
+
+.host :global(.xterm-viewport) {
+  background-color: transparent !important;
+}
+
+.select {
+  height: 22px;
+  margin-right: 4px;
+  padding: 0 4px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}

@@ -40,7 +40,8 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
-function venvPythons(root: string): string[] {
+/** Interpreters of virtual environments a project folder commonly holds. */
+export function venvPythons(root: string): string[] {
   const names = ['.venv', 'venv', 'env'];
   return names.map((name) =>
     process.platform === 'win32'

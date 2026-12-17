@@ -99,6 +99,10 @@ export interface IpcRequests {
   'datasets:open': { args: [kind: 'file' | 'folder']; result: string | null };
   'datasets:recent': { args: []; result: string[] };
   'datasets:scan': { args: []; result: string[] };
+  'terminal:create': { args: [cols: number, rows: number]; result: { id: number; shell: string } };
+  'terminal:write': { args: [id: number, data: string]; result: void };
+  'terminal:resize': { args: [id: number, cols: number, rows: number]; result: void };
+  'terminal:kill': { args: [id: number]; result: void };
 }
 
 export interface IpcEvents {
@@ -108,6 +112,8 @@ export interface IpcEvents {
   'engine:status': { payload: EngineStatus };
   'engine:notification': { payload: { method: string; params: unknown } };
   'output:append': { payload: { lines: string[] } };
+  'terminal:data': { payload: { id: number; data: string } };
+  'terminal:exit': { payload: { id: number; exitCode: number } };
 }
 
 export type RequestChannel = keyof IpcRequests;
@@ -149,6 +155,10 @@ const REQUESTS: Record<RequestChannel, true> = {
   'datasets:open': true,
   'datasets:recent': true,
   'datasets:scan': true,
+  'terminal:create': true,
+  'terminal:write': true,
+  'terminal:resize': true,
+  'terminal:kill': true,
 };
 
 const EVENTS: Record<EventChannel, true> = {
@@ -158,6 +168,8 @@ const EVENTS: Record<EventChannel, true> = {
   'engine:status': true,
   'engine:notification': true,
   'output:append': true,
+  'terminal:data': true,
+  'terminal:exit': true,
 };
 
 export const REQUEST_CHANNELS = Object.keys(REQUESTS) as RequestChannel[];

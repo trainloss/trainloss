@@ -34,7 +34,7 @@ export interface EnumSetting<V extends string = string> extends BaseSetting<V> {
 
 export type SettingSpec = BooleanSetting | NumberSetting | StringSetting | EnumSetting;
 
-export const SETTINGS_SECTIONS = ['Appearance', 'Editor', 'Python', 'Agent'] as const;
+export const SETTINGS_SECTIONS = ['Appearance', 'Editor', 'Python', 'Terminal', 'Agent'] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 export const AGENT_PROVIDERS = [
@@ -94,6 +94,13 @@ export const SETTINGS = {
     min: 1,
     max: 240,
     unit: 'min',
+  },
+  'terminal.shell': {
+    section: 'Terminal',
+    type: 'string',
+    label: 'Shell path',
+    default: '',
+    browse: 'file',
   },
   'agent.provider': {
     section: 'Agent',

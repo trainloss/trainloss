@@ -11,6 +11,7 @@ import { outputHistory } from './output';
 import { APP_ORIGIN } from './protocol';
 import { secretStatus, setSecret } from './secrets';
 import { openExternal } from './security';
+import { createTerminal, killTerminal, resizeTerminal, writeTerminal } from './terminal';
 import { allSettings, setSetting } from './settings';
 import {
   closeWorkspace,
@@ -124,4 +125,9 @@ export function registerIpc(): void {
   handle('datasets:open', (_context, kind) => chooseDataset(kind === 'folder' ? 'folder' : 'file'));
   handle('datasets:recent', () => recentDatasets());
   handle('datasets:scan', () => scanDatasets());
+
+  handle('terminal:create', (_context, cols, rows) => createTerminal(cols, rows));
+  handle('terminal:write', (_context, id, data) => writeTerminal(id, data));
+  handle('terminal:resize', (_context, id, cols, rows) => resizeTerminal(id, cols, rows));
+  handle('terminal:kill', (_context, id) => killTerminal(id));
 }

@@ -2,6 +2,7 @@ import { join } from 'node:path';
 import { BrowserWindow, nativeTheme } from 'electron';
 import { engine } from './engine/engine';
 import { APP_ORIGIN } from './protocol';
+import { killAllTerminals } from './terminal';
 
 export const TITLE_BAR_HEIGHT = 36;
 
@@ -37,13 +38,20 @@ export function createMainWindow(): BrowserWindow {
 
   window.once('ready-to-show', () => window.show());
 
-  // Kernels belong to the page that started them. A reloaded page cannot reach them.
+  // Kernels and terminals belong to the page that started them. A reloaded page cannot
+  // reach them.
   let loaded = false;
   window.webContents.on('did-navigate', () => {
-    if (loaded) void engine.shutdownKernels();
+    if (loaded) {
+      void engine.shutdownKernels();
+      killAllTerminals();
+    }
     loaded = true;
   });
-  window.on('closed', () => void engine.shutdownKernels());
+  window.on('closed', () => {
+    void engine.shutdownKernels();
+    killAllTerminals();
+  });
 
   const devServer = process.env['ELECTRON_RENDERER_URL'];
   if (devServer) void window.loadURL(devServer);
