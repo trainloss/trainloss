@@ -9,6 +9,7 @@ import { getSetting } from '../settings';
 import { currentWorkspace } from '../workspace';
 import { findInterpreter, MINIMUM_PYTHON, type Interpreter } from './interpreter';
 import { failedCall, RpcClient } from './rpc-client';
+import { killTree } from '../process';
 
 const START_TIMEOUT_MS = 30_000;
 const STOP_GRACE_MS = 2_000;
@@ -18,18 +19,6 @@ function engineSourceDir(): string {
   return app.isPackaged
     ? join(process.resourcesPath, 'engine')
     : join(__dirname, '../../../../python/src');
-}
-
-function killTree(pid: number): void {
-  if (process.platform === 'win32') {
-    spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { windowsHide: true });
-  } else {
-    try {
-      process.kill(pid, 'SIGKILL');
-    } catch {
-      // Already gone.
-    }
-  }
 }
 
 class Engine {
