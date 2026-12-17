@@ -159,6 +159,10 @@ export class ArchitectureModel {
   private planes: { mesh: InstancedMesh; kind: ElementKind }[] = [];
   private headBaseColors: Color[] = [];
   private readonly ringLines = new LayerLines();
+  private neuronsPerLayerCount = 0;
+  private baseNeuronColors = new Float32Array();
+  private readonly neuronValues = new Map<number, Float32Array>();
+  private readonly headValues = new Map<number, { query: Float64Array; kv: Float64Array }>();
   private readonly linkLines = new LayerLines();
 
   constructor(spec: ArchitectureSpec, options: ArchitectureOptions = {}) {
@@ -288,6 +292,7 @@ export class ArchitectureModel {
       ),
     );
     const count = perLayer * blocks.length;
+    this.neuronsPerLayerCount = perLayer;
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
     const sizes = new Float32Array(count);
@@ -309,6 +314,7 @@ export class ArchitectureModel {
     }
     const geometry = this.track(new BufferGeometry());
     geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+    this.baseNeuronColors = colors.slice();
     geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
     geometry.setAttribute('size', new Float32BufferAttribute(sizes, 1));
     geometry.setAttribute('emphasis', new Float32BufferAttribute(new Float32Array(count), 1));
@@ -350,8 +356,8 @@ export class ArchitectureModel {
       });
       mesh.userData['pick'] = 'matrix';
       mesh.userData['part'] = part;
+      // The discs are faint and wide; picking them would hide the heads behind them.
       tower.add(mesh);
-      this.pickables.push(mesh);
       this.matrixMeshes.push({ mesh, part, base: tints[part].clone() });
     }
     for (const block of blocks) {
@@ -659,22 +665,96 @@ export class ArchitectureModel {
     }
   }
 
+  /** Points drawn per layer in the MLP ring. Unit values are bucketed to this count. */
+  get neuronsPerLayer(): number {
+    return this.neuronsPerLayerCount;
+  }
+
   /**
-   * Colors attention heads by a value per head, for example a weight norm. Values are
-   * scaled to the largest one across all layers.
+   * Sets the squared weight norm of each query head and key/value head in a layer.
+   * Brightness runs from the smallest to the largest head among all layers set so far.
    */
-  setHeadValues(
-    values: (layer: number, kind: 'query' | 'kv', index: number) => number | null,
-  ): void {
-    const raw = this.headSlots.map(({ layer, slot }) => values(layer, slot.kind, slot.index));
-    const max = Math.max(1e-12, ...raw.map((value) => (value === null ? 0 : Math.abs(value))));
+  setHeadWeights(layer: number, query: Float64Array, kv: Float64Array): void {
+    this.headValues.set(layer, { query, kv });
+    this.applyHeadWeights();
+  }
+
+  /** Sets one value per drawn MLP point in a layer, such as a unit's weight norm. */
+  setNeuronValues(layer: number, values: Float32Array): void {
+    this.neuronValues.set(layer, values);
+    this.applyNeuronValues();
+  }
+
+  /** Returns heads and MLP units to their architecture colors. */
+  clearWeights(): void {
+    this.headValues.clear();
+    this.neuronValues.clear();
+    this.applyHeadWeights();
+    this.applyNeuronValues();
+  }
+
+  private applyHeadWeights(): void {
+    // Query and key/value heads are scaled separately; their norms are not comparable.
+    const range = { query: [Infinity, 0], kv: [Infinity, 0] };
+    for (const { query, kv } of this.headValues.values()) {
+      for (const value of query) {
+        range.query[0] = Math.min(range.query[0]!, Math.sqrt(value));
+        range.query[1] = Math.max(range.query[1]!, Math.sqrt(value));
+      }
+      for (const value of kv) {
+        range.kv[0] = Math.min(range.kv[0]!, Math.sqrt(value));
+        range.kv[1] = Math.max(range.kv[1]!, Math.sqrt(value));
+      }
+    }
     const color = new Color();
-    raw.forEach((value, index) => {
+    this.headSlots.forEach(({ layer, slot }, index) => {
       const base = this.headBaseColors[index]!;
-      const intensity = value === null ? 1 : 0.25 + 1.5 * (Math.abs(value) / max);
+      const values = this.headValues.get(layer);
+      const raw = values ? (slot.kind === 'kv' ? values.kv : values.query)[slot.index] : undefined;
+      const [low, high] = slot.kind === 'kv' ? range.kv : range.query;
+      const spread = high! - low!;
+      const intensity =
+        raw === undefined ? 1 : 0.12 + 1.5 * (spread > 0 ? (Math.sqrt(raw) - low!) / spread : 1);
       this.headMesh.setColorAt(index, color.copy(base).multiplyScalar(intensity));
     });
     if (this.headMesh.instanceColor) this.headMesh.instanceColor.needsUpdate = true;
+  }
+
+  private applyNeuronValues(): void {
+    let low = Infinity;
+    let high = 0;
+    for (const values of this.neuronValues.values()) {
+      for (const value of values) {
+        low = Math.min(low, value);
+        high = Math.max(high, value);
+      }
+    }
+    const spread = high - low;
+    const geometry = this.neuronPoints.geometry;
+    const colors = geometry.getAttribute('color') as Float32BufferAttribute;
+    const sizes = geometry.getAttribute('size') as Float32BufferAttribute;
+    const colorArray = colors.array as Float32Array;
+    const sizeArray = sizes.array as Float32Array;
+    const hot = new Color(0xfff1c9);
+    const cold = new Color(0x5c3a12);
+    const mixed = new Color();
+    const perLayer = this.neuronsPerLayerCount;
+    for (let point = 0; point < this.neuronLayers.length; point += 1) {
+      const layer = this.neuronLayers[point] ?? 0;
+      const values = this.neuronValues.get(layer);
+      if (!values) {
+        colorArray.set(this.baseNeuronColors.subarray(point * 3, point * 3 + 3), point * 3);
+        sizeArray[point] = 0.04;
+        continue;
+      }
+      const value = values[point - layer * perLayer] ?? 0;
+      const t = spread > 0 ? Math.min(1, Math.max(0, (value - low) / spread)) : 1;
+      mixed.copy(cold).lerp(hot, t);
+      colorArray.set([mixed.r, mixed.g, mixed.b], point * 3);
+      sizeArray[point] = 0.025 + 0.05 * t;
+    }
+    colors.needsUpdate = true;
+    sizes.needsUpdate = true;
   }
 
   dispose(): void {

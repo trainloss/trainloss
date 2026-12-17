@@ -50,6 +50,8 @@ export class Hologram {
   private dirty = true;
   private visible = true;
   private disposed = false;
+  /** The last framed box, refit on resize until the user moves the camera. */
+  private framed: Box3 | null = null;
   private flight: {
     fromPosition: Vector3;
     toPosition: Vector3;
@@ -83,6 +85,7 @@ export class Hologram {
     this.controls.addEventListener('change', () => this.requestRender());
     this.controls.addEventListener('start', () => {
       this.flight = null;
+      this.framed = null;
     });
 
     this.grid = new GridHelper(80, 64, PALETTE.grid, PALETTE.grid);
@@ -123,6 +126,7 @@ export class Hologram {
     this.renderer.domElement.style.width = `${width}px`;
     this.renderer.domElement.style.height = `${height}px`;
     this.labels.setSize(width, height);
+    if (this.framed) this.fit(this.framed, false);
     this.requestRender();
   }
 
@@ -134,6 +138,7 @@ export class Hologram {
 
   /** Moves the camera so the box fills the view, from a three-quarter angle. */
   fit(box: Box3, animate = true): void {
+    this.framed = box.clone();
     const center = box.getCenter(new Vector3());
     const radius = box.getSize(new Vector3()).length() / 2;
     const verticalFov = MathUtils.degToRad(this.camera.fov);
@@ -158,6 +163,7 @@ export class Hologram {
 
   /** Flies to a point and looks at it from a fixed three-quarter angle. */
   focusOn(point: Vector3, distance: number): void {
+    this.framed = null;
     this.flyTo(point.clone().addScaledVector(VIEW_DIRECTION, distance), point.clone());
   }
 
