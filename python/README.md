@@ -9,22 +9,27 @@ from native code cannot reach the protocol stream.
 The engine starts on a bare Python 3.10 or newer. Each feature imports its packages when
 it is first used and reports the missing packages otherwise:
 
-| Feature          | Packages                      |
-| ---------------- | ----------------------------- |
-| Weight views     | `numpy`                       |
-| Tokenizer traces | `tokenizers`                  |
-| Inference traces | `torch`, `transformers`       |
-| Notebook kernels | `jupyter_client`, `ipykernel` |
+| Feature          | Packages                                       |
+| ---------------- | ---------------------------------------------- |
+| Weight views     | `numpy`                                        |
+| Tokenizer traces | `tokenizers`                                   |
+| Inference traces | `numpy`, `torch`, `transformers` 4.56 or newer |
+| Notebook kernels | `jupyter_client`, `ipykernel`                  |
 
 `tokenizers` 1.0 removed offsets, normalization and pre-tokenization from its Python API.
 With 1.0 installed, tokenizer traces list token IDs and pieces only; versions 0.15 to
 0.23 give the full trace.
 
+Inference traces load the model in float32, on the GPU when PyTorch finds one. The model
+stays loaded until another model is traced or the engine stops.
+
 ## Development
+
+Tests for inference traces are skipped unless the `inference` extra is installed.
 
 ```sh
 python -m venv .venv
-.venv/bin/pip install -e ".[dev,tokenizers]"   # .venv\Scripts\pip on Windows
+.venv/bin/pip install -e ".[dev]"   # .venv\Scripts\pip on Windows
 .venv/bin/pytest
 .venv/bin/ruff check . && .venv/bin/ruff format --check .
 .venv/bin/mypy

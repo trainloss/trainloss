@@ -10,7 +10,7 @@ from __future__ import annotations
 import importlib
 from typing import Any, NoReturn
 
-from . import system  # noqa: F401
+from . import inference, system  # noqa: F401
 from .rpc import MissingDependency, method
 
 OPTIONAL_MODULES: dict[str, tuple[str, str, list[str]]] = {
