@@ -2,9 +2,11 @@ import { useEffect } from 'react';
 import { CommandPalette } from '../commands/CommandPalette';
 import { dispatchKeyboardEvent } from '../commands/registry';
 import { useLayout } from '../state/layout';
+import { useWorkspace } from '../state/workspace';
 import { ActivityBar } from './ActivityBar';
 import { AgentPanel } from './AgentPanel';
 import { EditorArea } from './EditorArea';
+import { Notifications } from './Notifications';
 import { Panel } from './Panel';
 import { SideBar } from './SideBar';
 import { Splitter } from './Splitter';
@@ -22,6 +24,7 @@ export function Workbench() {
   const agentVisible = useLayout((state) => state.agentVisible);
   const agentWidth = useLayout((state) => state.agentWidth);
   const setAgentWidth = useLayout((state) => state.setAgentWidth);
+  const workspaceName = useWorkspace((state) => state.workspace?.name);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -33,7 +36,7 @@ export function Workbench() {
 
   return (
     <div className={styles.workbench}>
-      <TitleBar title="TrainLoss" />
+      <TitleBar title={workspaceName ?? 'TrainLoss'} />
       <div className={styles.main}>
         <ActivityBar />
         {sideVisible ? (
@@ -86,6 +89,7 @@ export function Workbench() {
       </div>
       <StatusBar />
       <CommandPalette />
+      <Notifications />
     </div>
   );
 }

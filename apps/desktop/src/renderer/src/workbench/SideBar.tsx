@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useLayout, type SideView } from '../state/layout';
 import { EmptyState } from '../ui/EmptyState';
+import { Explorer } from '../views/explorer/Explorer';
 import styles from './SideBar.module.css';
 
 const TITLES: Record<SideView, string> = {
@@ -13,7 +14,7 @@ const TITLES: Record<SideView, string> = {
 function viewContent(view: SideView): ReactNode {
   switch (view) {
     case 'explorer':
-      return <EmptyState message="No folder open" />;
+      return <Explorer />;
     case 'models':
       return <EmptyState message="No models" />;
     case 'datasets':

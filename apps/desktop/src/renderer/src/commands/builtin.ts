@@ -1,5 +1,7 @@
 import { useEditors } from '../state/editors';
 import { useLayout } from '../state/layout';
+import { notifyError } from '../state/notifications';
+import { useWorkspace } from '../state/workspace';
 import { usePalette } from './palette';
 import { registerCommands } from './registry';
 
@@ -29,6 +31,20 @@ export function registerBuiltinCommands(): () => void {
       category: 'Preferences',
       keybinding: 'Mod+,',
       run: () => editors().open({ kind: 'settings' }),
+    },
+    {
+      id: 'workspace.openFolder',
+      title: 'Open folder',
+      category: 'File',
+      keybinding: 'Mod+O',
+      run: () => useWorkspace.getState().open().catch(notifyError),
+    },
+    {
+      id: 'workspace.closeFolder',
+      title: 'Close folder',
+      category: 'File',
+      enabled: () => useWorkspace.getState().workspace !== null,
+      run: () => useWorkspace.getState().close().catch(notifyError),
     },
     {
       id: 'workbench.toggleSideBar',
