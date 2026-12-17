@@ -10,3 +10,6 @@ ignoredBuiltDependencies:
   # Only the Squirrel.Windows target uses it; TrainLoss builds NSIS installers.
   - electron-winstaller
 
+# Shorter folder names in node_modules/.pnpm. NSIS cannot open files past the 260-character
+# Windows path limit, and the default of 60 breaks installer builds in deep checkouts.
+virtualStoreDirMaxLength: 40
