@@ -4,7 +4,6 @@ import {
   Color,
   Fog,
   GridHelper,
-  MathUtils,
   PerspectiveCamera,
   Raycaster,
   Scene,
@@ -16,6 +15,7 @@ import {
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
+import { fitDistance } from './framing';
 import { PALETTE } from './materials';
 
 /** The scene background. */
@@ -23,6 +23,13 @@ export const BACKGROUND = 0x0b0e13;
 
 /** Looks down the stream from beside the input end, slightly from above. */
 const VIEW_DIRECTION = new Vector3(-0.5, 0.42, 0.76).normalize();
+
+export interface FitView {
+  /** From the center of the box toward the camera. Defaults to a three-quarter angle. */
+  direction?: Vector3;
+  /** Camera distance as a multiple of the closest distance that shows the whole box. */
+  margin?: number;
+}
 
 export interface HologramOptions {
   container: HTMLElement;
@@ -51,7 +58,7 @@ export class Hologram {
   private visible = true;
   private disposed = false;
   /** The last framed box, refit on resize until the user moves the camera. */
-  private framed: Box3 | null = null;
+  private framed: { box: Box3; view: Required<FitView> } | null = null;
   private flight: {
     fromPosition: Vector3;
     toPosition: Vector3;
@@ -126,7 +133,7 @@ export class Hologram {
     this.renderer.domElement.style.width = `${width}px`;
     this.renderer.domElement.style.height = `${height}px`;
     this.labels.setSize(width, height);
-    if (this.framed) this.fit(this.framed, false);
+    if (this.framed) this.fit(this.framed.box, false, this.framed.view);
     this.requestRender();
   }
 
@@ -136,21 +143,22 @@ export class Hologram {
     this.requestRender();
   }
 
-  /** Moves the camera so the box fills the view, from a three-quarter angle. */
-  fit(box: Box3, animate = true): void {
-    this.framed = box.clone();
+  /** Moves the camera so the box fills the view. */
+  fit(box: Box3, animate = true, view: FitView = {}): void {
+    const resolved: Required<FitView> = {
+      direction: (view.direction ?? VIEW_DIRECTION).clone().normalize(),
+      margin: view.margin ?? 1.04,
+    };
+    this.framed = { box: box.clone(), view: resolved };
     const center = box.getCenter(new Vector3());
-    const radius = box.getSize(new Vector3()).length() / 2;
-    const verticalFov = MathUtils.degToRad(this.camera.fov);
-    const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * this.camera.aspect);
-    // Seen at this angle the long axis is foreshortened, so the bounding sphere overstates
-    // the size on screen; 0.66 brings the model close to the edges.
-    const distance = (0.66 * radius) / Math.sin(Math.min(verticalFov, horizontalFov) / 2);
+    const distance =
+      resolved.margin *
+      fitDistance(box, resolved.direction, this.camera.up, this.camera.fov, this.camera.aspect);
     if (this.scene.fog instanceof Fog) {
       this.scene.fog.near = distance * 0.7;
       this.scene.fog.far = distance * 1.7;
     }
-    this.flyTo(center.clone().addScaledVector(VIEW_DIRECTION, distance), center, animate);
+    this.flyTo(center.clone().addScaledVector(resolved.direction, distance), center, animate);
   }
 
   /** Fits the camera to an object's bounds and returns the bottom of those bounds. */
