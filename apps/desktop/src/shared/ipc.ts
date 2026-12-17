@@ -1,5 +1,6 @@
 import type { EngineCallResult, EngineStatus } from './engine';
 import type { ModelInfo } from './models';
+import type { RunChunk, RunEntry } from './runs';
 import type { SecretKey, Settings } from './settings';
 
 /**
@@ -99,6 +100,8 @@ export interface IpcRequests {
   'datasets:open': { args: [kind: 'file' | 'folder']; result: string | null };
   'datasets:recent': { args: []; result: string[] };
   'datasets:scan': { args: []; result: string[] };
+  'runs:scan': { args: []; result: RunEntry[] };
+  'runs:read': { args: [path: string, offset: number]; result: RunChunk };
   'engine:interpreter': { args: []; result: { path: string; version: string } | null };
   'terminal:create': { args: [cols: number, rows: number]; result: { id: number; shell: string } };
   'terminal:write': { args: [id: number, data: string]; result: void };
@@ -156,6 +159,8 @@ const REQUESTS: Record<RequestChannel, true> = {
   'datasets:open': true,
   'datasets:recent': true,
   'datasets:scan': true,
+  'runs:scan': true,
+  'runs:read': true,
   'engine:interpreter': true,
   'terminal:create': true,
   'terminal:write': true,

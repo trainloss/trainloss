@@ -10,6 +10,7 @@ import { chooseModelFolder, inspectModel, recentModels, scanModels } from './mod
 import { outputHistory } from './output';
 import { APP_ORIGIN } from './protocol';
 import { secretStatus, setSecret } from './secrets';
+import { readRun, scanRuns } from './runs';
 import { openExternal } from './security';
 import { createTerminal, killTerminal, resizeTerminal, writeTerminal } from './terminal';
 import { allSettings, setSetting } from './settings';
@@ -126,6 +127,8 @@ export function registerIpc(): void {
   handle('datasets:recent', () => recentDatasets());
   handle('datasets:scan', () => scanDatasets());
 
+  handle('runs:scan', () => scanRuns());
+  handle('runs:read', (_context, path, offset) => readRun(path, offset));
   handle('engine:interpreter', () => engine.resolveInterpreter());
   handle('terminal:create', (_context, cols, rows) => createTerminal(cols, rows));
   handle('terminal:write', (_context, id, data) => writeTerminal(id, data));
