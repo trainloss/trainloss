@@ -99,6 +99,7 @@ export interface IpcRequests {
   'datasets:open': { args: [kind: 'file' | 'folder']; result: string | null };
   'datasets:recent': { args: []; result: string[] };
   'datasets:scan': { args: []; result: string[] };
+  'engine:interpreter': { args: []; result: { path: string; version: string } | null };
   'terminal:create': { args: [cols: number, rows: number]; result: { id: number; shell: string } };
   'terminal:write': { args: [id: number, data: string]; result: void };
   'terminal:resize': { args: [id: number, cols: number, rows: number]; result: void };
@@ -155,6 +156,7 @@ const REQUESTS: Record<RequestChannel, true> = {
   'datasets:open': true,
   'datasets:recent': true,
   'datasets:scan': true,
+  'engine:interpreter': true,
   'terminal:create': true,
   'terminal:write': true,
   'terminal:resize': true,

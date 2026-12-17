@@ -126,6 +126,7 @@ export function registerIpc(): void {
   handle('datasets:recent', () => recentDatasets());
   handle('datasets:scan', () => scanDatasets());
 
+  handle('engine:interpreter', () => engine.resolveInterpreter());
   handle('terminal:create', (_context, cols, rows) => createTerminal(cols, rows));
   handle('terminal:write', (_context, id, data) => writeTerminal(id, data));
   handle('terminal:resize', (_context, id, cols, rows) => resizeTerminal(id, cols, rows));

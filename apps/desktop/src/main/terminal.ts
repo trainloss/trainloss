@@ -1,10 +1,8 @@
-import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import { spawn, type IPty } from '@lydell/node-pty';
 import { broadcast } from './broadcast';
 import { engine } from './engine/engine';
-import { venvPythons } from './engine/interpreter';
 import { getSetting } from './settings';
 import { pythonFolders, shellCommand, virtualEnvRoot } from './shell';
 import { currentWorkspace } from './workspace';
@@ -24,19 +22,6 @@ const sessions = new Map<number, Session>();
 const exitWaiters = new Set<() => void>();
 let lastId = 0;
 
-/**
- * The Python a terminal puts first on PATH: the one in Settings, the engine's, or a
- * virtual environment in the open folder. Without one, PATH is left as it is.
- */
-async function terminalPython(): Promise<string | null> {
-  const configured = (await getSetting('python.interpreter')).trim();
-  if (configured) return configured;
-  const running = engine.interpreterPath();
-  if (running) return running;
-  const root = currentWorkspace()?.root;
-  return root ? (venvPythons(root).find((candidate) => existsSync(candidate)) ?? null) : null;
-}
-
 async function terminalEnv(): Promise<Record<string, string>> {
   const env: Record<string, string> = {};
   for (const [key, value] of Object.entries(process.env)) {
@@ -48,7 +33,8 @@ async function terminalEnv(): Promise<Record<string, string>> {
   env['TERM_PROGRAM'] = 'TrainLoss';
   env['COLORTERM'] = 'truecolor';
 
-  const interpreter = await terminalPython();
+  // The engine's Python comes first, so `python` in a terminal is the one the app uses.
+  const interpreter = (await engine.resolveInterpreter())?.path;
   if (interpreter) {
     const pathKey = Object.keys(env).find((key) => key.toUpperCase() === 'PATH') ?? 'PATH';
     const separator = process.platform === 'win32' ? ';' : ':';

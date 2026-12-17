@@ -40,6 +40,8 @@ class Engine {
   /** Kernels the engine reports as running. */
   private readonly kernels = new Set<string>();
   private interpreter: Interpreter | null = null;
+  /** The latest interpreter lookup, with the setting and folder it depends on. */
+  private lookup: { key: string; result: Promise<Interpreter | null> } | null = null;
   status: EngineStatus = { state: 'stopped', interpreter: null, pythonVersion: null, error: null };
 
   private setStatus(change: Partial<EngineStatus>): void {
@@ -68,10 +70,29 @@ class Engine {
     return this.starting;
   }
 
+  /**
+   * The interpreter the engine runs with, found without starting it. The result is kept
+   * until the interpreter setting or the open folder changes.
+   */
+  async resolveInterpreter(): Promise<Interpreter | null> {
+    const configured = await getSetting('python.interpreter');
+    const root = currentWorkspace()?.root ?? null;
+    const key = JSON.stringify([configured, root]);
+    if (this.lookup?.key !== key) {
+      const result = findInterpreter(configured, root).then((found) => {
+        // A failed lookup is tried again next time, in case Python was installed since.
+        if (!found && this.lookup?.key === key) this.lookup = null;
+        return found;
+      });
+      this.lookup = { key, result };
+    }
+    return this.lookup.result;
+  }
+
   private async start(): Promise<RpcClient> {
     this.setStatus({ state: 'starting', error: null });
     const configured = await getSetting('python.interpreter');
-    const interpreter = await findInterpreter(configured, currentWorkspace()?.root ?? null);
+    const interpreter = await this.resolveInterpreter();
     if (!interpreter) {
       const message = configured
         ? `The interpreter in Settings did not run as Python ${MINIMUM_PYTHON} or newer`
