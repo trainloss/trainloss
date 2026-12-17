@@ -17,7 +17,6 @@ export const MISSING_DEPENDENCY = -32001;
 /** Engine method namespaces the renderer may call. */
 export const ENGINE_NAMESPACES = [
   'system',
-  'model',
   'weights',
   'tokenizer',
   'inference',
