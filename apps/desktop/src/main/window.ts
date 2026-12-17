@@ -1,0 +1,44 @@
+import { join } from 'node:path';
+import { BrowserWindow } from 'electron';
+import { APP_ORIGIN } from './protocol';
+
+export const TITLE_BAR_HEIGHT = 36;
+
+export function createMainWindow(): BrowserWindow {
+  const isMac = process.platform === 'darwin';
+
+  const window = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 960,
+    minHeight: 600,
+    show: false,
+    backgroundColor: '#15181e',
+    titleBarStyle: 'hidden',
+    ...(isMac
+      ? { trafficLightPosition: { x: 14, y: 11 } }
+      : {
+          titleBarOverlay: {
+            color: '#1e2228',
+            symbolColor: '#b3b8c2',
+            height: TITLE_BAR_HEIGHT,
+          },
+        }),
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webviewTag: false,
+      spellcheck: false,
+    },
+  });
+
+  window.once('ready-to-show', () => window.show());
+
+  const devServer = process.env['ELECTRON_RENDERER_URL'];
+  if (devServer) void window.loadURL(devServer);
+  else void window.loadURL(`${APP_ORIGIN}/index.html`);
+
+  return window;
+}
