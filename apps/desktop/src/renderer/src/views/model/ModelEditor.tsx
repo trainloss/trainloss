@@ -25,7 +25,9 @@ import {
   type DetailRow,
 } from './describe';
 import styles from './ModelEditor.module.css';
+import { InferenceSection } from './InferenceSection';
 import { TokenizerSection } from './TokenizerSection';
+import { useInference, type InferenceState } from './useInference';
 import { useTokenizer } from './useTokenizer';
 import { WeightsSection } from './WeightsSection';
 
@@ -122,6 +124,7 @@ function Inspector({
   weightStatus,
   onRetryWeights,
   tokenizer,
+  inference,
 }: {
   spec: ArchitectureSpec;
   info: ModelInfo | null;
@@ -132,6 +135,7 @@ function Inspector({
   weightStatus: WeightStatus;
   onRetryWeights(): void;
   tokenizer: ReturnType<typeof useTokenizer>;
+  inference: InferenceState;
 }) {
   const stored = useMemo(
     () => (info && info.tensors.length ? summarizeTensors(info.tensors, spec) : null),
@@ -156,6 +160,7 @@ function Inspector({
           onRetry={tokenizer.retry}
         />
       ) : null}
+      {mode === 'inference' ? <InferenceSection state={inference} /> : null}
       {selected && mode !== 'tokenizer' ? (
         <section className={styles.section}>
           <h3 className={styles.heading}>{targetName(selected, spec)}</h3>
@@ -256,6 +261,7 @@ export function ModelEditor({ source }: { source: string }) {
   }, [config]);
 
   const tokenizer = useTokenizer(info, parsed.spec);
+  const inference = useInference(info, mode === 'inference' ? selected : null);
 
   if (!parsed.spec) {
     if (parsed.error) return <EmptyState message={parsed.error} />;
@@ -280,6 +286,7 @@ export function ModelEditor({ source }: { source: string }) {
         selectedToken={tokenizer.state.selected}
         tokenVector={tokenizer.vector}
         onSelectToken={tokenizer.select}
+        inference={inference.view}
       />
       <Inspector
         spec={parsed.spec}
@@ -291,6 +298,7 @@ export function ModelEditor({ source }: { source: string }) {
         weightStatus={weightStatus}
         onRetryWeights={() => setWeightAttempt((value) => value + 1)}
         tokenizer={tokenizer}
+        inference={inference}
       />
     </div>
   );

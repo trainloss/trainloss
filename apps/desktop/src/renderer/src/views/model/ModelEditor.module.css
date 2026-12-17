@@ -323,3 +323,141 @@ button.chip:hover {
 .steps .chips {
   margin: 0;
 }
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 8px;
+}
+
+.bars {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bars li {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 6fr) 44px;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-xs);
+}
+
+.barLabel {
+  overflow: hidden;
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.barTrack {
+  height: 6px;
+}
+
+.bar {
+  display: block;
+  height: 100%;
+  border-radius: 0 3px 3px 0;
+  background: var(--chart-1);
+}
+
+.barValue {
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.lineChart {
+  margin: 0 0 10px;
+}
+
+.lineChart svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.grid {
+  stroke: var(--line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.tick {
+  fill: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: 9px;
+}
+
+.line {
+  fill: none;
+  stroke: var(--chart-1);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.crosshair {
+  stroke: var(--line-2);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.dot {
+  fill: var(--chart-1);
+  stroke: var(--bg-panel);
+  stroke-width: 2;
+}
+
+.axis strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.table th,
+.table td {
+  padding: 2px 4px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.table thead th {
+  color: var(--ink-3);
+  font-family: var(--font-ui);
+  font-weight: 500;
+}
+
+.table tbody th {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+.table tbody tr:hover {
+  background: var(--hover);
+}
+
+.table .tokenCell {
+  max-width: 90px;
+  overflow: hidden;
+  color: var(--ink);
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.table thead th:nth-child(2) {
+  text-align: left;
+}

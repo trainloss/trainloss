@@ -46,6 +46,12 @@
   --bad: #e2635d;
   --holo: #6fd3ff;
   --holo-bg: #0b0e13;
+  /* Inspector charts: one blue, validated for contrast on the panel. The sequential ramp
+     runs from the panel color at zero to the brightest step. */
+  --chart-1: #3987e5;
+  --chart-seq-low: #1b1e23;
+  --chart-seq-mid: #256abf;
+  --chart-seq-high: #cde2fb;
   --shadow-menu: 0 6px 24px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.3);
   --editor-selection: rgba(111, 183, 255, 0.22);
   --editor-active-line: rgba(246, 245, 242, 0.03);
@@ -84,6 +90,10 @@
   --bad: #c9403a;
   --holo: #6fd3ff;
   --holo-bg: #0b0e13;
+  --chart-1: #2a78d6;
+  --chart-seq-low: #eeede9;
+  --chart-seq-mid: #6da7ec;
+  --chart-seq-high: #104281;
   --shadow-menu: 0 6px 24px rgba(21, 24, 30, 0.12), 0 1px 3px rgba(21, 24, 30, 0.08);
   --editor-selection: rgba(31, 111, 235, 0.18);
   --editor-active-line: rgba(21, 24, 30, 0.03);

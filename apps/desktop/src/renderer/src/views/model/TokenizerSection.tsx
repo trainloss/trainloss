@@ -1,6 +1,7 @@
 import { visibleText } from '@trainloss/viz';
 import { useId } from 'react';
 import { count, type DetailRow } from './describe';
+import { Chips, Rows } from './InspectorParts';
 import { InstallButton } from './InstallButton';
 import styles from './ModelEditor.module.css';
 import { preTokenIndex, utf8Hex, type TokenizerTrace } from './tokenizer';
@@ -12,51 +13,6 @@ export interface TokenizerState {
   missingPackages: string[];
   selected: number | null;
   embeddingNorm: number | null;
-}
-
-function Rows({ rows }: { rows: DetailRow[] }) {
-  return (
-    <dl className={styles.rows}>
-      {rows.map(([label, value]) => (
-        <div key={label} className={styles.row}>
-          <dt>{label}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
-function Chips({
-  items,
-  selected,
-  onSelect,
-}: {
-  items: { key: string; text: string; special?: boolean }[];
-  selected?: number | null;
-  onSelect?: (index: number) => void;
-}) {
-  return (
-    <ul className={styles.chips}>
-      {items.map((item, index) => (
-        <li key={item.key}>
-          {onSelect ? (
-            <button
-              type="button"
-              className={styles.chip}
-              data-special={item.special || undefined}
-              aria-pressed={selected === index}
-              onClick={() => onSelect(index)}
-            >
-              {visibleText(item.text)}
-            </button>
-          ) : (
-            <span className={styles.chip}>{visibleText(item.text)}</span>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
 }
 
 export function TokenizerSection({

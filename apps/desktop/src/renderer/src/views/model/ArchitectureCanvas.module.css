@@ -116,15 +116,29 @@
   right: 12px;
   bottom: 12px;
   display: grid;
-  gap: 4px;
-  width: 140px;
+  gap: 10px;
+  width: 150px;
   color: rgba(185, 232, 255, 0.8);
   font-size: var(--text-xs);
 }
 
+.rampRow {
+  display: grid;
+  gap: 4px;
+}
+
+/* The same colors the 3D view uses: heads brighten their own cyan from 0.12 to 1.6 times
+   its value; MLP units run from dark to pale amber. */
 .ramp {
   height: 6px;
   border-radius: 3px;
+}
+
+.ramp[data-tone='head'] {
+  background: linear-gradient(to right, #0d191e, #6fd3ff, #b4f3ff);
+}
+
+.ramp[data-tone='mlp'] {
   background: linear-gradient(to right, #5c3a12, #ffb45e, #fff1c9);
 }
 

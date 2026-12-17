@@ -45,3 +45,14 @@
 .trainloss-viz-token.is-dimmed {
   opacity: 0.35;
 }
+
+.trainloss-viz-note {
+  padding: 0 3px;
+  border-radius: 2px;
+  background: rgba(11, 14, 19, 0.72);
+  color: #ffe2b8;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  white-space: pre;
+  pointer-events: none;
+}

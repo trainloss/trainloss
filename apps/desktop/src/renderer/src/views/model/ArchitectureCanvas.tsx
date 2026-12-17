@@ -16,10 +16,12 @@ import { missingPackagesOf } from '../../state/engine';
 import { IconButton } from '../../ui/IconButton';
 import styles from './ArchitectureCanvas.module.css';
 import { targetName } from './describe';
+import { HEAD_METRICS } from './inference';
+import type { InferenceView } from './useInference';
 import { loadLayerWeights, type LayerWeights } from './weights';
 import './viz-labels.css';
 
-export type ViewMode = 'architecture' | 'weights' | 'tokenizer';
+export type ViewMode = 'architecture' | 'weights' | 'tokenizer' | 'inference';
 
 export type WeightStatus =
   | { state: 'idle' }
@@ -42,6 +44,7 @@ interface Props {
   selectedToken: number | null;
   tokenVector: Float32Array | null;
   onSelectToken(index: number | null): void;
+  inference: InferenceView | null;
 }
 
 const CLICK_TOLERANCE = 4;
@@ -49,7 +52,31 @@ const MODES: { id: ViewMode; label: string }[] = [
   { id: 'architecture', label: 'Architecture' },
   { id: 'weights', label: 'Weights' },
   { id: 'tokenizer', label: 'Tokenizer' },
+  { id: 'inference', label: 'Inference' },
 ];
+
+function Ramp({
+  label,
+  tone,
+  low,
+  high,
+}: {
+  label: string;
+  tone: 'head' | 'mlp';
+  low: string;
+  high: string;
+}) {
+  return (
+    <div className={styles.rampRow}>
+      <span>{label}</span>
+      <span className={styles.ramp} data-tone={tone} />
+      <span className={styles.rampLabels}>
+        <span>{low}</span>
+        <span>{high}</span>
+      </span>
+    </div>
+  );
+}
 
 export function ArchitectureCanvas({
   spec,
@@ -65,6 +92,7 @@ export function ArchitectureCanvas({
   selectedToken,
   tokenVector,
   onSelectToken,
+  inference,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const hologram = useRef<Hologram | null>(null);
@@ -226,6 +254,18 @@ export function ArchitectureCanvas({
     };
   }, [mode, info, spec, focusLayer, onWeightStatus, weightAttempt]);
 
+  // A trace colors heads by the chosen statistic, lights each layer by how far it moved
+  // the residual stream, and notes what the lens predicts along the way.
+  useEffect(() => {
+    const current = model.current;
+    if (!current) return;
+    const shown = mode === 'inference' ? inference : null;
+    current.setHeadLevels(shown?.headLevels ?? null);
+    current.setLayerLevels(shown?.layerLevels ?? null);
+    current.setLayerNotes(shown?.notes ?? null);
+    hologram.current?.requestRender();
+  }, [mode, inference, spec]);
+
   useEffect(() => {
     if (mode === 'tokenizer') model.current?.setEmphasis(null, null, null);
     else model.current?.setEmphasis(hover?.target ?? null, selected, focusLayer);
@@ -296,7 +336,8 @@ export function ArchitectureCanvas({
             className={styles.mode}
             disabled={
               (id === 'weights' && !info?.tensors.length) ||
-              (id === 'tokenizer' && !info?.hasTokenizer)
+              (id === 'tokenizer' && !info?.hasTokenizer) ||
+              (id === 'inference' && !(info?.tensors.length && info.hasTokenizer))
             }
             onClick={() => onModeChange(id)}
           >
@@ -336,13 +377,19 @@ export function ArchitectureCanvas({
         </IconButton>
       </div>
       {mode === 'weights' ? (
-        <div className={styles.legend} aria-label="Brightness scale">
-          <span>Weight norm</span>
-          <span className={styles.ramp} />
-          <span className={styles.rampLabels}>
-            <span>Low</span>
-            <span>High</span>
-          </span>
+        <div className={styles.legend} aria-label="Color scales">
+          <Ramp label="Head weight norm" tone="head" low="Low" high="High" />
+          <Ramp label="MLP unit weight norm" tone="mlp" low="Low" high="High" />
+        </div>
+      ) : null}
+      {mode === 'inference' && inference ? (
+        <div className={styles.legend} aria-label="Color scale">
+          <Ramp
+            label={HEAD_METRICS.find((entry) => entry.id === inference.metric)?.scale ?? ''}
+            tone="head"
+            low="0"
+            high={inference.metric === 'spread' ? '1' : '100%'}
+          />
         </div>
       ) : null}
     </div>
