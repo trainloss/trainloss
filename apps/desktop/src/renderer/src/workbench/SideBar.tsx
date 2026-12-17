@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useLayout, type SideView } from '../state/layout';
 import { EmptyState } from '../ui/EmptyState';
 import { Explorer } from '../views/explorer/Explorer';
+import { DatasetsView } from '../views/datasets/DatasetsView';
 import { ModelsView } from '../views/models/ModelsView';
 import styles from './SideBar.module.css';
 
@@ -19,7 +20,7 @@ function viewContent(view: SideView): ReactNode {
     case 'models':
       return <ModelsView />;
     case 'datasets':
-      return <EmptyState message="No datasets" />;
+      return <DatasetsView />;
     case 'runs':
       return <EmptyState message="No runs" />;
   }

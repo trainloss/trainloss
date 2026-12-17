@@ -14,6 +14,7 @@ import { notifyError } from '../../state/notifications';
 import { useWorkspace } from '../../state/workspace';
 import { Button } from '../../ui/Button';
 import { IconButton } from '../../ui/IconButton';
+import { Item, Section } from '../../ui/SideList';
 import styles from './ModelsView.module.css';
 
 const LANDMARKS = LANDMARK_MODELS.map((model) => ({
@@ -28,36 +29,6 @@ function openModel(source: string) {
 interface Scan {
   workspace: string[];
   cache: { repo: string; path: string }[];
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className={styles.section}>
-      <h3 className={styles.sectionTitle}>{title}</h3>
-      <ul className={styles.list}>{children}</ul>
-    </section>
-  );
-}
-
-function Item({
-  name,
-  detail,
-  title,
-  onOpen,
-}: {
-  name: string;
-  detail?: string;
-  title?: string;
-  onOpen(): void;
-}) {
-  return (
-    <li>
-      <button type="button" className={styles.item} title={title ?? name} onClick={onOpen}>
-        <span className={styles.name}>{name}</span>
-        {detail ? <span className={styles.detail}>{detail}</span> : null}
-      </button>
-    </li>
-  );
 }
 
 function HubForm() {

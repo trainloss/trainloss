@@ -12,6 +12,10 @@ const ModelEditor = lazy(() =>
   import('../views/model/ModelEditor').then((module) => ({ default: module.ModelEditor })),
 );
 
+const DatasetEditor = lazy(() =>
+  import('../views/dataset/DatasetEditor').then((module) => ({ default: module.DatasetEditor })),
+);
+
 const CodeEditor = lazy(() =>
   import('../editor/CodeEditor').then((module) => ({ default: module.CodeEditor })),
 );
@@ -29,6 +33,12 @@ export function EditorHost({ tab }: { tab: EditorTab }) {
       return (
         <Suspense fallback={null}>
           <ModelEditor key={tab.input.source} source={tab.input.source} />
+        </Suspense>
+      );
+    case 'dataset':
+      return (
+        <Suspense fallback={null}>
+          <DatasetEditor key={tab.input.source} source={tab.input.source} />
         </Suspense>
       );
     case 'settings':

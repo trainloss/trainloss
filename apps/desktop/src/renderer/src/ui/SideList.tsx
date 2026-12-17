@@ -1,0 +1,34 @@
+import type { ReactNode } from 'react';
+import styles from './SideList.module.css';
+
+/** A titled list in a side view. */
+export function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className={styles.section}>
+      <h3 className={styles.sectionTitle}>{title}</h3>
+      <ul className={styles.list}>{children}</ul>
+    </section>
+  );
+}
+
+/** A row that opens something, with an optional detail on the right. */
+export function Item({
+  name,
+  detail,
+  title,
+  onOpen,
+}: {
+  name: string;
+  detail?: string;
+  title?: string;
+  onOpen(): void;
+}) {
+  return (
+    <li>
+      <button type="button" className={styles.item} title={title ?? name} onClick={onOpen}>
+        <span className={styles.name}>{name}</span>
+        {detail ? <span className={styles.detail}>{detail}</span> : null}
+      </button>
+    </li>
+  );
+}
