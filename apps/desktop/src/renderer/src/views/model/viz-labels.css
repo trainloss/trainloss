@@ -1,0 +1,26 @@
+/* Labels that the 3D view positions in the scene. Class names come from @trainloss/viz. */
+.trainloss-viz-label {
+  color: rgba(185, 232, 255, 0.85);
+  font-family: var(--font-ui);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  text-shadow: 0 0 6px rgba(111, 211, 255, 0.55);
+  pointer-events: none;
+}
+
+.trainloss-viz-layer {
+  min-width: 18px;
+  padding: 1px 4px;
+  border-radius: 3px;
+  color: rgba(185, 232, 255, 0.6);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.trainloss-viz-layer:hover {
+  background: rgba(111, 211, 255, 0.16);
+  color: #ffffff;
+}

@@ -1,0 +1,154 @@
+.editor {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+
+.inspector {
+  overflow-y: auto;
+  border-left: 1px solid var(--line);
+  background: var(--bg-panel);
+}
+
+.section {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.heading {
+  margin: 0 0 10px;
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.total {
+  margin: 0 0 10px;
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 0;
+}
+
+.row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.row dt {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+}
+
+.row dd {
+  margin: 0;
+  color: var(--ink);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.bar {
+  display: flex;
+  height: 6px;
+  margin-bottom: 10px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.bar span {
+  min-width: 2px;
+}
+
+.swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+
+[data-component='embedding'] {
+  background: #9db8ff;
+}
+
+[data-component='attention'] {
+  background: #6fd3ff;
+}
+
+[data-component='mlp'] {
+  background: #ffb45e;
+}
+
+[data-component='norm'] {
+  background: #b9e8ff;
+}
+
+[data-component='head'] {
+  background: #c69bff;
+}
+
+[data-component='other'] {
+  background: var(--ink-3);
+}
+
+.tensors {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tensors li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.tensorName {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tensorShape {
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.note {
+  margin: 0;
+  color: var(--ink-3);
+}
+
+.links {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.links a {
+  color: var(--focus);
+  text-decoration: none;
+}
+
+.links a:hover {
+  text-decoration: underline;
+}

@@ -1,0 +1,71 @@
+.canvas {
+  position: relative;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--holo-bg);
+}
+
+/* Faint scan lines over the scene. Drawn by CSS so they cost no GPU time. */
+.canvas::after {
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(111, 211, 255, 0.025) 0,
+    rgba(111, 211, 255, 0.025) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  content: '';
+  pointer-events: none;
+}
+
+.host {
+  position: absolute;
+  inset: 0;
+  cursor: grab;
+}
+
+.host:active {
+  cursor: grabbing;
+}
+
+.tooltip {
+  position: absolute;
+  z-index: 2;
+  padding: 3px 8px;
+  border: 1px solid rgba(111, 211, 255, 0.35);
+  border-radius: var(--radius-sm);
+  background: rgba(11, 14, 19, 0.88);
+  color: #dff4ff;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.toolbar {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #b9e8ff;
+}
+
+.toolbar button {
+  color: #b9e8ff;
+}
+
+.focus {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  height: 24px;
+  padding: 0 2px 0 8px;
+  border: 1px solid rgba(111, 211, 255, 0.35);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}

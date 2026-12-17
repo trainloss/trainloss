@@ -1,0 +1,244 @@
+import {
+  countParameters,
+  formatParameters,
+  LANDMARK_MODELS,
+  specFromConfig,
+  summarizeTensors,
+  type ArchitectureSpec,
+  type Component,
+  type LandmarkModel,
+} from '@trainloss/models';
+import type { ElementTarget } from '@trainloss/viz';
+import { useEffect, useMemo, useState } from 'react';
+import { hubSource, type ModelInfo } from '@shared/models';
+import { errorMessage, invoke } from '../../lib/bridge';
+import { EmptyState } from '../../ui/EmptyState';
+import { ArchitectureCanvas } from './ArchitectureCanvas';
+import {
+  count,
+  formatBytes,
+  formatTokens,
+  specRows,
+  targetDetails,
+  targetName,
+  tensorsFor,
+  type DetailRow,
+} from './describe';
+import styles from './ModelEditor.module.css';
+
+const COMPONENT_LABELS: Record<Component | 'other', string> = {
+  embedding: 'Embeddings',
+  attention: 'Attention',
+  mlp: 'MLP',
+  norm: 'Norms',
+  head: 'Heads',
+  other: 'Other',
+};
+
+function Rows({ rows }: { rows: DetailRow[] }) {
+  return (
+    <dl className={styles.rows}>
+      {rows.map(([label, value]) => (
+        <div key={label} className={styles.row}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function ParameterBreakdown({ counts, total }: { counts: Record<string, number>; total: number }) {
+  const entries = Object.entries(counts).filter(([, value]) => value > 0);
+  return (
+    <div>
+      <div className={styles.bar} role="img" aria-label="Parameters by component">
+        {entries.map(([component, value]) => (
+          <span
+            key={component}
+            data-component={component}
+            style={{ width: `${(value / total) * 100}%` }}
+          />
+        ))}
+      </div>
+      <dl className={styles.rows}>
+        {entries.map(([component, value]) => (
+          <div key={component} className={styles.row}>
+            <dt>
+              <span className={styles.swatch} data-component={component} />
+              {COMPONENT_LABELS[component as Component]}
+            </dt>
+            <dd>
+              {formatParameters(value)} · {((value / total) * 100).toFixed(1)}%
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
+function SourceSection({ landmark }: { landmark: LandmarkModel }) {
+  const rows: DetailRow[] = [
+    ['Organization', landmark.organization],
+    ['Released', String(landmark.released)],
+  ];
+  if (landmark.trainingTokens)
+    rows.push(['Training tokens', formatTokens(landmark.trainingTokens)]);
+  rows.push(['Training data', landmark.trainingData]);
+  if (landmark.license) rows.push(['License', landmark.license]);
+  return (
+    <section className={styles.section}>
+      <h3 className={styles.heading}>Source</h3>
+      <Rows rows={rows} />
+      <ul className={styles.links}>
+        {landmark.source ? (
+          <li>
+            <a href={landmark.source.url} target="_blank" rel="noreferrer">
+              {landmark.source.title}
+            </a>
+          </li>
+        ) : null}
+        <li>
+          <a href={`https://huggingface.co/${landmark.id}`} target="_blank" rel="noreferrer">
+            huggingface.co/{landmark.id}
+          </a>
+        </li>
+      </ul>
+    </section>
+  );
+}
+
+function Inspector({
+  spec,
+  info,
+  infoError,
+  landmark,
+  selected,
+}: {
+  spec: ArchitectureSpec;
+  info: ModelInfo | null;
+  infoError: string | null;
+  landmark: LandmarkModel | undefined;
+  selected: ElementTarget | null;
+}) {
+  const stored = useMemo(
+    () => (info && info.tensors.length ? summarizeTensors(info.tensors, spec) : null),
+    [info, spec],
+  );
+  const counted = useMemo(() => countParameters(spec), [spec]);
+  const total = stored?.total ?? counted.total;
+  const components = stored?.components ?? counted.components;
+  const selectedTensors = selected && info ? tensorsFor(selected, info.tensors, spec) : [];
+  const weightBytes = info?.files
+    .filter((file) => file.name.endsWith('.safetensors'))
+    .reduce((sum, file) => sum + file.size, 0);
+  const dtypes = info ? [...new Set(info.tensors.map((tensor) => tensor.dtype))] : [];
+
+  return (
+    <aside className={styles.inspector} aria-label="Model details">
+      {selected ? (
+        <section className={styles.section}>
+          <h3 className={styles.heading}>{targetName(selected, spec)}</h3>
+          <Rows rows={targetDetails(selected, spec)} />
+          {selectedTensors.length ? (
+            <ul className={styles.tensors}>
+              {selectedTensors.map((tensor) => (
+                <li key={tensor.name}>
+                  <span className={styles.tensorName} title={tensor.name}>
+                    {tensor.name}
+                  </span>
+                  <span className={styles.tensorShape}>
+                    {tensor.shape.join(' × ')} {tensor.dtype}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      ) : null}
+
+      <section className={styles.section}>
+        <h3 className={styles.heading}>Parameters</h3>
+        <p className={styles.total}>{count(total)}</p>
+        <ParameterBreakdown counts={components} total={total} />
+      </section>
+
+      <section className={styles.section}>
+        <h3 className={styles.heading}>Architecture</h3>
+        <Rows rows={specRows(spec)} />
+      </section>
+
+      <section className={styles.section}>
+        <h3 className={styles.heading}>Checkpoint</h3>
+        {info ? (
+          <Rows
+            rows={[
+              ['Tensors', count(info.tensors.length)],
+              ['Data types', dtypes.join(', ') || 'None'],
+              ['Weight files', weightBytes ? formatBytes(weightBytes) : 'None'],
+              ['Tokenizer', info.hasTokenizer ? 'Included' : 'Not included'],
+              ...(info.revision ? ([['Revision', info.revision.slice(0, 12)]] as DetailRow[]) : []),
+            ]}
+          />
+        ) : (
+          <p className={styles.note}>{infoError ?? 'Reading'}</p>
+        )}
+      </section>
+
+      {landmark ? <SourceSection landmark={landmark} /> : null}
+    </aside>
+  );
+}
+
+export function ModelEditor({ source }: { source: string }) {
+  const landmark = LANDMARK_MODELS.find((model) => hubSource(model.id) === source);
+  const [info, setInfo] = useState<ModelInfo | null>(null);
+  const [infoError, setInfoError] = useState<string | null>(null);
+  const [selected, setSelected] = useState<ElementTarget | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    invoke('models:inspect', source).then(
+      (result) => {
+        if (!cancelled) setInfo(result);
+      },
+      (error: unknown) => {
+        if (!cancelled) setInfoError(errorMessage(error));
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [source]);
+
+  const config = info?.config ?? landmark?.config ?? null;
+  const parsed = useMemo((): { spec: ArchitectureSpec | null; error: string | null } => {
+    if (!config) return { spec: null, error: null };
+    try {
+      return { spec: specFromConfig(config), error: null };
+    } catch (error) {
+      return { spec: null, error: errorMessage(error) };
+    }
+  }, [config]);
+
+  if (!parsed.spec) {
+    if (parsed.error) return <EmptyState message={parsed.error} />;
+    if (infoError) return <EmptyState message={infoError} />;
+    if (info && !info.config) return <EmptyState message="The model has no config.json" />;
+    return <EmptyState message="Reading model" />;
+  }
+
+  return (
+    <div className={styles.editor}>
+      <ArchitectureCanvas spec={parsed.spec} selected={selected} onSelect={setSelected} />
+      <Inspector
+        spec={parsed.spec}
+        info={info}
+        infoError={infoError}
+        landmark={landmark}
+        selected={selected}
+      />
+    </div>
+  );
+}

@@ -8,6 +8,10 @@ const SettingsEditor = lazy(() =>
   })),
 );
 
+const ModelEditor = lazy(() =>
+  import('../views/model/ModelEditor').then((module) => ({ default: module.ModelEditor })),
+);
+
 const CodeEditor = lazy(() =>
   import('../editor/CodeEditor').then((module) => ({ default: module.CodeEditor })),
 );
@@ -19,6 +23,12 @@ export function EditorHost({ tab }: { tab: EditorTab }) {
       return (
         <Suspense fallback={null}>
           <CodeEditor path={tab.input.path} />
+        </Suspense>
+      );
+    case 'model':
+      return (
+        <Suspense fallback={null}>
+          <ModelEditor key={tab.input.source} source={tab.input.source} />
         </Suspense>
       );
     case 'settings':
