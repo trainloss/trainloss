@@ -163,6 +163,11 @@ export class ArchitectureModel {
   private baseNeuronColors = new Float32Array();
   private readonly neuronValues = new Map<number, Float32Array>();
   private readonly headValues = new Map<number, { query: Float64Array; kv: Float64Array }>();
+  /** Query head values from 0 to 1 per layer; set instead of weight norms during a trace. */
+  private headLevels: Map<number, Float32Array> | null = null;
+  private layerLevels: Float32Array | null = null;
+  private focusLayer: number | null = null;
+  private notes: CSS2DObject[] = [];
   private readonly linkLines = new LayerLines();
   private readonly tower = new Group();
   /** The embedding planes and their labels, shown alone by `showInputOnly`. */
@@ -670,15 +675,67 @@ export class ArchitectureModel {
     });
     if (this.normMesh.instanceColor) this.normMesh.instanceColor.needsUpdate = true;
 
-    const lineFactor = (layer: number) => (focusLayer !== null && layer !== focusLayer ? 0.2 : 1);
-    this.ringLines.setFactors(lineFactor);
-    this.linkLines.setFactors(lineFactor);
+    this.focusLayer = focusLayer;
+    this.applyLineFactors();
 
     for (const { mesh, kind } of this.planes) {
       const emphasis = mesh.geometry.getAttribute('emphasis') as InstancedBufferAttribute;
       emphasis.setX(0, level({ kind, layer: null, index: null, part: null }, null));
       emphasis.needsUpdate = true;
     }
+  }
+
+  private applyLineFactors(): void {
+    const { focusLayer, layerLevels } = this;
+    const lineFactor = (layer: number) => {
+      const focus = focusLayer !== null && layer !== focusLayer ? 0.2 : 1;
+      const level = layerLevels ? 0.15 + 1.6 * (layerLevels[layer] ?? 0) : 1;
+      return focus * level;
+    };
+    this.ringLines.setFactors(lineFactor);
+    this.linkLines.setFactors(lineFactor);
+  }
+
+  /**
+   * Colors each query head by a value from 0 to 1 on a fixed scale, such as how spread
+   * out its attention is. Key/value heads dim, since the values belong to query heads.
+   * Null returns the heads to their architecture or weight colors.
+   */
+  setHeadLevels(levels: Map<number, Float32Array> | null): void {
+    this.headLevels = levels;
+    this.applyHeadWeights();
+  }
+
+  /** Brightens each layer's rings by a value from 0 to 1. Null restores them. */
+  setLayerLevels(levels: Float32Array | null): void {
+    this.layerLevels = levels;
+    this.applyLineFactors();
+  }
+
+  /**
+   * Writes a short note above the residual stream after each layer, such as the token
+   * the model would predict from that point. Index 0 is the input to the first layer.
+   */
+  setLayerNotes(notes: (string | null)[] | null): void {
+    for (const note of this.notes) {
+      note.element.remove();
+      note.removeFromParent();
+    }
+    this.notes = [];
+    if (!notes) return;
+    const { layout } = this;
+    const above = -((layout.blocks[0]?.mlp.outerRadius ?? 2) + 0.35);
+    let row = 0;
+    notes.forEach((text, index) => {
+      if (text === null) return;
+      const y = index === 0 ? layout.embedding.y : (layout.blocks[index - 1]?.y ?? 0) + 0.35;
+      const note = label(text, 'trainloss-viz-note');
+      // Alternate two rows so neighboring notes do not overlap.
+      note.position.set(above - (row % 2) * 0.45, y, 0);
+      row += 1;
+      this.tower.add(note);
+      this.notes.push(note);
+    });
   }
 
   /** Points drawn per layer in the MLP ring. Unit values are bucketed to this count. */
@@ -723,6 +780,17 @@ export class ArchitectureModel {
       }
     }
     const color = new Color();
+    if (this.headLevels) {
+      const levels = this.headLevels;
+      this.headSlots.forEach(({ layer, slot }, index) => {
+        const base = this.headBaseColors[index]!;
+        const level = slot.kind === 'kv' ? undefined : levels.get(layer)?.[slot.index];
+        const intensity = level === undefined ? 0.12 : 0.12 + 1.5 * Math.min(1, Math.max(0, level));
+        this.headMesh.setColorAt(index, color.copy(base).multiplyScalar(intensity));
+      });
+      if (this.headMesh.instanceColor) this.headMesh.instanceColor.needsUpdate = true;
+      return;
+    }
     this.headSlots.forEach(({ layer, slot }, index) => {
       const base = this.headBaseColors[index]!;
       const values = this.headValues.get(layer);
