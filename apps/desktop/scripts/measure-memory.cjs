@@ -67,7 +67,7 @@ function unixChildren(root) {
   const queue = [root];
   while (queue.length > 0) {
     const parent = queue.shift();
-    let children = '';
+    let children;
     try {
       children = execFileSync('pgrep', ['-P', String(parent)], { encoding: 'utf8' });
     } catch {
