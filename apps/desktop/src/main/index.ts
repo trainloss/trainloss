@@ -3,6 +3,7 @@ import { app, BrowserWindow } from 'electron';
 import { stopAgent } from './agent';
 import { engine } from './engine/engine';
 import { registerIpc } from './ipc';
+import { loadLoginPath } from './login-path';
 import { handleAppScheme, registerAppScheme } from './protocol';
 import { applySecurityDefaults } from './security';
 import { initSettings } from './settings';
@@ -11,6 +12,8 @@ import { createMainWindow } from './window';
 import { restoreLastWorkspace } from './workspace';
 
 app.setName('TrainLoss');
+// Started now so the engine has the shell's PATH by the time it looks for Python.
+void loadLoginPath();
 
 // `--user-data-dir=<path>` keeps settings and state in a separate folder, which tests
 // and screenshots use to start from a known state.

@@ -9,6 +9,7 @@ import { getSetting } from '../settings';
 import { currentWorkspace } from '../workspace';
 import { findInterpreter, MINIMUM_PYTHON, type Interpreter } from './interpreter';
 import { failedCall, RpcClient } from './rpc-client';
+import { loadLoginPath } from '../login-path';
 import { killTree } from '../process';
 
 const START_TIMEOUT_MS = 30_000;
@@ -64,6 +65,7 @@ class Engine {
    * until the interpreter setting or the open folder changes.
    */
   async resolveInterpreter(): Promise<Interpreter | null> {
+    await loadLoginPath();
     const configured = await getSetting('python.interpreter');
     const root = currentWorkspace()?.root ?? null;
     const key = JSON.stringify([configured, root]);
