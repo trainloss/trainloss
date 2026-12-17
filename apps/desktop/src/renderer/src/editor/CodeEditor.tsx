@@ -1,0 +1,142 @@
+import {
+  autocompletion,
+  closeBrackets,
+  closeBracketsKeymap,
+  completionKeymap,
+} from '@codemirror/autocomplete';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import {
+  bracketMatching,
+  foldGutter,
+  foldKeymap,
+  indentOnInput,
+  indentUnit,
+} from '@codemirror/language';
+import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
+import { EditorState, type Extension } from '@codemirror/state';
+import {
+  crosshairCursor,
+  drawSelection,
+  dropCursor,
+  EditorView,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  highlightSpecialChars,
+  keymap,
+  lineNumbers,
+  rectangularSelection,
+} from '@codemirror/view';
+import { useEffect, useRef, useState } from 'react';
+import { errorMessage, invoke } from '../lib/bridge';
+import { editorId, useEditors } from '../state/editors';
+import { useStatus } from '../state/status';
+import { EmptyState } from '../ui/EmptyState';
+import styles from './CodeEditor.module.css';
+import { getDocument, isDirty, markSaved, storeState } from './documents';
+import { languageFor } from './languages';
+import { editorHighlighting, editorTheme } from './theme';
+
+function baseExtensions(indent: string): Extension[] {
+  return [
+    lineNumbers(),
+    highlightActiveLineGutter(),
+    highlightSpecialChars(),
+    history(),
+    foldGutter(),
+    drawSelection(),
+    dropCursor(),
+    EditorState.allowMultipleSelections.of(true),
+    indentOnInput(),
+    indentUnit.of(indent),
+    EditorState.tabSize.of(indent.length),
+    editorHighlighting,
+    bracketMatching(),
+    closeBrackets(),
+    autocompletion({ activateOnTyping: true }),
+    rectangularSelection(),
+    crosshairCursor(),
+    highlightActiveLine(),
+    highlightSelectionMatches(),
+    editorTheme,
+    keymap.of([
+      indentWithTab,
+      ...closeBracketsKeymap,
+      ...defaultKeymap,
+      ...searchKeymap,
+      ...historyKeymap,
+      ...foldKeymap,
+      ...completionKeymap,
+    ]),
+  ];
+}
+
+function reportCursor(state: EditorState) {
+  const range = state.selection.main;
+  const line = state.doc.lineAt(range.head);
+  useStatus.setState({
+    cursor: {
+      line: line.number,
+      column: range.head - line.from + 1,
+      selected: Math.abs(range.to - range.from),
+    },
+  });
+}
+
+export function CodeEditor({ path }: { path: string }) {
+  const host = useRef<HTMLDivElement>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const element = host.current;
+    if (!element) return;
+    let view: EditorView | null = null;
+    let cancelled = false;
+    const tabId = editorId({ kind: 'file', path });
+    const language = languageFor(path);
+
+    const mount = async () => {
+      let state = getDocument(path)?.state ?? null;
+      if (!state) {
+        const file = await invoke('fs:read', path);
+        const languageSupport = language.load ? await language.load() : [];
+        state = EditorState.create({
+          doc: file.text,
+          extensions: [baseExtensions(language.indent), languageSupport],
+        });
+        markSaved(path, state.doc, file.mtimeMs);
+        storeState(path, state);
+      }
+      if (cancelled) return;
+
+      view = new EditorView({
+        state,
+        parent: element,
+        dispatch: (transaction, editorView) => {
+          editorView.update([transaction]);
+          storeState(path, editorView.state);
+          if (transaction.docChanged) {
+            useEditors.getState().setDirty(tabId, isDirty(path));
+          }
+          if (transaction.docChanged || transaction.selection) reportCursor(editorView.state);
+        },
+      });
+      useStatus.setState({ language: language.name });
+      reportCursor(state);
+      view.focus();
+    };
+
+    mount().catch((reason: unknown) => {
+      if (!cancelled) setError(errorMessage(reason));
+    });
+
+    return () => {
+      cancelled = true;
+      if (view) storeState(path, view.state);
+      view?.destroy();
+      useStatus.setState({ cursor: null, language: null });
+    };
+  }, [path]);
+
+  if (error) return <EmptyState message={error} />;
+  return <div ref={host} className={styles.editor} />;
+}

@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ipcMain, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { IpcRequests, Platform, RequestChannel } from '@shared/ipc';
 import { showContextMenu } from './context-menu';
 import { APP_ORIGIN } from './protocol';
@@ -69,4 +69,11 @@ export function registerIpc(): void {
   handle('clipboard:write', (_context, text) => clipboard.writeText(text));
 
   handle('menu:context', ({ window }, items) => (window ? showContextMenu(window, items) : null));
+  handle('dialog:message', async ({ window }, spec) => {
+    const options: Electron.MessageBoxOptions = { type: 'none', noLink: true, ...spec };
+    const result = window
+      ? await dialog.showMessageBox(window, options)
+      : await dialog.showMessageBox(options);
+    return result.response;
+  });
 }

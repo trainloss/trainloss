@@ -1,3 +1,4 @@
+import { requestClose, saveActiveEditor } from '../editor/actions';
 import { useEditors } from '../state/editors';
 import { useLayout } from '../state/layout';
 import { notifyError } from '../state/notifications';
@@ -38,6 +39,14 @@ export function registerBuiltinCommands(): () => void {
       category: 'File',
       keybinding: 'Mod+O',
       run: () => useWorkspace.getState().open().catch(notifyError),
+    },
+    {
+      id: 'file.save',
+      title: 'Save',
+      category: 'File',
+      keybinding: 'Mod+S',
+      enabled: () => editors().tabs.some((tab) => tab.id === editors().activeId && tab.dirty),
+      run: () => saveActiveEditor(),
     },
     {
       id: 'workspace.closeFolder',
@@ -113,8 +122,8 @@ export function registerBuiltinCommands(): () => void {
       keybinding: 'Mod+W',
       enabled: () => editors().activeId !== null,
       run: () => {
-        const { activeId, close } = editors();
-        if (activeId) close(activeId);
+        const { activeId } = editors();
+        if (activeId) void requestClose(activeId);
       },
     },
     {

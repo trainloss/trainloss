@@ -1,0 +1,5 @@
+.editor {
+  position: absolute;
+  inset: 0;
+  user-select: text;
+}

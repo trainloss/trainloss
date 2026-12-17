@@ -30,6 +30,14 @@ export interface FileContent {
   mtimeMs: number;
 }
 
+export interface MessageBoxSpec {
+  message: string;
+  detail?: string;
+  buttons: string[];
+  defaultId: number;
+  cancelId: number;
+}
+
 export interface MenuItemSpec {
   id: string;
   label: string;
@@ -60,6 +68,8 @@ export interface IpcRequests {
     args: [items: (MenuItemSpec | typeof MENU_SEPARATOR)[]];
     result: string | null;
   };
+  /** Shows a native message box and resolves with the index of the chosen button. */
+  'dialog:message': { args: [spec: MessageBoxSpec]; result: number };
 }
 
 export interface IpcEvents {
@@ -87,6 +97,7 @@ const REQUESTS: Record<RequestChannel, true> = {
   'shell:openExternal': true,
   'clipboard:write': true,
   'menu:context': true,
+  'dialog:message': true,
 };
 
 const EVENTS: Record<EventChannel, true> = {

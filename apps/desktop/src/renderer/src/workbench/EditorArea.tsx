@@ -1,5 +1,6 @@
 import { X } from 'lucide-react';
 import type { KeyboardEvent, MouseEvent } from 'react';
+import { requestClose } from '../editor/actions';
 import { useEditors, type EditorTab } from '../state/editors';
 import styles from './EditorArea.module.css';
 import { EditorHost } from './EditorHost';
@@ -7,15 +8,14 @@ import { Shortcuts } from './Shortcuts';
 
 function Tab({ tab, active }: { tab: EditorTab; active: boolean }) {
   const activate = useEditors((state) => state.activate);
-  const close = useEditors((state) => state.close);
 
   const onClose = (event: MouseEvent) => {
     event.stopPropagation();
-    close(tab.id);
+    void requestClose(tab.id);
   };
 
   const onAuxClick = (event: MouseEvent) => {
-    if (event.button === 1) close(tab.id);
+    if (event.button === 1) void requestClose(tab.id);
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
