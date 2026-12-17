@@ -145,6 +145,15 @@ export function newTerminal(): Promise<void> {
   return creating;
 }
 
+/** Types a command into the active terminal, starting one if none is open. */
+export async function runInTerminal(command: (shell: string) => string): Promise<void> {
+  if (!getSession(useTerminals.getState().active)) await newTerminal();
+  const session = getSession(useTerminals.getState().active);
+  if (!session) return;
+  await invoke('terminal:write', session.id, `${command(session.title)}\r`);
+  session.term.focus();
+}
+
 export function killTerminal(id: number): void {
   void invoke('terminal:kill', id);
 }

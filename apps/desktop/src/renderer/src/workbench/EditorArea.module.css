@@ -102,3 +102,14 @@
   flex: 1;
   min-height: 0;
 }
+
+.tabActions {
+  position: sticky;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding: 0 8px;
+  background: var(--bg-panel);
+}

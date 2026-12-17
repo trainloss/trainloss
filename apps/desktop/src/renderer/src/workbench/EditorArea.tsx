@@ -1,7 +1,9 @@
-import { X } from 'lucide-react';
+import { Play, X } from 'lucide-react';
 import type { KeyboardEvent, MouseEvent } from 'react';
 import { requestClose } from '../editor/actions';
+import { isPythonFile, runPythonFile } from '../editor/run';
 import { useEditors, type EditorTab } from '../state/editors';
+import { IconButton } from '../ui/IconButton';
 import styles from './EditorArea.module.css';
 import { EditorHost } from './EditorHost';
 import { Shortcuts } from './Shortcuts';
@@ -61,6 +63,19 @@ export function EditorArea() {
           {tabs.map((tab) => (
             <Tab key={tab.id} tab={tab} active={tab.id === activeId} />
           ))}
+          {active?.input.kind === 'file' && isPythonFile(active.input.path) ? (
+            <div className={styles.tabActions}>
+              <IconButton
+                label="Run Python file"
+                size="sm"
+                onClick={() => {
+                  if (active.input.kind === 'file') void runPythonFile(active.input.path);
+                }}
+              >
+                <Play size={14} strokeWidth={1.8} />
+              </IconButton>
+            </div>
+          ) : null}
         </div>
       ) : null}
       <div className={styles.content} role={active ? 'tabpanel' : undefined}>

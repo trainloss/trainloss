@@ -1,4 +1,5 @@
 import { requestClose, saveActiveEditor } from '../editor/actions';
+import { activePythonFile, runPythonFile } from '../editor/run';
 import { invoke } from '../lib/bridge';
 import { useEditors } from '../state/editors';
 import { useEngine } from '../state/engine';
@@ -50,6 +51,16 @@ export function registerBuiltinCommands(): () => void {
       keybinding: 'Mod+S',
       enabled: () => editors().tabs.some((tab) => tab.id === editors().activeId && tab.dirty),
       run: () => saveActiveEditor(),
+    },
+    {
+      id: 'python.runFile',
+      title: 'Run Python file in terminal',
+      category: 'Python',
+      enabled: () => activePythonFile() !== null,
+      run: () => {
+        const path = activePythonFile();
+        if (path) void runPythonFile(path);
+      },
     },
     {
       id: 'workspace.closeFolder',

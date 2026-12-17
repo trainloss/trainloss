@@ -4,7 +4,7 @@ import { notifyError } from '../state/notifications';
 import { isNotebookPath, saveNotebook } from '../views/notebook/store';
 import { saveDocument } from './documents';
 
-function saveFile(path: string): Promise<void> {
+export function saveFile(path: string): Promise<void> {
   return isNotebookPath(path) ? saveNotebook(path) : saveDocument(path);
 }
 
