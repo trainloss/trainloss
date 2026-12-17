@@ -6,3 +6,4 @@ release/
 .next/
 coverage/
 python/
+next-env.d.ts
