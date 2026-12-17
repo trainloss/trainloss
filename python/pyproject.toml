@@ -1,0 +1,42 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "trainloss-engine"
+version = "0.1.0"
+description = "The Python process behind the TrainLoss desktop app: model inspection, weight statistics, tokenization and inference traces."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24"]
+
+[project.optional-dependencies]
+tokenizers = ["tokenizers>=0.15"]
+inference = ["torch>=2.2", "transformers>=4.40"]
+notebook = ["jupyter_client>=8", "ipykernel>=6"]
+all = ["trainloss-engine[tokenizers,inference,notebook]"]
+dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10"]
+
+[project.scripts]
+trainloss-engine = "trainloss_engine.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/trainloss_engine"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.mypy]
+python_version = "3.10"
+strict = true
+ignore_missing_imports = true
+files = ["src"]
