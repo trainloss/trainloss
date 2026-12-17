@@ -21,6 +21,17 @@
   pointer-events: none;
 }
 
+.unavailable {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  margin: 0;
+  padding: 24px;
+  color: var(--ink-3);
+  place-items: center;
+  text-align: center;
+}
+
 .host {
   position: absolute;
   inset: 0;

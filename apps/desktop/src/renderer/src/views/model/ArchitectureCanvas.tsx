@@ -78,6 +78,21 @@ function Ramp({
   );
 }
 
+let webGL2: boolean | null = null;
+
+/**
+ * Whether this window can create a WebGL 2 context. Some virtual machines, remote sessions
+ * and old graphics drivers cannot, and three.js throws when it tries.
+ */
+function hasWebGL2(): boolean {
+  if (webGL2 === null) {
+    const context = document.createElement('canvas').getContext('webgl2');
+    webGL2 = context !== null;
+    context?.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+  return webGL2;
+}
+
 export function ArchitectureCanvas({
   spec,
   info,
@@ -106,16 +121,24 @@ export function ArchitectureCanvas({
   }, [onSelectToken]);
   const [hover, setHover] = useState<{ target: ElementTarget; x: number; y: number } | null>(null);
   const [focusLayer, setFocusLayer] = useState<number | null>(null);
+  const [noWebGL] = useState(() => !hasWebGL2());
 
   useEffect(() => {
-    if (!host.current) return;
-    const instance = new Hologram({ container: host.current });
+    if (!host.current || noWebGL) return;
+    let instance: Hologram;
+    try {
+      instance = new Hologram({ container: host.current });
+    } catch (error) {
+      // Leave the view empty rather than take down the window.
+      console.error('The 3D view could not start', error);
+      return;
+    }
     hologram.current = instance;
     return () => {
       instance.dispose();
       hologram.current = null;
     };
-  }, []);
+  }, [noWebGL]);
 
   const fitAll = (animate = true) => {
     const scene = hologram.current;
@@ -282,6 +305,11 @@ export function ArchitectureCanvas({
 
   return (
     <div className={styles.canvas}>
+      {noWebGL ? (
+        <p className={styles.unavailable} role="alert">
+          The 3D view needs WebGL 2, which this computer does not provide.
+        </p>
+      ) : null}
       <div
         ref={host}
         className={styles.host}
