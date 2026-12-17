@@ -9,6 +9,7 @@ import { initOutput } from './state/output';
 import { initSettings } from './state/settings';
 import { initTree } from './state/tree';
 import { initWorkspace } from './state/workspace';
+import { ErrorBoundary } from './ui/ErrorBoundary';
 import './styles/tokens.css';
 import './styles/base.css';
 
@@ -25,6 +26,8 @@ if (!root) throw new Error('Missing #root element');
 
 createRoot(root).render(
   <StrictMode>
-    <App />
+    <ErrorBoundary>
+      <App />
+    </ErrorBoundary>
   </StrictMode>,
 );
