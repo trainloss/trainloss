@@ -164,12 +164,15 @@ export class ArchitectureModel {
   private readonly neuronValues = new Map<number, Float32Array>();
   private readonly headValues = new Map<number, { query: Float64Array; kv: Float64Array }>();
   private readonly linkLines = new LayerLines();
+  private readonly tower = new Group();
+  /** The embedding planes and their labels, shown alone by `showInputOnly`. */
+  private readonly inputObjects = new Set<Object3D>();
 
   constructor(spec: ArchitectureSpec, options: ArchitectureOptions = {}) {
     this.spec = spec;
     this.layout = towerLayout(spec, options.spacing ? { spacing: options.spacing } : {});
     // Build bottom-to-top along +y, then turn the whole model so the stream runs along +x.
-    const tower = new Group();
+    const tower = this.tower;
     tower.rotation.z = -Math.PI / 2;
     this.group.add(tower);
 
@@ -448,7 +451,12 @@ export class ArchitectureModel {
       new Float32BufferAttribute(new Float32Array(count).fill(0.03), 1),
     );
     pointGeometry.setAttribute('emphasis', new Float32BufferAttribute(new Float32Array(count), 1));
-    tower.add(new Points(pointGeometry, this.track(pointsMaterial(1, opacity * 0.7))));
+    const points = new Points(pointGeometry, this.track(pointsMaterial(1, opacity * 0.7)));
+    tower.add(points);
+    if (kind === 'embedding' || kind === 'positions') {
+      this.inputObjects.add(mesh);
+      this.inputObjects.add(points);
+    }
   }
 
   private buildPlanes(tower: Group): void {
@@ -503,12 +511,13 @@ export class ArchitectureModel {
     };
     // Local +x points down once the tower is turned on its side.
     const below = PLANE_SIZE / 2 + 0.45;
-    add(label('Token embedding', 'trainloss-viz-label'), new Vector3(below, layout.embedding.y, 0));
+    const tokenLabel = label('Token embedding', 'trainloss-viz-label');
+    add(tokenLabel, new Vector3(below, layout.embedding.y, 0));
+    this.inputObjects.add(tokenLabel);
     if (layout.positions) {
-      add(
-        label('Position embedding', 'trainloss-viz-label'),
-        new Vector3(below * 0.62 + 0.3, layout.positions.y - 0.25, 0),
-      );
+      const positionLabel = label('Position embedding', 'trainloss-viz-label');
+      add(positionLabel, new Vector3(below * 0.62 + 0.3, layout.positions.y - 0.25, 0));
+      this.inputObjects.add(positionLabel);
     }
     add(
       label(layout.output.kind === 'pooler' ? 'Pooler' : 'LM head', 'trainloss-viz-label'),
@@ -526,6 +535,13 @@ export class ArchitectureModel {
         tag.element.addEventListener('click', () => onLayerLabel(block.layer));
       }
       add(tag, new Vector3(radius, block.y + 0.35, 0));
+    }
+  }
+
+  /** Hides every layer, leaving the embedding tables that tokens are looked up in. */
+  showInputOnly(on: boolean): void {
+    for (const child of this.tower.children) {
+      child.visible = !on || this.inputObjects.has(child);
     }
   }
 

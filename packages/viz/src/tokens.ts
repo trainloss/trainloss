@@ -1,7 +1,10 @@
 import type { ArchitectureSpec } from '@trainloss/models';
 import {
+  Box3,
+  BufferAttribute,
   BufferGeometry,
   Color,
+  CubicBezierCurve3,
   Float32BufferAttribute,
   Group,
   InstancedBufferAttribute,
@@ -10,12 +13,12 @@ import {
   Matrix4,
   PlaneGeometry,
   Points,
-  QuadraticBezierCurve3,
   Vector3,
   type Intersection,
   type Object3D,
 } from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import type { FitView } from './hologram';
 import { PLANE_SIZE } from './layout';
 import { lineMaterial, PALETTE, panelMaterial, pointsMaterial } from './materials';
 
@@ -30,11 +33,16 @@ export interface TokenStreamOptions {
   onSelect?: (index: number) => void;
 }
 
-const PER_ROW = 14;
-const TILE = { width: 0.5, height: 0.32, gap: 0.08, rowGap: 0.18 };
-const ROW_X = -3.2;
+/** The 3D view draws at most this many tokens; the inspector lists them all. */
+export const MAX_TOKEN_TILES = 96;
+
+const PER_ROW = 12;
+const TILE = { width: 0.56, height: 0.3, gap: 0.08, rowGap: 0.16 };
+const ROW_X = -3.6;
 const TOP_Y = -2.3;
-const BEAM_SEGMENTS = 28;
+const BEAM_SEGMENTS = 32;
+/** Looks at the embedding plane from upstream, so tokens read left to right along +z. */
+const VIEW_DIRECTION = new Vector3(-1, 0.32, 0.42).normalize();
 
 /** Shows whitespace so that tokens such as " the" and "the" look different. */
 export function visibleText(text: string): string {
@@ -108,8 +116,10 @@ export class TokenStream {
     return item;
   }
 
-  setTokens(tokens: TokenTile[]): void {
+  /** Draws the first `MAX_TOKEN_TILES` tokens. */
+  setTokens(all: TokenTile[]): void {
     this.clear();
+    const tokens = all.slice(0, MAX_TOKEN_TILES);
     this.tokens = tokens;
     this.selected = null;
     if (!tokens.length) return;
@@ -132,13 +142,14 @@ export class TokenStream {
 
       const cell = embeddingCell(token.id, this.spec.vocabSize);
       cellPositions.push(cell.x, cell.y, cell.z);
-      const start = position.clone().add(new Vector3(0.02, 0, 0));
-      const control = new Vector3(
-        (start.x + cell.x) / 2,
-        Math.max(start.y, cell.y) + 0.9,
-        (start.z + cell.z) / 2,
-      );
-      const points = new QuadraticBezierCurve3(start, control, cell).getPoints(BEAM_SEGMENTS);
+      // Leaves the tile rising toward the plane and enters it along the stream axis.
+      const start = position.clone().add(new Vector3(0.02, TILE.height / 2, 0));
+      const points = new CubicBezierCurve3(
+        start,
+        new Vector3(start.x + 0.6, start.y + 1.4, start.z),
+        new Vector3(cell.x - 1.6, cell.y, cell.z),
+        cell,
+      ).getPoints(BEAM_SEGMENTS);
       for (let i = 0; i < points.length - 1; i += 1) {
         const a = points[i]!;
         const b = points[i + 1]!;
@@ -152,7 +163,11 @@ export class TokenStream {
       tag.element.dataset['index'] = String(index);
       if (this.options.onSelect) {
         tag.element.style.pointerEvents = 'auto';
-        tag.element.addEventListener('click', () => this.options.onSelect?.(index));
+        tag.element.addEventListener('click', (event) => {
+          // The canvas handles its own clicks by picking; this one is already handled.
+          event.stopPropagation();
+          this.options.onSelect?.(index);
+        });
       }
       tag.position.copy(position);
       this.group.add(tag);
@@ -165,8 +180,10 @@ export class TokenStream {
 
     const beamGeometry = this.track(new BufferGeometry());
     beamGeometry.setAttribute('position', new Float32BufferAttribute(beamPositions, 3));
+    // BufferAttribute keeps this array, so later writes to it reach the GPU;
+    // Float32BufferAttribute would copy it.
     this.beamColors = new Float32Array(beamPositions.length);
-    beamGeometry.setAttribute('color', new Float32BufferAttribute(this.beamColors, 3));
+    beamGeometry.setAttribute('color', new BufferAttribute(this.beamColors, 3));
     const beamMaterial = this.track(lineMaterial(0xffffff, 0.55));
     beamMaterial.vertexColors = true;
     this.beams = new LineSegments(beamGeometry, beamMaterial);
@@ -238,8 +255,8 @@ export class TokenStream {
     values.forEach((value, i) => {
       const angle = (i / values.length) * Math.PI * 2;
       const t = max > 0 ? Math.abs(value) / max : 0;
-      const radius = 0.25 + 0.65 * t;
-      positions.set([0.35, Math.cos(angle) * radius, Math.sin(angle) * radius], i * 3);
+      const radius = 0.3 + 0.9 * t;
+      positions.set([0.45, Math.cos(angle) * radius, Math.sin(angle) * radius], i * 3);
       const tint = value >= 0 ? PALETTE.positive : PALETTE.negative;
       colors.set([tint.r, tint.g, tint.b], i * 3);
       sizes[i] = 0.025 + 0.04 * t;
@@ -262,6 +279,27 @@ export class TokenStream {
 
   tokenFor(hit: Intersection): number | null {
     return hit.object === this.tiles && hit.instanceId !== undefined ? hit.instanceId : null;
+  }
+
+  /** The tokens and the embedding plane, for framing the camera. */
+  get bounds(): Box3 {
+    const rows = Math.max(1, Math.ceil(this.tokens.length / PER_ROW));
+    const width = Math.max(1, Math.min(this.tokens.length, PER_ROW)) * (TILE.width + TILE.gap);
+    const bottom = TOP_Y - rows * (TILE.height + TILE.rowGap);
+    return new Box3(
+      new Vector3(ROW_X, bottom, -Math.max(width, PLANE_SIZE) / 2),
+      new Vector3(0, PLANE_SIZE / 2, Math.max(width, PLANE_SIZE) / 2),
+    );
+  }
+
+  /** How `Hologram.fit` should frame `bounds`: face on from upstream. */
+  get view(): FitView {
+    return { direction: VIEW_DIRECTION.clone() };
+  }
+
+  /** Rows of tiles drawn, which changes the framing. */
+  get rows(): number {
+    return Math.ceil(this.tokens.length / PER_ROW);
   }
 
   get selectedIndex(): number | null {
