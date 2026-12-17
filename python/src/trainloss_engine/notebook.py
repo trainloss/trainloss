@@ -62,7 +62,7 @@ _lock = threading.Lock()
 def _require() -> None:
     absent = [name for name in REQUIRED if importlib.util.find_spec(name) is None]
     if absent:
-        raise MissingDependency(absent, "Notebooks")
+        raise MissingDependency(absent, "Running notebooks")
 
 
 def _kernel(kernel: str) -> Kernel:

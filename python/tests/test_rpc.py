@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from trainloss_engine.rpc import Server, method
+from trainloss_engine.rpc import MissingDependency, Server, join_names, method
 
 
 @method("test.add")
@@ -20,6 +20,21 @@ def run(lines: list[str]) -> list[dict[str, object]]:
     writer = io.StringIO()
     Server(reader, writer, workers=1).serve()
     return [json.loads(line) for line in writer.getvalue().splitlines()]
+
+
+def test_join_names_lists_names_in_a_sentence() -> None:
+    assert join_names(["numpy"]) == "numpy"
+    assert join_names(["jupyter_client", "ipykernel"]) == "jupyter_client and ipykernel"
+    assert join_names(["numpy", "torch", "transformers"]) == "numpy, torch and transformers"
+
+
+def test_missing_dependency_names_the_packages() -> None:
+    error = MissingDependency(["numpy", "torch", "transformers"], "The Inference view")
+    assert str(error) == "The Inference view needs the numpy, torch and transformers packages"
+    assert error.data == {"packages": ["numpy", "torch", "transformers"]}
+    assert str(MissingDependency(["pyarrow"], "Reading Parquet files")) == (
+        "Reading Parquet files needs the pyarrow package"
+    )
 
 
 def test_calls_a_method() -> None:

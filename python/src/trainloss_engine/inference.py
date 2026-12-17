@@ -70,7 +70,7 @@ _trace_count = 0
 def _require() -> None:
     absent = [name for name in REQUIRED if importlib.util.find_spec(name) is None]
     if absent:
-        raise MissingDependency(absent, "Inference traces")
+        raise MissingDependency(absent, "The Inference view")
 
 
 def _attribute(root: Any, path: str) -> Any:

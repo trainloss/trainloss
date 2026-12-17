@@ -41,13 +41,23 @@ class EngineError(Exception):
         self.data = data
 
 
+def join_names(names: list[str]) -> str:
+    """Joins names as a list in a sentence: `a`, `a and b`, `a, b and c`."""
+    if len(names) <= 2:
+        return " and ".join(names)
+    return f"{', '.join(names[:-1])} and {names[-1]}"
+
+
 class MissingDependency(EngineError):
-    """A feature needs packages that are not installed. `data` lists them for the app."""
+    """A feature needs packages that are not installed. `data` lists them for the app.
+
+    `feature` is the singular subject of the message, such as "The Inference view".
+    """
 
     def __init__(self, packages: list[str], feature: str) -> None:
         noun = "package" if len(packages) == 1 else "packages"
         super().__init__(
-            f"{feature} needs the {' and '.join(packages)} {noun}",
+            f"{feature} needs the {join_names(packages)} {noun}",
             MISSING_DEPENDENCY,
             {"packages": packages},
         )

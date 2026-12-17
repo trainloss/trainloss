@@ -16,10 +16,10 @@ from .rpc import MissingDependency, method
 OPTIONAL_MODULES: dict[str, tuple[str, str, list[str]]] = {
     "weights": (
         "numpy",
-        "Weight statistics",
+        "The Weights view",
         ["weights.stats", "weights.unitNorms", "weights.matrix", "weights.rows"],
     ),
-    "tokenizer": ("tokenizers", "Tokenizer traces", ["tokenizer.info", "tokenizer.trace"]),
+    "tokenizer": ("tokenizers", "The Tokenizer view", ["tokenizer.info", "tokenizer.trace"]),
 }
 
 
