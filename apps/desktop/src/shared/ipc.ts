@@ -1,3 +1,4 @@
+import type { AgentContext, AgentState, AgentUpdate } from './agent';
 import type { EngineCallResult, EngineStatus } from './engine';
 import type { ModelInfo } from './models';
 import type { RunChunk, RunEntry } from './runs';
@@ -107,6 +108,11 @@ export interface IpcRequests {
   'terminal:write': { args: [id: number, data: string]; result: void };
   'terminal:resize': { args: [id: number, cols: number, rows: number]; result: void };
   'terminal:kill': { args: [id: number]; result: void };
+  'agent:state': { args: []; result: AgentState };
+  'agent:send': { args: [text: string, context: AgentContext]; result: void };
+  'agent:approve': { args: [id: string, allow: boolean]; result: void };
+  'agent:stop': { args: []; result: void };
+  'agent:reset': { args: []; result: void };
 }
 
 export interface IpcEvents {
@@ -118,6 +124,7 @@ export interface IpcEvents {
   'output:append': { payload: { lines: string[] } };
   'terminal:data': { payload: { id: number; data: string } };
   'terminal:exit': { payload: { id: number; exitCode: number } };
+  'agent:update': { payload: AgentUpdate };
 }
 
 export type RequestChannel = keyof IpcRequests;
@@ -166,6 +173,11 @@ const REQUESTS: Record<RequestChannel, true> = {
   'terminal:write': true,
   'terminal:resize': true,
   'terminal:kill': true,
+  'agent:state': true,
+  'agent:send': true,
+  'agent:approve': true,
+  'agent:stop': true,
+  'agent:reset': true,
 };
 
 const EVENTS: Record<EventChannel, true> = {
@@ -177,6 +189,7 @@ const EVENTS: Record<EventChannel, true> = {
   'output:append': true,
   'terminal:data': true,
   'terminal:exit': true,
+  'agent:update': true,
 };
 
 export const REQUEST_CHANNELS = Object.keys(REQUESTS) as RequestChannel[];

@@ -1,5 +1,6 @@
 import { join, resolve } from 'node:path';
 import { app, BrowserWindow } from 'electron';
+import { stopAgent } from './agent';
 import { engine } from './engine/engine';
 import { registerIpc } from './ipc';
 import { handleAppScheme, registerAppScheme } from './protocol';
@@ -45,6 +46,8 @@ if (!app.requestSingleInstanceLock()) {
   // Terminal processes get a moment to exit, so none outlive the app.
   let terminalsStopped = false;
   app.on('before-quit', (event) => {
+    // Ends a command the agent is running.
+    stopAgent();
     if (terminalsStopped || !hasTerminals()) return;
     event.preventDefault();
     terminalsStopped = true;

@@ -1,6 +1,7 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { IpcRequests, Platform, RequestChannel } from '@shared/ipc';
 import { isAllowedEngineMethod } from '@shared/engine';
+import { agentState, approveAgentCall, resetAgent, sendToAgent, stopAgent } from './agent';
 import { showContextMenu } from './context-menu';
 import { engine } from './engine/engine';
 import { chooseDataset, recentDatasets, scanDatasets } from './datasets';
@@ -130,6 +131,11 @@ export function registerIpc(): void {
   handle('runs:scan', () => scanRuns());
   handle('runs:read', (_context, path, offset) => readRun(path, offset));
   handle('engine:interpreter', () => engine.resolveInterpreter());
+  handle('agent:state', () => agentState());
+  handle('agent:send', (_context, text, context) => sendToAgent(text, context));
+  handle('agent:approve', (_context, id, allow) => approveAgentCall(id, allow));
+  handle('agent:stop', () => stopAgent());
+  handle('agent:reset', () => resetAgent());
   handle('terminal:create', (_context, cols, rows) => createTerminal(cols, rows));
   handle('terminal:write', (_context, id, data) => writeTerminal(id, data));
   handle('terminal:resize', (_context, id, cols, rows) => resizeTerminal(id, cols, rows));

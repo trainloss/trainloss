@@ -121,6 +121,19 @@ export const SETTINGS = {
     label: 'Base URL',
     default: '',
   },
+  'agent.effort': {
+    section: 'Agent',
+    type: 'enum',
+    label: 'Effort (Anthropic)',
+    default: 'high',
+    options: [
+      { value: 'low', label: 'Low' },
+      { value: 'medium', label: 'Medium' },
+      { value: 'high', label: 'High' },
+      { value: 'xhigh', label: 'Extra high' },
+      { value: 'max', label: 'Max' },
+    ],
+  },
 } as const satisfies Record<string, SettingSpec>;
 
 export type SettingKey = keyof typeof SETTINGS;
