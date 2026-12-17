@@ -1,7 +1,5 @@
-import type { RunRow } from '@shared/runs';
+import { STEP_FIELDS, type RunRow } from '@shared/runs';
 
-/** Fields used as the x axis, in order of preference. */
-export const STEP_FIELDS = ['step', 'global_step', 'iteration', 'iter', 'trainer/global_step'];
 
 export interface Series {
   x: number[];

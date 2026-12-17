@@ -1,3 +1,6 @@
+/** Fields used as the step, in order of preference. */
+export const STEP_FIELDS = ['step', 'global_step', 'iteration', 'iter', 'trainer/global_step'];
+
 /** The numeric fields of one logged record, such as `{ step: 100, loss: 2.31 }`. */
 export type RunRow = Record<string, number>;
 
