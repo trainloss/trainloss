@@ -1,7 +1,8 @@
-import { Play, X } from 'lucide-react';
+import { ChevronDown, Play, X } from 'lucide-react';
 import type { KeyboardEvent, MouseEvent } from 'react';
 import { requestClose } from '../editor/actions';
 import { isPythonFile, runPythonFile } from '../editor/run';
+import { chooseTarget } from '../editor/targets';
 import { useEditors, type EditorTab } from '../state/editors';
 import { IconButton } from '../ui/IconButton';
 import styles from './EditorArea.module.css';
@@ -73,6 +74,15 @@ export function EditorArea() {
                 }}
               >
                 <Play size={14} strokeWidth={1.8} />
+              </IconButton>
+              <IconButton
+                label="Run on target"
+                size="sm"
+                onClick={() => {
+                  if (active.input.kind === 'file') void chooseTarget(active.input.path);
+                }}
+              >
+                <ChevronDown size={14} strokeWidth={1.8} />
               </IconButton>
             </div>
           ) : null}

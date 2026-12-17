@@ -1,6 +1,7 @@
-import { RefreshCw } from 'lucide-react';
+import { Download, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { runName, type RunEntry } from '@shared/runs';
+import { chooseTarget } from '../../editor/targets';
 import { invoke } from '../../lib/bridge';
 import { relativeTo } from '../../lib/paths';
 import { useEditors } from '../../state/editors';
@@ -29,9 +30,19 @@ export function RunsView() {
   return (
     <SideView
       actions={
-        <IconButton label="Refresh" size="sm" onClick={refresh}>
-          <RefreshCw size={13} strokeWidth={1.8} />
-        </IconButton>
+        <>
+          <IconButton
+            label="Fetch runs from a target"
+            size="sm"
+            disabled={!workspace}
+            onClick={() => void chooseTarget()}
+          >
+            <Download size={13} strokeWidth={1.8} />
+          </IconButton>
+          <IconButton label="Refresh" size="sm" onClick={refresh}>
+            <RefreshCw size={13} strokeWidth={1.8} />
+          </IconButton>
+        </>
       }
     >
       {!workspace ? <EmptyState message="No folder open" /> : null}
