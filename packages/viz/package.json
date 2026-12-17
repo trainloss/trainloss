@@ -1,0 +1,23 @@
+{
+  "name": "@trainloss/viz",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Three.js views of model architecture, weights, tokenization and inference",
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -b",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@trainloss/models": "workspace:*",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "vitest": "^5.1.2"
+  }
+}

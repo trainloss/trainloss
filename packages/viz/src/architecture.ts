@@ -1,0 +1,696 @@
+import type { ArchitectureSpec } from '@trainloss/models';
+import type { Object3D } from 'three';
+import {
+  BoxGeometry,
+  BufferGeometry,
+  Color,
+  CylinderGeometry,
+  Float32BufferAttribute,
+  Group,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  Line,
+  LineDashedMaterial,
+  LineSegments,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  AdditiveBlending,
+  PlaneGeometry,
+  Points,
+  Quaternion,
+  RingGeometry,
+  TorusGeometry,
+  Vector3,
+  type Intersection,
+  type Material,
+} from 'three';
+import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import {
+  ATTENTION_RADIUS,
+  BEAM_RADIUS,
+  KV_RADIUS,
+  PLANE_SIZE,
+  towerLayout,
+  type HeadSlot,
+  type TowerLayout,
+} from './layout';
+import { beamMaterial, lineMaterial, PALETTE, panelMaterial, pointsMaterial } from './materials';
+
+export type ElementKind =
+  | 'embedding'
+  | 'positions'
+  | 'output'
+  | 'final_norm'
+  | 'head'
+  | 'kv'
+  | 'mlp'
+  | 'mlp_matrix'
+  | 'norm'
+  | 'stream';
+
+/** What the pointer is over or what is selected. */
+export interface ElementTarget {
+  kind: ElementKind;
+  layer: number | null;
+  /** Head or key/value group index. */
+  index: number | null;
+  /** MLP matrix name or norm role. */
+  part: string | null;
+}
+
+export function sameTarget(a: ElementTarget | null, b: ElementTarget | null): boolean {
+  if (!a || !b) return a === b;
+  return a.kind === b.kind && a.layer === b.layer && a.index === b.index && a.part === b.part;
+}
+
+export interface ArchitectureOptions {
+  spacing?: number;
+  pixelRatio?: number;
+  /** Called when a layer label is clicked. */
+  onLayerLabel?: (layer: number) => void;
+}
+
+const UP = new Vector3(0, 1, 0);
+const MLP_POINTS_PER_LAYER = { min: 72, max: 520 };
+const NORM_TUBE = 0.012;
+
+function circlePoints(radius: number, y: number, segments = 72): Vector3[] {
+  const points: Vector3[] = [];
+  for (let i = 0; i <= segments; i += 1) {
+    const angle = (i / segments) * Math.PI * 2;
+    points.push(new Vector3(Math.cos(angle) * radius, y, Math.sin(angle) * radius));
+  }
+  return points;
+}
+
+/**
+ * Line segments tagged with a layer, drawn as one object. Focusing a layer scales the
+ * vertex colors of the others instead of creating one material per layer.
+ */
+class LayerLines {
+  private readonly positions: number[] = [];
+  private readonly colors: number[] = [];
+  private readonly layers: number[] = [];
+  private base: Float32Array = new Float32Array();
+  object: LineSegments | null = null;
+
+  segment(a: Vector3, b: Vector3, layer: number, color: Color): void {
+    this.positions.push(a.x, a.y, a.z, b.x, b.y, b.z);
+    this.colors.push(color.r, color.g, color.b, color.r, color.g, color.b);
+    this.layers.push(layer, layer);
+  }
+
+  loop(points: Vector3[], layer: number, color: Color): void {
+    for (let i = 0; i < points.length - 1; i += 1)
+      this.segment(points[i]!, points[i + 1]!, layer, color);
+  }
+
+  build(opacity: number, track: <T extends { dispose(): void }>(item: T) => T): LineSegments {
+    const geometry = track(new BufferGeometry());
+    geometry.setAttribute('position', new Float32BufferAttribute(this.positions, 3));
+    this.base = new Float32Array(this.colors);
+    geometry.setAttribute('color', new Float32BufferAttribute(this.colors, 3));
+    const material = track(lineMaterial(0xffffff, opacity));
+    material.vertexColors = true;
+    this.object = new LineSegments(geometry, material);
+    return this.object;
+  }
+
+  setFactors(factor: (layer: number) => number): void {
+    if (!this.object) return;
+    const colors = this.object.geometry.getAttribute('color') as Float32BufferAttribute;
+    const array = colors.array as Float32Array;
+    for (let vertex = 0; vertex < this.layers.length; vertex += 1) {
+      const scale = factor(this.layers[vertex] ?? 0);
+      for (let channel = 0; channel < 3; channel += 1) {
+        array[vertex * 3 + channel] = (this.base[vertex * 3 + channel] ?? 0) * scale;
+      }
+    }
+    colors.needsUpdate = true;
+  }
+}
+
+function label(text: string, className: string): CSS2DObject {
+  const element = document.createElement('div');
+  element.className = className;
+  element.textContent = text;
+  return new CSS2DObject(element);
+}
+
+/**
+ * Builds the architecture as one group of instanced meshes, so a 32-layer model costs
+ * about a dozen draw calls. The stream runs along +x in world space.
+ */
+export class ArchitectureModel {
+  readonly group = new Group();
+  readonly layout: TowerLayout;
+  readonly spec: ArchitectureSpec;
+
+  private readonly pickables: Object3D[] = [];
+  private readonly disposables: { dispose(): void }[] = [];
+  private headMesh!: InstancedMesh;
+  private headSlots: { layer: number; slot: HeadSlot }[] = [];
+  private neuronPoints!: Points;
+  private neuronLayers!: Uint16Array;
+  private matrixMeshes: { mesh: InstancedMesh; part: 'gate' | 'up' | 'down'; base: Color }[] = [];
+  private normMesh!: InstancedMesh;
+  private normSlots: { layer: number | null; role: string; base: Color }[] = [];
+  private planes: { mesh: InstancedMesh; kind: ElementKind }[] = [];
+  private headBaseColors: Color[] = [];
+  private readonly ringLines = new LayerLines();
+  private readonly linkLines = new LayerLines();
+
+  constructor(spec: ArchitectureSpec, options: ArchitectureOptions = {}) {
+    this.spec = spec;
+    this.layout = towerLayout(spec, options.spacing ? { spacing: options.spacing } : {});
+    // Build bottom-to-top along +y, then turn the whole model so the stream runs along +x.
+    const tower = new Group();
+    tower.rotation.z = -Math.PI / 2;
+    this.group.add(tower);
+
+    this.buildStream(tower);
+    this.buildHeads(tower);
+    this.buildMlp(tower, options.pixelRatio ?? 1);
+    this.buildNorms(tower);
+    this.buildPlanes(tower);
+    this.buildLabels(tower, options.onLayerLabel);
+  }
+
+  private track<T extends { dispose(): void }>(item: T): T {
+    this.disposables.push(item);
+    return item;
+  }
+
+  private buildStream(tower: Group): void {
+    const { layout } = this;
+    const bottom = layout.embedding.y;
+    const top = layout.output.y;
+    const geometry = this.track(
+      new CylinderGeometry(BEAM_RADIUS, BEAM_RADIUS, top - bottom, 24, 1, true),
+    );
+    const beam = new Mesh(geometry, this.track(beamMaterial(PALETTE.stream, 0.3)));
+    beam.position.y = (top + bottom) / 2;
+    beam.userData['target'] = { kind: 'stream', layer: null, index: null, part: null };
+    tower.add(beam);
+    this.pickables.push(beam);
+
+    if (layout.rotaryFraction > 0 && layout.blocks.length) {
+      const start = layout.blocks[0]!.y;
+      const end = layout.blocks[layout.blocks.length - 1]!.y + 0.7;
+      const turns = (end - start) * 2;
+      const points: Vector3[] = [];
+      const steps = Math.ceil(turns * 40);
+      for (let i = 0; i <= steps; i += 1) {
+        const t = i / steps;
+        const angle = t * turns * Math.PI * 2;
+        points.push(
+          new Vector3(Math.cos(angle) * 0.17, start + t * (end - start), Math.sin(angle) * 0.17),
+        );
+      }
+      const helix = new Line(
+        this.track(new BufferGeometry().setFromPoints(points)),
+        this.track(lineMaterial(PALETTE.query, 0.12 + 0.25 * layout.rotaryFraction)),
+      );
+      tower.add(helix);
+    }
+  }
+
+  private buildHeads(tower: Group): void {
+    const slots = this.layout.blocks.flatMap((block) =>
+      block.attention.heads.map((slot) => ({ layer: block.layer, slot, y: block.attention.y })),
+    );
+    this.headSlots = slots.map(({ layer, slot }) => ({ layer, slot }));
+    const geometry = this.track(new BoxGeometry(1, 1, 1));
+    geometry.setAttribute(
+      'emphasis',
+      new InstancedBufferAttribute(new Float32Array(slots.length), 1),
+    );
+    const mesh = new InstancedMesh(geometry, this.track(panelMaterial(0.95)), slots.length);
+    const matrix = new Matrix4();
+    const rotation = new Quaternion();
+    const position = new Vector3();
+    const scale = new Vector3();
+
+    slots.forEach(({ slot, y }, index) => {
+      const radius = slot.kind === 'kv' ? KV_RADIUS : ATTENTION_RADIUS;
+      const chord = 2 * radius * Math.sin(Math.min(slot.span, Math.PI) / 2);
+      const height = slot.window === null ? 0.2 : 0.11;
+      position.set(Math.cos(slot.angle) * radius, y, Math.sin(slot.angle) * radius);
+      rotation.setFromAxisAngle(UP, -(slot.angle + Math.PI / 2));
+      scale.set(chord * (slot.kind === 'kv' ? 0.86 : 0.74), height, 0.022);
+      mesh.setMatrixAt(index, matrix.compose(position, rotation, scale));
+      const color = (slot.kind === 'kv' ? PALETTE.kv : PALETTE.query).clone();
+      this.headBaseColors.push(color);
+      mesh.setColorAt(index, color);
+    });
+
+    // Link each shared key/value plate to the query heads that read it.
+    for (const { layer, slot, y } of slots) {
+      if (slot.kind !== 'kv') continue;
+      for (const member of slots) {
+        if (
+          member.slot.kind !== 'query' ||
+          member.layer !== layer ||
+          member.slot.group !== slot.group
+        ) {
+          continue;
+        }
+        this.linkLines.segment(
+          new Vector3(Math.cos(slot.angle) * KV_RADIUS, y, Math.sin(slot.angle) * KV_RADIUS),
+          new Vector3(
+            Math.cos(member.slot.angle) * (ATTENTION_RADIUS - 0.02),
+            y,
+            Math.sin(member.slot.angle) * (ATTENTION_RADIUS - 0.02),
+          ),
+          layer,
+          PALETTE.kv,
+        );
+      }
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    mesh.userData['pick'] = 'heads';
+    tower.add(mesh);
+    this.headMesh = mesh;
+    this.pickables.push(mesh);
+
+    if (slots.some(({ slot }) => slot.kind === 'kv'))
+      tower.add(this.linkLines.build(0.16, this.track.bind(this)));
+  }
+
+  private buildMlp(tower: Group, pixelRatio: number): void {
+    const { blocks } = this.layout;
+    const perLayer = Math.round(
+      Math.min(
+        MLP_POINTS_PER_LAYER.max,
+        Math.max(MLP_POINTS_PER_LAYER.min, this.spec.intermediateSize / 8),
+      ),
+    );
+    const count = perLayer * blocks.length;
+    const positions = new Float32Array(count * 3);
+    const colors = new Float32Array(count * 3);
+    const sizes = new Float32Array(count);
+    this.neuronLayers = new Uint16Array(count);
+    let point = 0;
+    for (const block of blocks) {
+      const { innerRadius, outerRadius, y } = block.mlp;
+      for (let i = 0; i < perLayer; i += 1) {
+        const angle = (i / perLayer) * Math.PI * 2;
+        // Spread points across the band with a low-discrepancy sequence.
+        const band = (i * 0.618034) % 1;
+        const radius = innerRadius + 0.08 + band * (outerRadius - innerRadius - 0.16);
+        positions.set([Math.cos(angle) * radius, y, Math.sin(angle) * radius], point * 3);
+        colors.set([PALETTE.mlp.r, PALETTE.mlp.g, PALETTE.mlp.b], point * 3);
+        sizes[point] = 0.04;
+        this.neuronLayers[point] = block.layer;
+        point += 1;
+      }
+    }
+    const geometry = this.track(new BufferGeometry());
+    geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+    geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+    geometry.setAttribute('size', new Float32BufferAttribute(sizes, 1));
+    geometry.setAttribute('emphasis', new Float32BufferAttribute(new Float32Array(count), 1));
+    this.neuronPoints = new Points(geometry, this.track(pointsMaterial(pixelRatio, 0.7)));
+    this.neuronPoints.userData['pick'] = 'neurons';
+    tower.add(this.neuronPoints);
+    this.pickables.push(this.neuronPoints);
+
+    // Translucent discs for the matrices that feed and drain the MLP units.
+    const offsets = { gate: -0.08, up: -0.04, down: 0.05 };
+    const tints = { gate: new Color(0xff8f6b), up: PALETTE.mlp, down: new Color(0xffd08a) };
+    const parts = blocks[0]?.mlp.matrices ?? [];
+    for (const part of parts) {
+      const block0 = blocks[0]!;
+      const geometryRing = this.track(
+        new RingGeometry(block0.mlp.innerRadius, block0.mlp.outerRadius, 72, 1),
+      );
+      geometryRing.rotateX(-Math.PI / 2);
+      const material = this.track(
+        new MeshBasicMaterial({
+          transparent: true,
+          opacity: 0.022,
+          depthWrite: false,
+          fog: false,
+          blending: AdditiveBlending,
+          side: 2,
+        }),
+      );
+      const mesh = new InstancedMesh(geometryRing, material, blocks.length);
+      const matrix = new Matrix4();
+      blocks.forEach((block, index) => {
+        mesh.setMatrixAt(index, matrix.makeTranslation(0, block.mlp.y + offsets[part], 0));
+        mesh.setColorAt(index, tints[part]);
+        this.ringLines.loop(
+          circlePoints(block.mlp.outerRadius, block.mlp.y + offsets[part]),
+          block.layer,
+          PALETTE.mlp,
+        );
+      });
+      mesh.userData['pick'] = 'matrix';
+      mesh.userData['part'] = part;
+      tower.add(mesh);
+      this.pickables.push(mesh);
+      this.matrixMeshes.push({ mesh, part, base: tints[part].clone() });
+    }
+    for (const block of blocks) {
+      this.ringLines.loop(
+        circlePoints(block.mlp.innerRadius, block.mlp.y),
+        block.layer,
+        PALETTE.mlp,
+      );
+      this.ringLines.loop(
+        circlePoints(ATTENTION_RADIUS + 0.04, block.attention.y, 96),
+        block.layer,
+        PALETTE.query,
+      );
+    }
+    tower.add(this.ringLines.build(0.09, this.track.bind(this)));
+  }
+
+  private buildNorms(tower: Group): void {
+    const slots: { y: number; radius: number; layer: number | null; role: string }[] = [];
+    for (const block of this.layout.blocks) {
+      for (const norm of block.norms) slots.push({ ...norm, layer: block.layer });
+    }
+    if (this.layout.finalNorm) {
+      slots.push({ y: this.layout.finalNorm.y, radius: 0.22, layer: null, role: 'final' });
+    }
+    const geometry = this.track(new TorusGeometry(1, NORM_TUBE, 6, 64));
+    geometry.rotateX(Math.PI / 2);
+    const material = this.track(
+      new MeshBasicMaterial({
+        transparent: true,
+        opacity: 0.35,
+        depthWrite: false,
+        fog: false,
+        blending: AdditiveBlending,
+      }),
+    );
+    const mesh = new InstancedMesh(geometry, material, Math.max(1, slots.length));
+    mesh.count = slots.length;
+    const matrix = new Matrix4();
+    slots.forEach((slot, index) => {
+      matrix.makeScale(slot.radius, 1, slot.radius).setPosition(0, slot.y, 0);
+      mesh.setMatrixAt(index, matrix);
+      mesh.setColorAt(index, PALETTE.norm);
+      this.normSlots.push({ layer: slot.layer, role: slot.role, base: PALETTE.norm.clone() });
+    });
+    mesh.userData['pick'] = 'norms';
+    tower.add(mesh);
+    this.normMesh = mesh;
+    this.pickables.push(mesh);
+  }
+
+  private plane(
+    tower: Group,
+    kind: ElementKind,
+    y: number,
+    size: number,
+    color: Color,
+    opacity: number,
+  ) {
+    const geometry = this.track(new PlaneGeometry(1, 1));
+    geometry.rotateX(-Math.PI / 2);
+    geometry.setAttribute('emphasis', new InstancedBufferAttribute(new Float32Array(1), 1));
+    const mesh = new InstancedMesh(geometry, this.track(panelMaterial(opacity)), 1);
+    mesh.setMatrixAt(0, new Matrix4().makeScale(size, 1, size).setPosition(0, y, 0));
+    mesh.setColorAt(0, color);
+    mesh.userData['pick'] = 'plane';
+    mesh.userData['kind'] = kind;
+    tower.add(mesh);
+    this.pickables.push(mesh);
+    this.planes.push({ mesh, kind });
+
+    // A grid of points across the plane stands for rows of the table.
+    const grid = 28;
+    const positions: number[] = [];
+    for (let i = 0; i < grid; i += 1) {
+      for (let j = 0; j < grid; j += 1) {
+        positions.push(((i + 0.5) / grid - 0.5) * size, y, ((j + 0.5) / grid - 0.5) * size);
+      }
+    }
+    const count = grid * grid;
+    const pointGeometry = this.track(new BufferGeometry());
+    pointGeometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
+    const colors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i += 1) colors.set([color.r, color.g, color.b], i * 3);
+    pointGeometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
+    pointGeometry.setAttribute(
+      'size',
+      new Float32BufferAttribute(new Float32Array(count).fill(0.03), 1),
+    );
+    pointGeometry.setAttribute('emphasis', new Float32BufferAttribute(new Float32Array(count), 1));
+    tower.add(new Points(pointGeometry, this.track(pointsMaterial(1, opacity * 0.7))));
+  }
+
+  private buildPlanes(tower: Group): void {
+    const { layout } = this;
+    this.plane(tower, 'embedding', layout.embedding.y, PLANE_SIZE, PALETTE.embedding, 1);
+    if (layout.positions) {
+      this.plane(tower, 'positions', layout.positions.y, PLANE_SIZE * 0.62, PALETTE.query, 0.8);
+    }
+    const outputSize = layout.output.kind === 'pooler' ? 1.2 : PLANE_SIZE;
+    this.plane(
+      tower,
+      'output',
+      layout.output.y,
+      outputSize,
+      PALETTE.embedding,
+      layout.output.tied ? 0.45 : 1,
+    );
+
+    if (layout.output.tied) {
+      // A dashed rail outside the model joins the two ends that share one matrix.
+      const edge = PLANE_SIZE / 2 + 0.35;
+      const points = [
+        new Vector3(edge - 0.35, layout.embedding.y, 0),
+        new Vector3(edge, layout.embedding.y, 0),
+        new Vector3(edge, layout.output.y, 0),
+        new Vector3(edge - 0.35, layout.output.y, 0),
+      ];
+      const geometry = this.track(new BufferGeometry().setFromPoints(points));
+      const material = this.track(
+        new LineDashedMaterial({
+          color: PALETTE.embedding,
+          dashSize: 0.18,
+          gapSize: 0.12,
+          transparent: true,
+          opacity: 0.45,
+          depthWrite: false,
+          fog: false,
+          blending: AdditiveBlending,
+        }),
+      );
+      const rail = new Line(geometry, material);
+      rail.computeLineDistances();
+      tower.add(rail);
+    }
+  }
+
+  private buildLabels(tower: Group, onLayerLabel?: (layer: number) => void): void {
+    const { layout } = this;
+    const add = (object: CSS2DObject, position: Vector3) => {
+      object.position.copy(position);
+      tower.add(object);
+    };
+    // Local +x points down once the tower is turned on its side.
+    const below = PLANE_SIZE / 2 + 0.45;
+    add(label('Token embedding', 'trainloss-viz-label'), new Vector3(below, layout.embedding.y, 0));
+    if (layout.positions) {
+      add(
+        label('Position embedding', 'trainloss-viz-label'),
+        new Vector3(below * 0.62 + 0.3, layout.positions.y - 0.25, 0),
+      );
+    }
+    add(
+      label(layout.output.kind === 'pooler' ? 'Pooler' : 'LM head', 'trainloss-viz-label'),
+      new Vector3(layout.output.kind === 'pooler' ? 1.1 : below, layout.output.y, 0),
+    );
+
+    const step = layout.blocks.length > 36 ? 2 : 1;
+    const radius = (layout.blocks[0]?.mlp.outerRadius ?? 2) + 0.35;
+    for (const block of layout.blocks) {
+      if (block.layer % step !== 0) continue;
+      const tag = label(String(block.layer), 'trainloss-viz-layer');
+      tag.element.dataset['layer'] = String(block.layer);
+      if (onLayerLabel) {
+        tag.element.style.pointerEvents = 'auto';
+        tag.element.addEventListener('click', () => onLayerLabel(block.layer));
+      }
+      add(tag, new Vector3(radius, block.y + 0.35, 0));
+    }
+  }
+
+  /** Objects the pointer can hit. */
+  get targets(): Object3D[] {
+    return this.pickables;
+  }
+
+  targetFor(hit: Intersection): ElementTarget | null {
+    const object = hit.object;
+    const pick = object.userData['pick'] as string | undefined;
+    const direct = object.userData['target'] as ElementTarget | undefined;
+    if (direct) return direct;
+    if (pick === 'heads' && hit.instanceId !== undefined) {
+      const entry = this.headSlots[hit.instanceId];
+      if (!entry) return null;
+      return {
+        kind: entry.slot.kind === 'kv' ? 'kv' : 'head',
+        layer: entry.layer,
+        index: entry.slot.index,
+        part: null,
+      };
+    }
+    if (pick === 'neurons' && hit.index !== undefined) {
+      return { kind: 'mlp', layer: this.neuronLayers[hit.index] ?? 0, index: null, part: null };
+    }
+    if (pick === 'matrix' && hit.instanceId !== undefined) {
+      return {
+        kind: 'mlp_matrix',
+        layer: hit.instanceId,
+        index: null,
+        part: object.userData['part'] as string,
+      };
+    }
+    if (pick === 'norms' && hit.instanceId !== undefined) {
+      const slot = this.normSlots[hit.instanceId];
+      if (!slot) return null;
+      return slot.layer === null
+        ? { kind: 'final_norm', layer: null, index: null, part: null }
+        : { kind: 'norm', layer: slot.layer, index: null, part: slot.role };
+    }
+    if (pick === 'plane') {
+      return { kind: object.userData['kind'] as ElementKind, layer: null, index: null, part: null };
+    }
+    return null;
+  }
+
+  /** Where the camera should look to show one layer. */
+  layerCenter(layer: number): Vector3 {
+    const block = this.layout.blocks[layer];
+    const along = block ? block.y + 0.5 : 0;
+    return new Vector3(along, 0, 0).applyMatrix4(this.group.matrixWorld);
+  }
+
+  /**
+   * Brightens the hovered and selected elements. With a focused layer, everything outside
+   * it fades.
+   */
+  setEmphasis(
+    hover: ElementTarget | null,
+    selected: ElementTarget | null,
+    focusLayer: number | null,
+  ): void {
+    const level = (target: ElementTarget, layer: number | null) => {
+      if (selected && sameTarget(target, selected)) return 2;
+      if (hover && sameTarget(target, hover)) return 1;
+      // Selecting a whole sublayer lights all of its parts.
+      if (selected && selected.layer === layer && layer !== null) {
+        if (selected.kind === 'mlp' && (target.kind === 'mlp' || target.kind === 'mlp_matrix'))
+          return 2;
+      }
+      if (focusLayer !== null && layer !== focusLayer) return -1;
+      return 0;
+    };
+
+    const headEmphasis = this.headMesh.geometry.getAttribute(
+      'emphasis',
+    ) as InstancedBufferAttribute;
+    this.headSlots.forEach(({ layer, slot }, index) => {
+      const target: ElementTarget = {
+        kind: slot.kind === 'kv' ? 'kv' : 'head',
+        layer,
+        index: slot.index,
+        part: null,
+      };
+      let value = level(target, layer);
+      // A selected key/value group lights its query heads too.
+      if (
+        value < 1 &&
+        selected?.kind === 'kv' &&
+        selected.layer === layer &&
+        slot.group === selected.index
+      ) {
+        value = 1;
+      }
+      headEmphasis.setX(index, value);
+    });
+    headEmphasis.needsUpdate = true;
+
+    const pointEmphasis = this.neuronPoints.geometry.getAttribute(
+      'emphasis',
+    ) as Float32BufferAttribute;
+    for (let i = 0; i < this.neuronLayers.length; i += 1) {
+      const layer = this.neuronLayers[i] ?? 0;
+      pointEmphasis.setX(i, level({ kind: 'mlp', layer, index: null, part: null }, layer));
+    }
+    pointEmphasis.needsUpdate = true;
+
+    const scaled = new Color();
+    const factor = (value: number) =>
+      value === 2 ? 2.6 : value === 1 ? 1.8 : value === -1 ? 0.18 : 1;
+    for (const { mesh, part, base } of this.matrixMeshes) {
+      for (let layer = 0; layer < mesh.count; layer += 1) {
+        const value = level({ kind: 'mlp_matrix', layer, index: null, part }, layer);
+        mesh.setColorAt(layer, scaled.copy(base).multiplyScalar(factor(value)));
+      }
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    }
+    this.normSlots.forEach((slot, index) => {
+      const target: ElementTarget =
+        slot.layer === null
+          ? { kind: 'final_norm', layer: null, index: null, part: null }
+          : { kind: 'norm', layer: slot.layer, index: null, part: slot.role };
+      const value = level(target, slot.layer);
+      this.normMesh.setColorAt(index, scaled.copy(slot.base).multiplyScalar(factor(value)));
+    });
+    if (this.normMesh.instanceColor) this.normMesh.instanceColor.needsUpdate = true;
+
+    const lineFactor = (layer: number) => (focusLayer !== null && layer !== focusLayer ? 0.2 : 1);
+    this.ringLines.setFactors(lineFactor);
+    this.linkLines.setFactors(lineFactor);
+
+    for (const { mesh, kind } of this.planes) {
+      const emphasis = mesh.geometry.getAttribute('emphasis') as InstancedBufferAttribute;
+      emphasis.setX(0, level({ kind, layer: null, index: null, part: null }, null));
+      emphasis.needsUpdate = true;
+    }
+  }
+
+  /**
+   * Colors attention heads by a value per head, for example a weight norm. Values are
+   * scaled to the largest one across all layers.
+   */
+  setHeadValues(
+    values: (layer: number, kind: 'query' | 'kv', index: number) => number | null,
+  ): void {
+    const raw = this.headSlots.map(({ layer, slot }) => values(layer, slot.kind, slot.index));
+    const max = Math.max(1e-12, ...raw.map((value) => (value === null ? 0 : Math.abs(value))));
+    const color = new Color();
+    raw.forEach((value, index) => {
+      const base = this.headBaseColors[index]!;
+      const intensity = value === null ? 1 : 0.25 + 1.5 * (Math.abs(value) / max);
+      this.headMesh.setColorAt(index, color.copy(base).multiplyScalar(intensity));
+    });
+    if (this.headMesh.instanceColor) this.headMesh.instanceColor.needsUpdate = true;
+  }
+
+  dispose(): void {
+    for (const item of this.disposables) item.dispose();
+    for (const mesh of [
+      this.headMesh,
+      this.normMesh,
+      ...this.matrixMeshes.map((entry) => entry.mesh),
+    ]) {
+      mesh.dispose();
+    }
+    this.group.traverse((object) => {
+      if (object instanceof CSS2DObject) object.element.remove();
+      const material = (object as { material?: Material | Material[] }).material;
+      if (Array.isArray(material)) material.forEach((entry) => entry.dispose());
+    });
+    this.group.removeFromParent();
+  }
+}

@@ -1,0 +1,238 @@
+import {
+  Box3,
+  Clock,
+  Color,
+  Fog,
+  GridHelper,
+  MathUtils,
+  PerspectiveCamera,
+  Raycaster,
+  Scene,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+  type Intersection,
+  type Object3D,
+} from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
+import { PALETTE } from './materials';
+
+/** The scene background. */
+export const BACKGROUND = 0x0b0e13;
+
+/** Looks down the stream from beside the input end, slightly from above. */
+const VIEW_DIRECTION = new Vector3(-0.5, 0.42, 0.76).normalize();
+
+export interface HologramOptions {
+  container: HTMLElement;
+}
+
+/**
+ * The renderer, camera and controls shared by every view. It draws a frame only when
+ * something changed, and stops drawing while the canvas is hidden.
+ */
+export class Hologram {
+  readonly scene = new Scene();
+  readonly camera = new PerspectiveCamera(38, 1, 0.05, 500);
+  readonly renderer: WebGLRenderer;
+  readonly labels = new CSS2DRenderer();
+  readonly controls: OrbitControls;
+  readonly pixelRatio: number;
+
+  private readonly container: HTMLElement;
+  private readonly raycaster = new Raycaster();
+  private readonly resizeObserver: ResizeObserver;
+  private readonly visibility: IntersectionObserver;
+  private readonly clock = new Clock();
+  private readonly grid: GridHelper;
+  private animationFrame = 0;
+  private dirty = true;
+  private visible = true;
+  private disposed = false;
+  private flight: {
+    fromPosition: Vector3;
+    toPosition: Vector3;
+    fromTarget: Vector3;
+    toTarget: Vector3;
+    elapsed: number;
+    duration: number;
+  } | null = null;
+  /** Called before each frame; return true to keep animating. */
+  onFrame: ((delta: number) => boolean) | null = null;
+
+  constructor({ container }: HologramOptions) {
+    this.container = container;
+    this.pixelRatio = Math.min(window.devicePixelRatio, 2);
+    this.renderer = new WebGLRenderer({ antialias: true, powerPreference: 'default' });
+    this.renderer.setPixelRatio(this.pixelRatio);
+    this.renderer.setClearColor(new Color(BACKGROUND), 1);
+    this.renderer.domElement.style.display = 'block';
+    container.appendChild(this.renderer.domElement);
+
+    const labelElement = this.labels.domElement;
+    labelElement.style.position = 'absolute';
+    labelElement.style.inset = '0';
+    labelElement.style.pointerEvents = 'none';
+    container.appendChild(labelElement);
+
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.08;
+    this.controls.rotateSpeed = 0.6;
+    this.controls.addEventListener('change', () => this.requestRender());
+    this.controls.addEventListener('start', () => {
+      this.flight = null;
+    });
+
+    this.grid = new GridHelper(80, 64, PALETTE.grid, PALETTE.grid);
+    // Fog fades the far grid into the background instead of letting it blur into a haze.
+    // Only the grid and lines use fog; the model's own materials ignore it.
+    this.scene.fog = new Fog(BACKGROUND, 20, 60);
+    const gridMaterials = Array.isArray(this.grid.material)
+      ? this.grid.material
+      : [this.grid.material];
+    for (const material of gridMaterials) {
+      material.transparent = true;
+      material.opacity = 0.12;
+      material.depthWrite = false;
+    }
+    this.scene.add(this.grid);
+
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(container);
+    this.visibility = new IntersectionObserver(([entry]) => {
+      this.visible = entry?.isIntersecting ?? true;
+      if (this.visible) this.requestRender();
+    });
+    this.visibility.observe(container);
+    this.resize();
+    this.loop();
+  }
+
+  requestRender(): void {
+    this.dirty = true;
+  }
+
+  private resize(): void {
+    const { clientWidth: width, clientHeight: height } = this.container;
+    if (width === 0 || height === 0) return;
+    this.camera.aspect = width / height;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setSize(width, height, false);
+    this.renderer.domElement.style.width = `${width}px`;
+    this.renderer.domElement.style.height = `${height}px`;
+    this.labels.setSize(width, height);
+    this.requestRender();
+  }
+
+  /** Places the floor grid just below the given content. */
+  setFloor(y: number): void {
+    this.grid.position.y = y;
+    this.requestRender();
+  }
+
+  /** Moves the camera so the box fills the view, from a three-quarter angle. */
+  fit(box: Box3, animate = true): void {
+    const center = box.getCenter(new Vector3());
+    const radius = box.getSize(new Vector3()).length() / 2;
+    const verticalFov = MathUtils.degToRad(this.camera.fov);
+    const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * this.camera.aspect);
+    // Seen at this angle the long axis is foreshortened, so the bounding sphere overstates
+    // the size on screen; 0.66 brings the model close to the edges.
+    const distance = (0.66 * radius) / Math.sin(Math.min(verticalFov, horizontalFov) / 2);
+    if (this.scene.fog instanceof Fog) {
+      this.scene.fog.near = distance * 0.7;
+      this.scene.fog.far = distance * 1.7;
+    }
+    this.flyTo(center.clone().addScaledVector(VIEW_DIRECTION, distance), center, animate);
+  }
+
+  /** Fits the camera to an object's bounds and returns the bottom of those bounds. */
+  fitObject(object: Object3D, animate = true): number {
+    object.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(object);
+    this.fit(box, animate);
+    return box.min.y;
+  }
+
+  /** Flies to a point and looks at it from a fixed three-quarter angle. */
+  focusOn(point: Vector3, distance: number): void {
+    this.flyTo(point.clone().addScaledVector(VIEW_DIRECTION, distance), point.clone());
+  }
+
+  flyTo(position: Vector3, target: Vector3, animate = true): void {
+    if (!animate) {
+      this.camera.position.copy(position);
+      this.controls.target.copy(target);
+      this.controls.update();
+      this.requestRender();
+      return;
+    }
+    this.flight = {
+      fromPosition: this.camera.position.clone(),
+      toPosition: position,
+      fromTarget: this.controls.target.clone(),
+      toTarget: target,
+      elapsed: 0,
+      duration: 0.7,
+    };
+    this.requestRender();
+  }
+
+  /** Returns the nearest hit among `objects` under a point in client coordinates. */
+  pick(clientX: number, clientY: number, objects: Object3D[]): Intersection | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const pointer = new Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1,
+    );
+    this.raycaster.params.Points = { threshold: 0.06 };
+    this.raycaster.params.Line = { threshold: 0.05 };
+    this.raycaster.setFromCamera(pointer, this.camera);
+    return this.raycaster.intersectObjects(objects, false)[0] ?? null;
+  }
+
+  private loop = (): void => {
+    if (this.disposed) return;
+    this.animationFrame = requestAnimationFrame(this.loop);
+    const delta = Math.min(this.clock.getDelta(), 0.1);
+    if (!this.visible) return;
+
+    let animating = this.controls.update(delta);
+    if (this.flight) {
+      const flight = this.flight;
+      flight.elapsed += delta;
+      const t = Math.min(1, flight.elapsed / flight.duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      this.camera.position.lerpVectors(flight.fromPosition, flight.toPosition, eased);
+      this.controls.target.lerpVectors(flight.fromTarget, flight.toTarget, eased);
+      this.camera.lookAt(this.controls.target);
+      if (t >= 1) this.flight = null;
+      animating = true;
+    }
+    if (this.onFrame?.(delta)) animating = true;
+    if (!animating && !this.dirty) return;
+    this.dirty = false;
+
+    this.renderer.render(this.scene, this.camera);
+    this.labels.render(this.scene, this.camera);
+  };
+
+  dispose(): void {
+    this.disposed = true;
+    cancelAnimationFrame(this.animationFrame);
+    this.resizeObserver.disconnect();
+    this.visibility.disconnect();
+    this.controls.dispose();
+    this.grid.geometry.dispose();
+    const gridMaterials = Array.isArray(this.grid.material)
+      ? this.grid.material
+      : [this.grid.material];
+    for (const material of gridMaterials) material.dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    this.renderer.domElement.remove();
+    this.labels.domElement.remove();
+  }
+}
