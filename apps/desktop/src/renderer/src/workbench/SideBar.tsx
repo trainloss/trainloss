@@ -1,0 +1,37 @@
+import type { ReactNode } from 'react';
+import { useLayout, type SideView } from '../state/layout';
+import { EmptyState } from '../ui/EmptyState';
+import styles from './SideBar.module.css';
+
+const TITLES: Record<SideView, string> = {
+  explorer: 'Explorer',
+  models: 'Models',
+  datasets: 'Datasets',
+  runs: 'Runs',
+};
+
+function viewContent(view: SideView): ReactNode {
+  switch (view) {
+    case 'explorer':
+      return <EmptyState message="No folder open" />;
+    case 'models':
+      return <EmptyState message="No models" />;
+    case 'datasets':
+      return <EmptyState message="No datasets" />;
+    case 'runs':
+      return <EmptyState message="No runs" />;
+  }
+}
+
+export function SideBar() {
+  const view = useLayout((state) => state.sideView);
+
+  return (
+    <aside className={styles.side} aria-label={TITLES[view]}>
+      <header className={styles.header}>
+        <h2 className={styles.title}>{TITLES[view]}</h2>
+      </header>
+      <div className={styles.body}>{viewContent(view)}</div>
+    </aside>
+  );
+}

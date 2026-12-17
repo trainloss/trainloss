@@ -1,0 +1,111 @@
+import { create } from 'zustand';
+
+/** Everything that can be open in an editor tab. */
+export type EditorInput =
+  | { kind: 'file'; path: string }
+  | { kind: 'settings' }
+  | { kind: 'model'; source: string }
+  | { kind: 'tokenizer'; source: string }
+  | { kind: 'inference'; source: string };
+
+export interface EditorTab {
+  id: string;
+  input: EditorInput;
+  title: string;
+  dirty: boolean;
+}
+
+export function editorId(input: EditorInput): string {
+  switch (input.kind) {
+    case 'file':
+      return `file:${input.path}`;
+    case 'settings':
+      return 'settings';
+    default:
+      return `${input.kind}:${input.source}`;
+  }
+}
+
+function basename(path: string): string {
+  const parts = path.split(/[\\/]/);
+  return parts[parts.length - 1] || path;
+}
+
+export function editorTitle(input: EditorInput): string {
+  switch (input.kind) {
+    case 'file':
+      return basename(input.path);
+    case 'settings':
+      return 'Settings';
+    case 'model':
+      return basename(input.source);
+    case 'tokenizer':
+      return `Tokenizer: ${basename(input.source)}`;
+    case 'inference':
+      return `Inference: ${basename(input.source)}`;
+  }
+}
+
+interface EditorsState {
+  tabs: EditorTab[];
+  activeId: string | null;
+  open(input: EditorInput): void;
+  activate(id: string): void;
+  close(id: string): void;
+  closeOthers(id: string): void;
+  setDirty(id: string, dirty: boolean): void;
+  rename(oldPath: string, newPath: string): void;
+}
+
+export const useEditors = create<EditorsState>()((set, get) => ({
+  tabs: [],
+  activeId: null,
+
+  open(input) {
+    const id = editorId(input);
+    if (!get().tabs.some((tab) => tab.id === id)) {
+      const tab: EditorTab = { id, input, title: editorTitle(input), dirty: false };
+      set((state) => ({ tabs: [...state.tabs, tab] }));
+    }
+    set({ activeId: id });
+  },
+
+  activate: (id) => set({ activeId: id }),
+
+  close(id) {
+    const { tabs, activeId } = get();
+    const index = tabs.findIndex((tab) => tab.id === id);
+    if (index === -1) return;
+    const next = tabs.filter((tab) => tab.id !== id);
+    let nextActive = activeId;
+    if (activeId === id) {
+      const neighbour = next[Math.min(index, next.length - 1)];
+      nextActive = neighbour ? neighbour.id : null;
+    }
+    set({ tabs: next, activeId: nextActive });
+  },
+
+  closeOthers(id) {
+    set((state) => ({ tabs: state.tabs.filter((tab) => tab.id === id), activeId: id }));
+  },
+
+  setDirty(id, dirty) {
+    set((state) => ({
+      tabs: state.tabs.map((tab) =>
+        tab.id === id && tab.dirty !== dirty ? { ...tab, dirty } : tab,
+      ),
+    }));
+  },
+
+  rename(oldPath, newPath) {
+    set((state) => {
+      const tabs = state.tabs.map((tab) => {
+        if (tab.input.kind !== 'file' || tab.input.path !== oldPath) return tab;
+        const input: EditorInput = { kind: 'file', path: newPath };
+        return { ...tab, input, id: editorId(input), title: editorTitle(input) };
+      });
+      const activeId = state.activeId === `file:${oldPath}` ? `file:${newPath}` : state.activeId;
+      return { tabs, activeId };
+    });
+  },
+}));

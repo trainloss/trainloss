@@ -1,0 +1,38 @@
+.vertical,
+.horizontal {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  touch-action: none;
+}
+
+.vertical {
+  width: 1px;
+  margin: 0 -2px;
+  border-left: 2px solid transparent;
+  border-right: 2px solid transparent;
+  background-clip: padding-box;
+  cursor: col-resize;
+}
+
+.horizontal {
+  height: 1px;
+  margin: -2px 0;
+  border-top: 2px solid transparent;
+  border-bottom: 2px solid transparent;
+  background-clip: padding-box;
+  cursor: row-resize;
+}
+
+.vertical,
+.horizontal {
+  background-color: var(--line);
+  transition: background-color var(--duration-fast);
+}
+
+.vertical:hover,
+.horizontal:hover,
+.vertical:active,
+.horizontal:active {
+  background-color: var(--focus);
+}

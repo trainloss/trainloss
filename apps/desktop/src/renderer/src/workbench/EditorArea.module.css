@@ -1,0 +1,104 @@
+.area {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  background: var(--bg);
+}
+
+.tabs {
+  display: flex;
+  flex: none;
+  height: var(--tab-height);
+  overflow-x: auto;
+  overflow-y: hidden;
+  background: var(--bg-panel);
+  border-bottom: 1px solid var(--line);
+  scrollbar-width: none;
+}
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  max-width: 240px;
+  padding: 0 6px 0 12px;
+  border-right: 1px solid var(--line);
+  color: var(--ink-3);
+  font-size: var(--text-md);
+}
+
+.tab:hover {
+  color: var(--ink-2);
+}
+
+.tab[data-active] {
+  margin-bottom: -1px;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+.tabTitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tabClose {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-3);
+  opacity: 0;
+}
+
+.tab:hover .tabClose,
+.tab[data-active] .tabClose,
+.tabClose:focus-visible {
+  opacity: 1;
+}
+
+.tabClose:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.tabClose[data-dirty] {
+  opacity: 1;
+}
+
+.tabClose[data-dirty] > svg {
+  visibility: hidden;
+}
+
+.tabClose[data-dirty]::after {
+  content: '';
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-2);
+}
+
+.tabClose[data-dirty]:hover > svg {
+  visibility: visible;
+}
+
+.tabClose[data-dirty]:hover::after {
+  display: none;
+}
+
+.content {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}

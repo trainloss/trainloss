@@ -1,0 +1,70 @@
+import { X } from 'lucide-react';
+import type { KeyboardEvent, MouseEvent } from 'react';
+import { useEditors, type EditorTab } from '../state/editors';
+import styles from './EditorArea.module.css';
+import { EditorHost } from './EditorHost';
+
+function Tab({ tab, active }: { tab: EditorTab; active: boolean }) {
+  const activate = useEditors((state) => state.activate);
+  const close = useEditors((state) => state.close);
+
+  const onClose = (event: MouseEvent) => {
+    event.stopPropagation();
+    close(tab.id);
+  };
+
+  const onAuxClick = (event: MouseEvent) => {
+    if (event.button === 1) close(tab.id);
+  };
+
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Enter' || event.key === ' ') activate(tab.id);
+  };
+
+  return (
+    <div
+      role="tab"
+      tabIndex={active ? 0 : -1}
+      aria-selected={active}
+      className={styles.tab}
+      data-active={active || undefined}
+      title={tab.input.kind === 'file' ? tab.input.path : tab.title}
+      onClick={() => activate(tab.id)}
+      onAuxClick={onAuxClick}
+      onKeyDown={onKeyDown}
+    >
+      <span className={styles.tabTitle}>{tab.title}</span>
+      <button
+        type="button"
+        className={styles.tabClose}
+        data-dirty={tab.dirty || undefined}
+        aria-label={`Close ${tab.title}`}
+        tabIndex={-1}
+        onClick={onClose}
+      >
+        <X size={14} strokeWidth={1.8} />
+      </button>
+    </div>
+  );
+}
+
+export function EditorArea() {
+  const tabs = useEditors((state) => state.tabs);
+  const activeId = useEditors((state) => state.activeId);
+  const active = tabs.find((tab) => tab.id === activeId) ?? null;
+
+  return (
+    <section className={styles.area} aria-label="Editors">
+      {tabs.length > 0 ? (
+        <div role="tablist" aria-label="Open editors" className={styles.tabs}>
+          {tabs.map((tab) => (
+            <Tab key={tab.id} tab={tab} active={tab.id === activeId} />
+          ))}
+        </div>
+      ) : null}
+      <div className={styles.content} role={active ? 'tabpanel' : undefined}>
+        {active ? <EditorHost key={active.id} tab={active} /> : null}
+      </div>
+    </section>
+  );
+}

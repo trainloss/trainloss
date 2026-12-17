@@ -1,0 +1,30 @@
+.bar {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  height: var(--title-bar-height);
+  padding-left: 12px;
+  /* On Windows and Linux the native window controls sit in the right of the title bar. */
+  padding-right: calc(100% - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100%) + 12px);
+  background: var(--bg-panel-2);
+  border-bottom: 1px solid var(--line);
+  -webkit-app-region: drag;
+}
+
+.bar[data-platform='darwin'] {
+  padding-left: 80px;
+}
+
+.title {
+  grid-column: 2;
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar button,
+.bar input {
+  -webkit-app-region: no-drag;
+}

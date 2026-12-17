@@ -1,0 +1,79 @@
+import { useLayout } from '../state/layout';
+import { ActivityBar } from './ActivityBar';
+import { AgentPanel } from './AgentPanel';
+import { EditorArea } from './EditorArea';
+import { Panel } from './Panel';
+import { SideBar } from './SideBar';
+import { Splitter } from './Splitter';
+import { StatusBar } from './StatusBar';
+import { TitleBar } from './TitleBar';
+import styles from './Workbench.module.css';
+
+export function Workbench() {
+  const sideVisible = useLayout((state) => state.sideVisible);
+  const sideWidth = useLayout((state) => state.sideWidth);
+  const setSideWidth = useLayout((state) => state.setSideWidth);
+  const panelVisible = useLayout((state) => state.panelVisible);
+  const panelHeight = useLayout((state) => state.panelHeight);
+  const setPanelHeight = useLayout((state) => state.setPanelHeight);
+  const agentVisible = useLayout((state) => state.agentVisible);
+  const agentWidth = useLayout((state) => state.agentWidth);
+  const setAgentWidth = useLayout((state) => state.setAgentWidth);
+
+  return (
+    <div className={styles.workbench}>
+      <TitleBar title="TrainLoss" />
+      <div className={styles.main}>
+        <ActivityBar />
+        {sideVisible ? (
+          <>
+            <div className={styles.side} style={{ width: sideWidth }}>
+              <SideBar />
+            </div>
+            <Splitter
+              orientation="vertical"
+              size={sideWidth}
+              direction={1}
+              onResize={setSideWidth}
+              label="Resize side bar"
+            />
+          </>
+        ) : null}
+        <div className={styles.center}>
+          <div className={styles.editors}>
+            <EditorArea />
+          </div>
+          {panelVisible ? (
+            <>
+              <Splitter
+                orientation="horizontal"
+                size={panelHeight}
+                direction={-1}
+                onResize={setPanelHeight}
+                label="Resize panel"
+              />
+              <div className={styles.panel} style={{ height: panelHeight }}>
+                <Panel />
+              </div>
+            </>
+          ) : null}
+        </div>
+        {agentVisible ? (
+          <>
+            <Splitter
+              orientation="vertical"
+              size={agentWidth}
+              direction={-1}
+              onResize={setAgentWidth}
+              label="Resize agent"
+            />
+            <div className={styles.agent} style={{ width: agentWidth }}>
+              <AgentPanel />
+            </div>
+          </>
+        ) : null}
+      </div>
+      <StatusBar />
+    </div>
+  );
+}
