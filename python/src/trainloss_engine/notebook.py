@@ -5,7 +5,8 @@ packages as the rest of the app. `notebook.execute` returns as soon as the code 
 outputs arrive as notifications while the cell runs:
 
 - `notebook.output`: one nbformat output (stream, display_data, execute_result, error)
-  or a `clear_output` request, for a cell;
+  or a `clear_output` request, for a cell. A display with an id carries `displayId`, and
+  `update` when it replaces the outputs shown earlier with that id;
 - `notebook.cell`: a cell's execution count when it starts, and `done` when the kernel is
   idle again;
 - `notebook.kernel`: `started`, `restarted`, `dead` or `stopped`.
@@ -31,6 +32,8 @@ from .rpc import INVALID_PARAMS, EngineError, MissingDependency, method, notify
 
 REQUIRED = ("jupyter_client", "ipykernel")
 START_TIMEOUT = 60
+# Requests remembered for output that arrives after a cell finishes, such as from threads.
+MAX_OWNERS = 500
 OUTPUT_TYPES = {"stream", "display_data", "update_display_data", "execute_result", "error"}
 
 
@@ -39,7 +42,10 @@ class Kernel:
     id: str
     manager: Any
     client: Any
+    # Requests still running, by message id.
     cells: dict[str, str] = field(default_factory=dict)
+    # The cell of every recent request, oldest first.
+    owners: dict[str, str] = field(default_factory=dict)
     stopping: threading.Event = field(default_factory=threading.Event)
     # zmq sockets are not thread-safe. The listener thread alone reads iopub; RPC threads
     # take this lock to use the shell channel.
@@ -111,16 +117,22 @@ def _listen(kernel: Kernel) -> None:
                 return
             continue
         parent = message.get("parent_header", {}).get("msg_id")
-        cell = kernel.cells.get(parent) if parent else None
+        cell = kernel.owners.get(parent) if parent else None
         if cell is None:
             continue
         msg_type = message.get("msg_type") or message.get("header", {}).get("msg_type")
         content = message.get("content", {})
         if msg_type in OUTPUT_TYPES:
-            notify(
-                "notebook.output",
-                {"kernel": kernel.id, "cell": cell, "output": to_output(msg_type, content)},
-            )
+            params: dict[str, Any] = {
+                "kernel": kernel.id,
+                "cell": cell,
+                "output": to_output(msg_type, content),
+            }
+            display_id = (content.get("transient") or {}).get("display_id")
+            if display_id:
+                params["displayId"] = display_id
+                params["update"] = msg_type == "update_display_data"
+            notify("notebook.output", params)
         elif msg_type == "clear_output":
             notify(
                 "notebook.output",
@@ -131,7 +143,7 @@ def _listen(kernel: Kernel) -> None:
                     "wait": bool(content.get("wait")),
                 },
             )
-        elif msg_type == "execute_input":
+        elif msg_type == "execute_input" and parent in kernel.cells:
             notify(
                 "notebook.cell",
                 {
@@ -141,8 +153,11 @@ def _listen(kernel: Kernel) -> None:
                     "executionCount": content.get("execution_count"),
                 },
             )
-        elif msg_type == "status" and content.get("execution_state") == "idle":
-            kernel.cells.pop(parent, None)
+        elif (
+            msg_type == "status"
+            and content.get("execution_state") == "idle"
+            and kernel.cells.pop(parent, None) is not None
+        ):
             notify("notebook.cell", {"kernel": kernel.id, "cell": cell, "state": "done"})
 
 
@@ -205,6 +220,9 @@ def execute(kernel: str, cell: str, code: str) -> dict[str, Any]:
     message = found.client.session.msg("execute_request", content)
     msg_id: str = message["header"]["msg_id"]
     found.cells[msg_id] = cell
+    found.owners[msg_id] = cell
+    while len(found.owners) > MAX_OWNERS:
+        found.owners.pop(next(iter(found.owners)))
     with found.shell:
         found.client.shell_channel.send(message)
     return {"messageId": msg_id}

@@ -104,6 +104,32 @@ def test_restart_clears_state(kernel: tuple[str, Recorder]) -> None:
     assert ("notebook.kernel", {"kernel": kernel_id, "state": "restarted"}) in recorder.events
 
 
+def test_reports_display_ids(kernel: tuple[str, Recorder]) -> None:
+    kernel_id, recorder = kernel
+    code = "from IPython.display import display\nh = display('a', display_id=True)\nh.update('b')"
+    notebook.execute(kernel_id, "a", code)
+    recorder.wait_done("a")
+    shown = [
+        params
+        for name, params in recorder.events
+        if name == "notebook.output" and params["cell"] == "a"
+    ]
+    assert [params["update"] for params in shown] == [False, True]
+    assert shown[0]["displayId"] == shown[1]["displayId"]
+    assert shown[1]["output"]["data"]["text/plain"] == "'b'"
+
+
+def test_keeps_output_that_arrives_after_a_cell_finishes(kernel: tuple[str, Recorder]) -> None:
+    kernel_id, recorder = kernel
+    code = "import threading\nthreading.Timer(0.5, lambda: print('late', flush=True)).start()"
+    notebook.execute(kernel_id, "a", code)
+    recorder.wait_done("a")
+    deadline = time.monotonic() + 10
+    while not recorder.outputs("a") and time.monotonic() < deadline:
+        time.sleep(0.1)
+    assert recorder.outputs("a")[0]["text"] == "late\n"
+
+
 def test_to_output_matches_nbformat() -> None:
     assert notebook.to_output("stream", {"name": "stderr", "text": "x"}) == {
         "output_type": "stream",
