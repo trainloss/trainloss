@@ -21,7 +21,7 @@ from trainloss_engine.rpc import _methods, MissingDependency
 try:
     _methods["weights.stats"](source={}, tensors=[])
 except MissingDependency as error:
-    print(json.dumps({"code": error.code, "message": str(error)}))
+    print(json.dumps({"code": error.code, "message": str(error), "data": error.data}))
 """
 
 
@@ -36,7 +36,7 @@ def test_weights_report_missing_numpy() -> None:
         check=True,
     )
     assert '"code": -32001' in completed.stdout
-    assert "numpy" in completed.stdout
+    assert '"data": {"packages": ["numpy"]}' in completed.stdout
 
 
 def test_optional_modules_list_every_method() -> None:

@@ -25,7 +25,7 @@ OPTIONAL_MODULES: dict[str, tuple[str, str, list[str]]] = {
 
 def _missing(package: str, feature: str) -> Any:
     def handler(**_params: Any) -> NoReturn:
-        raise MissingDependency(package, feature)
+        raise MissingDependency([package], feature)
 
     return handler
 

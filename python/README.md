@@ -7,7 +7,7 @@ those handles and points the originals at the null device and standard error, so
 from native code cannot reach the protocol stream.
 
 The engine starts on a bare Python 3.10 or newer. Each feature imports its packages when
-it is first used and reports the missing package otherwise:
+it is first used and reports the missing packages otherwise:
 
 | Feature          | Packages                      |
 | ---------------- | ----------------------------- |

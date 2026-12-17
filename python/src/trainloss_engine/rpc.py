@@ -33,15 +33,25 @@ _methods: dict[str, Handler] = {}
 class EngineError(Exception):
     """An error with a message meant for the user."""
 
-    def __init__(self, message: str, code: int = INTERNAL_ERROR) -> None:
+    def __init__(
+        self, message: str, code: int = INTERNAL_ERROR, data: dict[str, Any] | None = None
+    ) -> None:
         super().__init__(message)
         self.code = code
+        self.data = data
 
 
 class MissingDependency(EngineError):
-    def __init__(self, package: str, feature: str) -> None:
-        super().__init__(f"{feature} needs the {package} package", MISSING_DEPENDENCY)
-        self.package = package
+    """A feature needs packages that are not installed. `data` lists them for the app."""
+
+    def __init__(self, packages: list[str], feature: str) -> None:
+        noun = "package" if len(packages) == 1 else "packages"
+        super().__init__(
+            f"{feature} needs the {' and '.join(packages)} {noun}",
+            MISSING_DEPENDENCY,
+            {"packages": packages},
+        )
+        self.packages = packages
 
 
 def method(name: str) -> Callable[[Handler], Handler]:
@@ -74,8 +84,13 @@ class Server:
     def notify(self, method_name: str, params: dict[str, Any]) -> None:
         self.send({"jsonrpc": "2.0", "method": method_name, "params": params})
 
-    def _respond_error(self, request_id: Any, code: int, message: str) -> None:
-        self.send({"jsonrpc": "2.0", "id": request_id, "error": {"code": code, "message": message}})
+    def _respond_error(
+        self, request_id: Any, code: int, message: str, data: dict[str, Any] | None = None
+    ) -> None:
+        error: dict[str, Any] = {"code": code, "message": message}
+        if data is not None:
+            error["data"] = data
+        self.send({"jsonrpc": "2.0", "id": request_id, "error": error})
 
     def _run(self, request_id: Any, handler: Handler, params: dict[str, Any]) -> None:
         try:
@@ -83,7 +98,7 @@ class Server:
         except TypeError as error:
             self._respond_error(request_id, INVALID_PARAMS, str(error))
         except EngineError as error:
-            self._respond_error(request_id, error.code, str(error))
+            self._respond_error(request_id, error.code, str(error), error.data)
         except Exception as error:
             traceback.print_exc(file=sys.stderr)
             self._respond_error(request_id, INTERNAL_ERROR, f"{type(error).__name__}: {error}")
