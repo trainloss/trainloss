@@ -74,7 +74,9 @@ class Blocks(torch.utils.data.Dataset):
 def token_ids(texts: list[str], tokenizer) -> list[int]:
     ids: list[int] = []
     for start in range(0, len(texts), 1000):
-        for row in tokenizer(texts[start : start + 1000], add_special_tokens=False)["input_ids"]:
+        # verbose=False: documents longer than the model's context are expected here.
+        encoded = tokenizer(texts[start : start + 1000], add_special_tokens=False, verbose=False)
+        for row in encoded["input_ids"]:
             ids.extend(row)
             ids.append(tokenizer.eos_token_id)
     return ids

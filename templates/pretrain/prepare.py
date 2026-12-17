@@ -88,7 +88,9 @@ def main() -> None:
     last: np.ndarray | None = None
     with (args.out / "train.bin").open("wb") as train, (args.out / "val.bin").open("wb") as val:
         for texts in batches(input_files(args.inputs), args.field):
-            for ids in tokenizer(texts, add_special_tokens=False)["input_ids"]:
+            # verbose=False: documents longer than the model's context are expected here.
+            encoded = tokenizer(texts, add_special_tokens=False, verbose=False)
+            for ids in encoded["input_ids"]:
                 tokens = np.array([*ids, tokenizer.eos_token_id], dtype=dtype)
                 split = "val" if rng.random() < args.val_fraction else "train"
                 tokens.tofile(val if split == "val" else train)
