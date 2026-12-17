@@ -1,13 +1,14 @@
 // Starts a packaged build of TrainLoss and checks the parts that packaging can break: the
-// project templates, the Python engine and the terminal. It also reports whether the window
-// can use WebGL 2, which the 3D views need.
+// project templates, the Python engine and the terminal. It then opens the first model under
+// Landmarks and checks that its 3D view renders. Without WebGL 2 the 3D check is reported
+// but does not fail, unless --require-webgl is given.
 //
 //   node scripts/check-package.cjs [--app <executable>] [--require-webgl]
 //     [--screenshot <file.png>]
 //
 // Without --app it starts the unpacked build that `pnpm dist` leaves in release/ for this
-// operating system. The engine check needs Python 3.10 or later on PATH. The script exits
-// with code 1 if a check fails.
+// operating system. The engine check needs Python 3.10 or later on PATH. --screenshot saves
+// the window with the 3D view open. The script exits with code 1 if a check fails.
 
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -78,8 +79,16 @@ async function connect(port) {
 function client(socket) {
   let next = 1;
   const pending = new Map();
+  // Console errors and uncaught exceptions in the window, once Runtime.enable is sent.
+  const errors = [];
   socket.addEventListener('message', (event) => {
     const message = JSON.parse(event.data);
+    if (message.method === 'Runtime.consoleAPICalled' && message.params.type === 'error') {
+      errors.push(message.params.args.map((arg) => arg.value ?? arg.description).join(' '));
+    } else if (message.method === 'Runtime.exceptionThrown') {
+      const details = message.params.exceptionDetails;
+      errors.push(details.exception?.description ?? details.text);
+    }
     pending.get(message.id)?.(message);
     pending.delete(message.id);
   });
@@ -100,7 +109,7 @@ function client(socket) {
     }
     return reply.result?.result?.value;
   };
-  return { send, evaluate };
+  return { send, evaluate, errors };
 }
 
 // Runs in the app window. Each check reports whether it passed and what it found.
@@ -141,12 +150,43 @@ const CHECKS = `(async () => {
     if (typeof stop === 'function') stop();
     return [text.includes('trainloss-42'), shell];
   });
-  results.push({
-    name: 'webgl2',
-    ok: !!document.createElement('canvas').getContext('webgl2'),
-    detail: 'needed by the 3D views',
-  });
   return results;
+})()`;
+
+// Opens the first model under Landmarks, which needs no download, and waits for its
+// Architecture view. Reports the model's name and whether a canvas or the message for
+// computers without WebGL 2 appeared.
+const OPEN_LANDMARK = `(async () => {
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const until = async (find, ms) => {
+    const started = Date.now();
+    let found = find();
+    while (!found && Date.now() - started < ms) {
+      await wait(200);
+      found = find();
+    }
+    return found;
+  };
+  document.querySelector('nav[aria-label="Views"] button[aria-label="Models"]').click();
+  const item = await until(() => {
+    const sections = [...document.querySelectorAll('section')];
+    const landmarks = sections.find((section) => section.querySelector('h3')?.textContent === 'Landmarks');
+    return landmarks?.querySelector('li button');
+  }, 10000);
+  if (!item) return { name: null, canvas: false, message: 'The Landmarks list did not appear' };
+  const name = item.querySelector('span')?.textContent ?? item.title;
+  item.click();
+  const shown = await until(
+    () => document.querySelector('canvas, p[role="alert"], div[role="alert"]'),
+    20000,
+  );
+  // Time for the camera to frame the model.
+  await wait(3000);
+  return {
+    name,
+    canvas: !!shown && shown.tagName === 'CANVAS',
+    message: shown && shown.tagName !== 'CANVAS' ? shown.textContent : null,
+  };
 })()`;
 
 async function main() {
@@ -189,20 +229,31 @@ async function main() {
   let failed = true;
   try {
     const socket = await connect(port);
-    const { send, evaluate } = client(socket);
+    const { send, evaluate, errors } = client(socket);
     for (let attempt = 0; attempt < 100; attempt += 1) {
       if (await evaluate(`!!document.querySelector('nav[aria-label="Views"]')`)) break;
       await wait(200);
     }
     const results = await evaluate(CHECKS);
+    await send('Runtime.enable');
+    errors.length = 0;
+    const view = await evaluate(OPEN_LANDMARK);
+    const renderErrors = errors.filter((text) => /THREE|WebGL|shader/i.test(text));
+    results.push({
+      name: '3d-view',
+      ok: view.canvas && renderErrors.length === 0,
+      detail: view.canvas
+        ? `${view.name}${renderErrors.length ? `: ${renderErrors[0]}` : ''}`
+        : `${view.name ?? ''}${view.name ? ': ' : ''}${view.message ?? 'Nothing appeared'}`,
+    });
     for (const result of results) {
-      const counts = result.ok || (result.name === 'webgl2' && !args.requireWebgl);
+      const counts = result.ok || (result.name === '3d-view' && !args.requireWebgl);
       console.log(
         `${result.ok ? 'pass' : counts ? 'note' : 'FAIL'}  ${result.name.padEnd(10)}${result.detail}`,
       );
     }
     failed = results.some(
-      (result) => !result.ok && (result.name !== 'webgl2' || args.requireWebgl),
+      (result) => !result.ok && (result.name !== '3d-view' || args.requireWebgl),
     );
     if (args.screenshot) {
       const shot = await send('Page.captureScreenshot', { format: 'png' });

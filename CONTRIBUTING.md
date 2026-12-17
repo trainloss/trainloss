@@ -44,7 +44,7 @@ The inference and template tests are skipped unless PyTorch, Transformers, safet
 pip install -e ".[dev,inference]" safetensors accelerate
 ```
 
-`pnpm dist` builds an installer for the current operating system. `pnpm --filter @trainloss/desktop check-package` then starts the packaged app and checks its templates, Python engine and terminal.
+`pnpm dist` builds an installer for the current operating system. `pnpm --filter @trainloss/desktop check-package` then starts the packaged app and checks its templates, Python engine, terminal and 3D view.
 
 ## Commits
 
