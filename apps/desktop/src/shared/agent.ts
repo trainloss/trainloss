@@ -1,3 +1,6 @@
+/** Used when the Model setting is empty and the provider is Anthropic. */
+export const DEFAULT_ANTHROPIC_MODEL = 'claude-opus-5-5';
+
 /**
  * The agent's conversation as the renderer shows it. The main process owns the
  * conversation and sends each changed item; the renderer replaces items by id.
@@ -27,7 +30,13 @@ export type AgentItem =
       status: ToolStatus;
       output: string;
     }
-  | { kind: 'error'; id: string; message: string };
+  | {
+      kind: 'error';
+      id: string;
+      message: string;
+      /** Set when changing a setting fixes the error. */
+      action?: 'settings';
+    };
 
 export interface AgentState {
   items: AgentItem[];

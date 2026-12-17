@@ -1,12 +1,12 @@
 import { agentKeyName, AGENT_PROVIDERS, type AgentProviderId } from '@shared/settings';
-import type { AgentContext, AgentState } from '@shared/agent';
+import { DEFAULT_ANTHROPIC_MODEL, type AgentContext, type AgentState } from '@shared/agent';
 import { broadcast } from '../broadcast';
 import { readSecret } from '../secrets';
 import { getSetting } from '../settings';
 import { currentWorkspace } from '../workspace';
 import { AgentSession } from './session';
 import { TOOLS } from './tools';
-import type { Provider } from './types';
+import { SetupError, type Provider } from './types';
 
 const PLATFORM_NAMES: Partial<Record<NodeJS.Platform, string>> = {
   win32: 'Windows',
@@ -44,8 +44,8 @@ async function createProvider(): Promise<{ provider: Provider; model: string }> 
   const apiKey = await readSecret(agentKeyName(id));
 
   if (id === 'anthropic') {
-    if (!apiKey) throw new Error(`Add an API key for ${name} in Settings`);
-    const { anthropicProvider, DEFAULT_ANTHROPIC_MODEL } = await import('./anthropic');
+    if (!apiKey) throw new SetupError(`No API key for ${name}`);
+    const { anthropicProvider } = await import('./anthropic');
     const effort = await getSetting('agent.effort');
     return {
       provider: anthropicProvider({ apiKey, model, baseUrl, effort }),
@@ -53,13 +53,12 @@ async function createProvider(): Promise<{ provider: Provider; model: string }> 
     };
   }
 
-  if (!model) throw new Error(`Set a model for ${name} in Settings`);
+  if (!model) throw new SetupError(`No model set for ${name}`);
   if (id === 'openai-compatible' && !baseUrl) {
-    throw new Error('Set the base URL of the endpoint in Settings');
+    throw new SetupError('No base URL set for the endpoint');
   }
   // Servers on this computer often need no key; the client still sends a header.
-  if (!apiKey && id !== 'openai-compatible')
-    throw new Error(`Add an API key for ${name} in Settings`);
+  if (!apiKey && id !== 'openai-compatible') throw new SetupError(`No API key for ${name}`);
   const { openAIProvider, GOOGLE_OPENAI_BASE_URL } = await import('./openai');
   const endpoint = baseUrl || (id === 'google' ? GOOGLE_OPENAI_BASE_URL : '');
   return {

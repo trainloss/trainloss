@@ -1,3 +1,6 @@
+/** A problem with the agent's settings, such as a missing API key. */
+export class SetupError extends Error {}
+
 /** A JSON Schema object for a tool's input. */
 export interface InputSchema {
   type: 'object';

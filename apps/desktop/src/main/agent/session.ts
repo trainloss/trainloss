@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { AgentContext, AgentItem, AgentState, AgentUpdate } from '@shared/agent';
 import { invalidInput } from './input';
-import type { Provider, Tool, ToolResult, Turn } from './types';
+import { SetupError, type Provider, type Tool, type ToolResult, type Turn } from './types';
 
 /** Model turns allowed for one message, so a loop of tool calls ends. */
 const MAX_TURNS = 40;
@@ -164,7 +164,9 @@ export class AgentSession {
       if (!signal.aborted) this.error(`Stopped after ${MAX_TURNS} model turns`);
     } catch (error) {
       this.closeOpenCalls();
-      if (!signal.aborted) {
+      if (error instanceof SetupError) {
+        this.put({ kind: 'error', id: randomUUID(), message: error.message, action: 'settings' });
+      } else if (!signal.aborted) {
         this.error(this.hooks.describeError(error) ?? (error as Error).message ?? String(error));
       }
     } finally {

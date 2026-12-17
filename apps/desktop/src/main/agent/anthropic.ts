@@ -1,11 +1,11 @@
 import Anthropic from '@anthropic-ai/sdk';
+import { DEFAULT_ANTHROPIC_MODEL } from '@shared/agent';
 import type { ToolCall, Provider, Turn, TurnRequest, TurnResult } from './types';
 
 type ContentBlock = Anthropic.Beta.BetaContentBlock;
 type MessageParam = Anthropic.Beta.BetaMessageParam;
 type ToolParam = Anthropic.Beta.BetaTool;
 
-export const DEFAULT_ANTHROPIC_MODEL = 'claude-opus-5-5';
 const MAX_TOKENS = 64_000;
 /** Turns whose tool input could not be parsed are tried again this many times. */
 const JSON_RETRIES = 2;

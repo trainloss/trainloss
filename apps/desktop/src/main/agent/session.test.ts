@@ -1,7 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentItem, AgentUpdate } from '@shared/agent';
 import { AgentSession } from './session';
-import type { Provider, Tool, ToolCall, Turn, TurnRequest, TurnResult } from './types';
+import {
+  SetupError,
+  type Provider,
+  type Tool,
+  type ToolCall,
+  type Turn,
+  type TurnRequest,
+  type TurnResult,
+} from './types';
 
 function tool(name: string, needsApproval: boolean, run = vi.fn(async () => `${name} ran`)): Tool {
   return {
@@ -183,6 +191,21 @@ describe('AgentSession', () => {
     const { session, items } = setup(provider, []);
     await session.send('Hi', {});
     expect(items().at(-1)).toMatchObject({ kind: 'error', message: 'Network down' });
+  });
+
+  it('offers settings for setup errors', async () => {
+    const provider: Provider = {
+      turn: async () => {
+        throw new SetupError('No API key for Anthropic');
+      },
+    };
+    const { session, items } = setup(provider, []);
+    await session.send('Hi', {});
+    expect(items().at(-1)).toMatchObject({
+      kind: 'error',
+      message: 'No API key for Anthropic',
+      action: 'settings',
+    });
   });
 
   it('streams text into one assistant item and clears it on a restart', async () => {
