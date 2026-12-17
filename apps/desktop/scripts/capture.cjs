@@ -4,7 +4,8 @@
 //     [--script setup.js] [--user-data-dir=<path>]
 //
 // --script runs a file in the renderer before the capture, which is useful for opening
-// views. The app quits after writing the image.
+// views. If the script evaluates to a value, it is printed as JSON. The app quits after
+// writing the image.
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -33,7 +34,8 @@ async function capture(window) {
     // Give the renderer time to mount before driving it.
     await wait(500);
     const code = fs.readFileSync(path.resolve(args.script), 'utf8');
-    await window.webContents.executeJavaScript(code, true);
+    const result = await window.webContents.executeJavaScript(code, true);
+    if (result !== undefined) console.log(JSON.stringify(result));
   }
   await wait(Number(args.delay));
   const image = await window.webContents.capturePage();
