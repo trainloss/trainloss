@@ -2,24 +2,55 @@ import type { ArchitectureSpec } from '@trainloss/models';
 import { ArchitectureModel, Hologram, sameTarget, type ElementTarget } from '@trainloss/viz';
 import { Maximize, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import type { ModelInfo } from '@shared/models';
+import { errorMessage } from '../../lib/bridge';
+import { EngineError } from '../../state/engine';
 import { IconButton } from '../../ui/IconButton';
 import styles from './ArchitectureCanvas.module.css';
 import { targetName } from './describe';
+import { loadLayerWeights, type LayerWeights } from './weights';
 import './viz-labels.css';
+
+export type ViewMode = 'architecture' | 'weights';
+
+export type WeightStatus =
+  | { state: 'idle' }
+  | { state: 'loading'; loaded: number; total: number }
+  | { state: 'done'; loaded: number; total: number }
+  | { state: 'error'; message: string; missingPackage: string | null };
 
 interface Props {
   spec: ArchitectureSpec;
+  info: ModelInfo | null;
+  mode: ViewMode;
+  weightStatus: WeightStatus;
   selected: ElementTarget | null;
   onSelect(target: ElementTarget | null): void;
+  onModeChange(mode: ViewMode): void;
+  onWeightStatus(status: WeightStatus): void;
 }
 
 const CLICK_TOLERANCE = 4;
+const MODES: { id: ViewMode; label: string }[] = [
+  { id: 'architecture', label: 'Architecture' },
+  { id: 'weights', label: 'Weights' },
+];
 
-export function ArchitectureCanvas({ spec, selected, onSelect }: Props) {
+export function ArchitectureCanvas({
+  spec,
+  info,
+  mode,
+  weightStatus,
+  selected,
+  onSelect,
+  onModeChange,
+  onWeightStatus,
+}: Props) {
   const host = useRef<HTMLDivElement>(null);
   const hologram = useRef<Hologram | null>(null);
   const model = useRef<ArchitectureModel | null>(null);
   const pointerDown = useRef<{ x: number; y: number } | null>(null);
+  const weightCache = useRef(new Map<number, LayerWeights>());
   const [hover, setHover] = useState<{ target: ElementTarget; x: number; y: number } | null>(null);
   const [focusLayer, setFocusLayer] = useState<number | null>(null);
 
@@ -65,6 +96,65 @@ export function ArchitectureCanvas({ spec, selected, onSelect }: Props) {
       model.current = null;
     };
   }, [spec]);
+
+  useEffect(() => {
+    weightCache.current.clear();
+  }, [spec, info]);
+
+  // Local models load every layer; Hub models load the focused layer, since each layer
+  // is a download.
+  useEffect(() => {
+    const current = model.current;
+    const scene = hologram.current;
+    if (!current || !scene) return;
+    if (mode !== 'weights' || !info) {
+      current.clearWeights();
+      scene.requestRender();
+      onWeightStatus({ state: 'idle' });
+      return;
+    }
+    let cancelled = false;
+    const cache = weightCache.current;
+    const layers = info.path
+      ? Array.from({ length: spec.layers }, (_, layer) => layer)
+      : [focusLayer ?? 0];
+    const apply = (layer: number, weights: LayerWeights) => {
+      current.setHeadWeights(layer, weights.query, weights.kv);
+      current.setNeuronValues(layer, weights.neurons);
+      scene.requestRender();
+    };
+    for (const [layer, weights] of cache) apply(layer, weights);
+
+    void (async () => {
+      const pending = layers.filter((layer) => !cache.has(layer));
+      let loaded = cache.size;
+      const total = info.path ? spec.layers : loaded + pending.length;
+      for (const layer of pending) {
+        if (cancelled) return;
+        onWeightStatus({ state: 'loading', loaded, total });
+        try {
+          const weights = await loadLayerWeights(spec, info, layer, current.neuronsPerLayer);
+          if (cancelled) return;
+          cache.set(layer, weights);
+          apply(layer, weights);
+          loaded += 1;
+        } catch (error) {
+          if (cancelled) return;
+          onWeightStatus({
+            state: 'error',
+            message: errorMessage(error),
+            missingPackage:
+              error instanceof EngineError && error.missingDependency ? 'numpy' : null,
+          });
+          return;
+        }
+      }
+      onWeightStatus({ state: 'done', loaded, total });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, info, spec, focusLayer, onWeightStatus]);
 
   useEffect(() => {
     model.current?.setEmphasis(hover?.target ?? null, selected, focusLayer);
@@ -118,7 +208,27 @@ export function ArchitectureCanvas({ spec, selected, onSelect }: Props) {
           {targetName(hover.target, spec)}
         </div>
       ) : null}
+      <div className={styles.modes} role="tablist" aria-label="View">
+        {MODES.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={mode === id}
+            className={styles.mode}
+            disabled={id === 'weights' && !info?.tensors.length}
+            onClick={() => onModeChange(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
       <div className={styles.toolbar}>
+        {weightStatus.state === 'loading' ? (
+          <span className={styles.progress}>
+            {weightStatus.loaded} of {weightStatus.total} layers read
+          </span>
+        ) : null}
         {focusLayer !== null ? (
           <span className={styles.focus}>
             Layer {focusLayer}
@@ -139,6 +249,16 @@ export function ArchitectureCanvas({ spec, selected, onSelect }: Props) {
           <Maximize size={13} strokeWidth={1.8} />
         </IconButton>
       </div>
+      {mode === 'weights' ? (
+        <div className={styles.legend} aria-label="Brightness scale">
+          <span>Weight norm</span>
+          <span className={styles.ramp} />
+          <span className={styles.rampLabels}>
+            <span>Low</span>
+            <span>High</span>
+          </span>
+        </div>
+      ) : null}
     </div>
   );
 }

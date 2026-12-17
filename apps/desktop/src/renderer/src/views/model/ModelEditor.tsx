@@ -13,7 +13,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { hubSource, type ModelInfo } from '@shared/models';
 import { errorMessage, invoke } from '../../lib/bridge';
 import { EmptyState } from '../../ui/EmptyState';
-import { ArchitectureCanvas } from './ArchitectureCanvas';
+import { ArchitectureCanvas, type ViewMode, type WeightStatus } from './ArchitectureCanvas';
 import {
   count,
   formatBytes,
@@ -25,6 +25,7 @@ import {
   type DetailRow,
 } from './describe';
 import styles from './ModelEditor.module.css';
+import { WeightsSection } from './WeightsSection';
 
 const COMPONENT_LABELS: Record<Component | 'other', string> = {
   embedding: 'Embeddings',
@@ -115,12 +116,16 @@ function Inspector({
   infoError,
   landmark,
   selected,
+  mode,
+  weightStatus,
 }: {
   spec: ArchitectureSpec;
   info: ModelInfo | null;
   infoError: string | null;
   landmark: LandmarkModel | undefined;
   selected: ElementTarget | null;
+  mode: ViewMode;
+  weightStatus: WeightStatus;
 }) {
   const stored = useMemo(
     () => (info && info.tensors.length ? summarizeTensors(info.tensors, spec) : null),
@@ -141,7 +146,7 @@ function Inspector({
         <section className={styles.section}>
           <h3 className={styles.heading}>{targetName(selected, spec)}</h3>
           <Rows rows={targetDetails(selected, spec)} />
-          {selectedTensors.length ? (
+          {selectedTensors.length && mode === 'architecture' ? (
             <ul className={styles.tensors}>
               {selectedTensors.map((tensor) => (
                 <li key={tensor.name}>
@@ -156,6 +161,10 @@ function Inspector({
             </ul>
           ) : null}
         </section>
+      ) : null}
+
+      {mode === 'weights' && info ? (
+        <WeightsSection info={info} tensors={selectedTensors} status={weightStatus} />
       ) : null}
 
       <section className={styles.section}>
@@ -196,6 +205,8 @@ export function ModelEditor({ source }: { source: string }) {
   const [info, setInfo] = useState<ModelInfo | null>(null);
   const [infoError, setInfoError] = useState<string | null>(null);
   const [selected, setSelected] = useState<ElementTarget | null>(null);
+  const [mode, setMode] = useState<ViewMode>('architecture');
+  const [weightStatus, setWeightStatus] = useState<WeightStatus>({ state: 'idle' });
 
   useEffect(() => {
     let cancelled = false;
@@ -212,7 +223,9 @@ export function ModelEditor({ source }: { source: string }) {
     };
   }, [source]);
 
-  const config = info?.config ?? landmark?.config ?? null;
+  // A landmark's built-in configuration matches the Hub copy, and using it from the start
+  // avoids rebuilding the view when the Hub answers.
+  const config = landmark?.config ?? info?.config ?? null;
   const parsed = useMemo((): { spec: ArchitectureSpec | null; error: string | null } => {
     if (!config) return { spec: null, error: null };
     try {
@@ -231,13 +244,24 @@ export function ModelEditor({ source }: { source: string }) {
 
   return (
     <div className={styles.editor}>
-      <ArchitectureCanvas spec={parsed.spec} selected={selected} onSelect={setSelected} />
+      <ArchitectureCanvas
+        spec={parsed.spec}
+        info={info}
+        mode={mode}
+        weightStatus={weightStatus}
+        selected={selected}
+        onSelect={setSelected}
+        onModeChange={setMode}
+        onWeightStatus={setWeightStatus}
+      />
       <Inspector
         spec={parsed.spec}
         info={info}
         infoError={infoError}
         landmark={landmark}
         selected={selected}
+        mode={mode}
+        weightStatus={weightStatus}
       />
     </div>
   );

@@ -14,7 +14,7 @@ const store = new JsonStore<{ recent: string[] }>('models', { recent: [] });
  * The renderer may inspect models inside the open folder, in the Hugging Face cache, or
  * ones the user picked in a dialog.
  */
-async function assertAllowed(path: string): Promise<string> {
+export async function assertModelPath(path: string): Promise<string> {
   const real = await realpath(path);
   const workspace = currentWorkspace();
   if (workspace && isInside(workspace.root, real)) return real;
@@ -37,7 +37,7 @@ async function remember(path: string): Promise<void> {
 export async function inspectModel(source: string): Promise<ModelInfo> {
   const parsed = parseModelSource(source);
   if (parsed.kind === 'hub') return inspectHub(parsed.repo, parsed.revision);
-  await assertAllowed(parsed.path);
+  await assertModelPath(parsed.path);
   return inspectLocal(parsed.path);
 }
 

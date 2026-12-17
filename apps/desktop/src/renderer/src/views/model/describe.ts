@@ -197,11 +197,11 @@ export function specRows(spec: ArchitectureSpec): DetailRow[] {
 }
 
 /** Checkpoint tensors that belong to the selected element. */
-export function tensorsFor(
+export function tensorsFor<T extends TensorEntry>(
   target: ElementTarget,
-  tensors: readonly TensorEntry[],
+  tensors: readonly T[],
   spec: ArchitectureSpec,
-): TensorEntry[] {
+): T[] {
   return tensors.filter((tensor) => {
     const role = classifyTensor(tensor.name, spec);
     switch (target.kind) {

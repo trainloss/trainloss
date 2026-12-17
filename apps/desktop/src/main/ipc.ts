@@ -3,6 +3,7 @@ import type { IpcRequests, Platform, RequestChannel } from '@shared/ipc';
 import { isAllowedEngineMethod } from '@shared/engine';
 import { showContextMenu } from './context-menu';
 import { engine } from './engine/engine';
+import { checkEngineParams } from './engine/params';
 import { installPackages } from './engine/install';
 import { chooseModelFolder, inspectModel, recentModels, scanModels } from './models';
 import { outputHistory } from './output';
@@ -97,11 +98,17 @@ export function registerIpc(): void {
   handle('secrets:set', (_context, key, value) => setSecret(key, value));
 
   handle('engine:status', () => engine.status);
-  handle('engine:call', (_context, method, params) => {
+  handle('engine:call', async (_context, method, params) => {
     if (!isAllowedEngineMethod(method)) {
       return { ok: false, code: -32601, message: `Method not allowed: ${method}` };
     }
-    return engine.call(method, params ?? {});
+    let checked: Record<string, unknown>;
+    try {
+      checked = await checkEngineParams(params ?? {});
+    } catch (error) {
+      return { ok: false, code: -32602, message: (error as Error).message };
+    }
+    return engine.call(method, checked);
   });
   handle('engine:restart', () => engine.restart());
   handle('engine:stop', () => engine.stop());

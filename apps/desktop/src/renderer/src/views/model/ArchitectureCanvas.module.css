@@ -69,3 +69,67 @@
   border-radius: var(--radius-sm);
   font-size: var(--text-sm);
 }
+
+.modes {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  padding: 2px;
+  border: 1px solid rgba(111, 211, 255, 0.25);
+  border-radius: var(--radius-md);
+  background: rgba(11, 14, 19, 0.7);
+}
+
+.mode {
+  height: 22px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: rgba(185, 232, 255, 0.7);
+  font-size: var(--text-sm);
+}
+
+.mode:hover:not(:disabled) {
+  color: #ffffff;
+}
+
+.mode[aria-selected='true'] {
+  background: rgba(111, 211, 255, 0.18);
+  color: #ffffff;
+}
+
+.mode:disabled {
+  opacity: 0.4;
+}
+
+.progress {
+  color: rgba(185, 232, 255, 0.8);
+  font-size: var(--text-sm);
+}
+
+.legend {
+  position: absolute;
+  z-index: 2;
+  right: 12px;
+  bottom: 12px;
+  display: grid;
+  gap: 4px;
+  width: 140px;
+  color: rgba(185, 232, 255, 0.8);
+  font-size: var(--text-xs);
+}
+
+.ramp {
+  height: 6px;
+  border-radius: 3px;
+  background: linear-gradient(to right, #5c3a12, #ffb45e, #fff1c9);
+}
+
+.rampLabels {
+  display: flex;
+  justify-content: space-between;
+  color: rgba(185, 232, 255, 0.55);
+}
