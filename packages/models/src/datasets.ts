@@ -46,7 +46,7 @@ export const DOCUMENTED_DATASETS: DocumentedDataset[] = [
     year: 2020,
     license: 'Per component',
     unit: 'GiB',
-    measure: 'Raw size before up- or down-sampling',
+    measure: 'Raw size',
     total: 825.18,
     epochsLabel: 'Epochs',
     components: [
@@ -198,7 +198,7 @@ export const DOCUMENTED_DATASETS: DocumentedDataset[] = [
     year: 2019,
     license: 'ODC-BY',
     unit: 'GB',
-    measure: 'Size of the en variant',
+    measure: 'Size',
     total: 305,
     components: [{ name: 'Common Crawl', size: 305 }],
     source: { label: 'Dataset card', url: 'https://huggingface.co/datasets/allenai/c4' },
