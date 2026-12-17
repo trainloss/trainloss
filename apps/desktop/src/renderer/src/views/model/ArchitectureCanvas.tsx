@@ -400,17 +400,19 @@ export function ArchitectureCanvas({
             </IconButton>
           </span>
         ) : null}
-        <IconButton label="Fit to view" size="sm" onClick={() => fitAll()}>
-          <Maximize size={13} strokeWidth={1.8} />
-        </IconButton>
+        {noWebGL ? null : (
+          <IconButton label="Fit to view" size="sm" onClick={() => fitAll()}>
+            <Maximize size={13} strokeWidth={1.8} />
+          </IconButton>
+        )}
       </div>
-      {mode === 'weights' ? (
+      {mode === 'weights' && !noWebGL ? (
         <div className={styles.legend} aria-label="Color scales">
           <Ramp label="Head weight norm" tone="head" low="Low" high="High" />
           <Ramp label="MLP unit weight norm" tone="mlp" low="Low" high="High" />
         </div>
       ) : null}
-      {mode === 'inference' && inference ? (
+      {mode === 'inference' && inference && !noWebGL ? (
         <div className={styles.legend} aria-label="Color scale">
           <Ramp
             label={HEAD_METRICS.find((entry) => entry.id === inference.metric)?.scale ?? ''}
