@@ -1,7 +1,10 @@
 import { requestClose, saveActiveEditor } from '../editor/actions';
+import { invoke } from '../lib/bridge';
 import { useEditors } from '../state/editors';
+import { useEngine } from '../state/engine';
 import { useLayout } from '../state/layout';
 import { notifyError } from '../state/notifications';
+import { useOutput } from '../state/output';
 import { useWorkspace } from '../state/workspace';
 import { usePalette } from './palette';
 import { registerCommands } from './registry';
@@ -114,6 +117,27 @@ export function registerBuiltinCommands(): () => void {
       title: 'Show output',
       category: 'View',
       run: () => layout().showPanel('output'),
+    },
+    {
+      id: 'engine.restart',
+      title: 'Restart engine',
+      category: 'Engine',
+      run: async () => {
+        await invoke('engine:restart');
+      },
+    },
+    {
+      id: 'engine.stop',
+      title: 'Stop engine',
+      category: 'Engine',
+      enabled: () => useEngine.getState().state === 'running',
+      run: () => invoke('engine:stop'),
+    },
+    {
+      id: 'output.clear',
+      title: 'Clear output',
+      category: 'View',
+      run: () => useOutput.getState().clear(),
     },
     {
       id: 'editor.close',

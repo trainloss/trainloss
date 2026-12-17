@@ -1,0 +1,15 @@
+.output {
+  height: 100%;
+  padding: 0 12px 6px;
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  user-select: text;
+}
+
+.line {
+  height: 18px;
+  line-height: 18px;
+  color: var(--ink-2);
+  white-space: pre;
+}

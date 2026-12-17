@@ -35,3 +35,21 @@ button.item:hover {
   background: var(--hover);
   color: var(--ink);
 }
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--ink-3);
+}
+
+.item[data-state='running'] .dot {
+  background: var(--good);
+}
+
+.item[data-state='starting'] .dot {
+  background: var(--warn);
+}
+
+.item[data-state='error'] .dot {
+  background: var(--bad);
+}

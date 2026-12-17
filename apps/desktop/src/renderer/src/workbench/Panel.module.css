@@ -40,6 +40,11 @@
   color: var(--ink);
 }
 
+.actions {
+  display: flex;
+  gap: 2px;
+}
+
 .body {
   flex: 1;
   min-height: 0;
