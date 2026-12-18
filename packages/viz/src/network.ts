@@ -1,8 +1,11 @@
 import {
   AdditiveBlending,
+  Box3,
   BoxGeometry,
   BufferGeometry,
   Color,
+  DataTexture,
+  DoubleSide,
   Euler,
   Float32BufferAttribute,
   Group,
@@ -11,9 +14,14 @@ import {
   LineDashedMaterial,
   LineSegments,
   Matrix4,
+  Mesh,
   MeshBasicMaterial,
+  NearestFilter,
+  PlaneGeometry,
   Points,
   Quaternion,
+  RGBAFormat,
+  SRGBColorSpace,
   Vector3,
   type Intersection,
   type Material,
@@ -54,6 +62,70 @@ export interface NetworkOptions {
   pixelRatio?: number;
   /** Called when the name under a layer is clicked. */
   onLabel?: (layer: number) => void;
+}
+
+/** A map to paint on one of a layer's panels: values row by row, from the top left. */
+export interface MapImage {
+  width: number;
+  height: number;
+  values: Float32Array;
+  /** Values this far from zero take the full color. */
+  scale: number;
+  /**
+   * One color channel of a picture, painted from black to that color over the map's own
+   * range; without it, values use the diverging ramp: orange below zero, cyan above.
+   */
+  tint?: 'red' | 'green' | 'blue';
+}
+
+const NEGATIVE = new Color(0xf0915a);
+const POSITIVE = new Color(0x6fd3ff);
+const ZERO = new Color(0x0b0f15);
+const TINTS = { red: new Color(0xff5a4f), green: new Color(0x52e07f), blue: new Color(0x4f8bff) };
+
+/** The diverging ramp the app's 2D views use, as RGB bytes. */
+function rampColor(value: number, scale: number, out: Color): Color {
+  const t = Math.max(-1, Math.min(1, scale ? value / scale : 0));
+  return out.copy(ZERO).lerp(t < 0 ? NEGATIVE : POSITIVE, Math.sqrt(Math.abs(t)));
+}
+
+/** A texture for a map, its top row drawn at the top of the panel. */
+function mapTexture(image: MapImage): DataTexture {
+  const { width, height, values } = image;
+  const bytes = new Uint8Array(width * height * 4);
+  const color = new Color();
+  let low = Infinity;
+  let high = -Infinity;
+  if (image.tint) {
+    for (const value of values) {
+      low = Math.min(low, value);
+      high = Math.max(high, value);
+    }
+  }
+  for (let row = 0; row < height; row += 1) {
+    // Texture rows run from the bottom up.
+    const target = height - 1 - row;
+    for (let column = 0; column < width; column += 1) {
+      const value = values[row * width + column] ?? 0;
+      if (image.tint) {
+        const t = high > low ? (value - low) / (high - low) : 0;
+        color.copy(ZERO).lerp(TINTS[image.tint], t);
+      } else {
+        rampColor(value, image.scale, color);
+      }
+      const at = (target * width + column) * 4;
+      bytes[at] = Math.round(color.r * 255);
+      bytes[at + 1] = Math.round(color.g * 255);
+      bytes[at + 2] = Math.round(color.b * 255);
+      bytes[at + 3] = 255;
+    }
+  }
+  const texture = new DataTexture(bytes, width, height, RGBAFormat);
+  texture.magFilter = NearestFilter;
+  texture.minFilter = NearestFilter;
+  texture.colorSpace = SRGBColorSpace;
+  texture.needsUpdate = true;
+  return texture;
 }
 
 /** Whether an element of `layer`/`part` belongs to `target`. */
@@ -125,6 +197,12 @@ export class NetworkModel {
   private readonly hitMesh: InstancedMesh;
   private readonly lines: TaggedLines[] = [];
   private readonly labels = new Map<number, CSS2DObject>();
+  /** Painted maps by `layer:part`, each a plane on one panel. */
+  private readonly painted = new Map<string, Mesh[]>();
+  private pointBase: Float32Array | null = null;
+  private hover: NetworkTarget | null = null;
+  private selected: NetworkTarget | null = null;
+  private active: NetworkTarget | null = null;
 
   constructor(layout: NetworkLayout, options: NetworkOptions = {}) {
     this.layout = layout;
@@ -189,6 +267,7 @@ export class NetworkModel {
       const cloud = new Points(geometry, this.track(pointsMaterial(options.pixelRatio ?? 1, 0.8)));
       this.group.add(cloud);
       this.pointCloud = cloud;
+      this.pointBase = colors.slice();
     }
 
     const solid = layout.segments.filter((segment) => !segment.dashed);
@@ -289,11 +368,151 @@ export class NetworkModel {
     return new Vector3(this.layout.centers[layer] ?? 0, 0, 0).applyMatrix4(this.group.matrixWorld);
   }
 
+  /** A box around the layers from `from` to `to`, in world space. */
+  layersBox(from: number, to: number): Box3 {
+    const box = new Box3();
+    const point = new Vector3();
+    for (const hit of this.layout.hits) {
+      if (hit.layer < from || hit.layer > to) continue;
+      for (const sign of [-0.5, 0.5]) {
+        point.set(
+          hit.center[0] + sign * hit.size[0],
+          hit.center[1] + sign * hit.size[1],
+          hit.center[2] + sign * hit.size[2],
+        );
+        box.expandByPoint(point.clone().applyMatrix4(this.group.matrixWorld));
+      }
+    }
+    return box;
+  }
+
   /** Brightens the hovered and selected layers or parts. */
   setEmphasis(hover: NetworkTarget | null, selected: NetworkTarget | null): void {
+    this.hover = hover;
+    this.selected = selected;
+    this.applyEmphasis();
+  }
+
+  /**
+   * Marks the layer or part a pass is at: it lights up like a selection, and the layers
+   * the pass has not reached yet dim.
+   */
+  setActive(active: NetworkTarget | null): void {
+    this.active = active;
+    this.applyEmphasis();
+  }
+
+  /** Panels per layer and part, in the order the layout draws them. */
+  private sheetsOf(layer: number, part: number | null) {
+    return this.layout.sheets.filter(
+      (sheet) =>
+        sheet.layer === layer && (part === null || sheet.part === null || sheet.part === part),
+    );
+  }
+
+  /**
+   * Paints maps on a layer's panels, such as the feature maps a pass produced there. A
+   * layer draws at most a few panels, so when there are more maps than panels each panel
+   * shows maps spread evenly through the stack.
+   */
+  setMaps(layer: number, part: number | null, images: readonly MapImage[]): void {
+    this.clearMaps(layer, part);
+    const sheets = this.sheetsOf(layer, part);
+    if (!sheets.length || !images.length) return;
+    const meshes: Mesh[] = [];
+    sheets.forEach((sheet, index) => {
+      const pick =
+        sheets.length === 1 || images.length === 1
+          ? 0
+          : Math.round((index * (images.length - 1)) / (sheets.length - 1));
+      const image = images[Math.min(images.length - 1, pick)]!;
+      const geometry = new PlaneGeometry(sheet.size[2], sheet.size[1]);
+      // The plane faces along the flow, like the panel it covers.
+      geometry.rotateY(-Math.PI / 2);
+      const texture = mapTexture(image);
+      const material = new MeshBasicMaterial({
+        map: texture,
+        side: DoubleSide,
+        transparent: true,
+        opacity: 0.92,
+        depthWrite: false,
+        fog: false,
+      });
+      const mesh = new Mesh(geometry, material);
+      mesh.position.set(...sheet.center);
+      mesh.rotation.set(sheet.angle, 0, 0);
+      mesh.renderOrder = 2;
+      this.group.add(mesh);
+      meshes.push(mesh);
+    });
+    this.painted.set(`${layer}:${part ?? ''}`, meshes);
+  }
+
+  /** Colors a layer's units by value, on the diverging ramp. */
+  setUnits(layer: number, part: number | null, values: Float32Array, scale: number): void {
+    if (!this.pointCloud || !this.pointBase) return;
+    const attribute = this.pointCloud.geometry.getAttribute('color') as Float32BufferAttribute;
+    const array = attribute.array as Float32Array;
+    const owned: number[] = [];
+    this.pointOwners.forEach((owner, index) => {
+      if (owner.layer === layer && (part === null || owner.part === null || owner.part === part))
+        owned.push(index);
+    });
+    if (!owned.length || !values.length) return;
+    const color = new Color();
+    owned.forEach((point, at) => {
+      const unit = Math.min(values.length - 1, Math.floor((at * values.length) / owned.length));
+      rampColor(values[unit]!, scale, color);
+      // A unit at zero stays faintly visible in its layer's color.
+      const base = new Color(
+        this.pointBase![point * 3]!,
+        this.pointBase![point * 3 + 1]!,
+        this.pointBase![point * 3 + 2]!,
+      ).multiplyScalar(0.25);
+      array[point * 3] = Math.max(color.r, base.r);
+      array[point * 3 + 1] = Math.max(color.g, base.g);
+      array[point * 3 + 2] = Math.max(color.b, base.b);
+    });
+    attribute.needsUpdate = true;
+  }
+
+  /** Removes painted maps and unit colors, from one layer or from all of them. */
+  clearMaps(layer?: number, part?: number | null): void {
+    for (const [key, meshes] of this.painted) {
+      if (layer !== undefined && key !== `${layer}:${part ?? ''}`) continue;
+      for (const mesh of meshes) {
+        mesh.geometry.dispose();
+        const material = mesh.material as MeshBasicMaterial;
+        material.map?.dispose();
+        material.dispose();
+        mesh.removeFromParent();
+      }
+      this.painted.delete(key);
+    }
+    if (this.pointCloud && this.pointBase) {
+      const attribute = this.pointCloud.geometry.getAttribute('color') as Float32BufferAttribute;
+      const array = attribute.array as Float32Array;
+      if (layer === undefined) array.set(this.pointBase);
+      else {
+        this.pointOwners.forEach((owner, point) => {
+          if (owner.layer !== layer) return;
+          if (part !== undefined && part !== null && owner.part !== null && owner.part !== part)
+            return;
+          array.set(this.pointBase!.subarray(point * 3, point * 3 + 3), point * 3);
+        });
+      }
+      attribute.needsUpdate = true;
+    }
+  }
+
+  private applyEmphasis(): void {
+    const { hover, selected, active } = this;
     const level = (layer: number, part: number | null) => {
       if (matches(selected, layer, part)) return 2;
+      if (matches(active, layer, part)) return 2;
       if (matches(hover, layer, part)) return 1;
+      // Ahead of the pass, layers wait in the dark.
+      if (active && layer > active.layer) return -1;
       return 0;
     };
 
@@ -313,15 +532,17 @@ export class NetworkModel {
     }
     const factor = (layer: number, part: number | null) => {
       const value = level(layer, part);
-      return value === 2 ? 2.4 : value === 1 ? 1.7 : 1;
+      return value === 2 ? 2.4 : value === 1 ? 1.7 : value === -1 ? 0.25 : 1;
     };
     for (const lines of this.lines) lines.setFactors(factor);
     for (const [layer, tag] of this.labels) {
       tag.element.classList.toggle('is-selected', selected?.layer === layer);
+      tag.element.classList.toggle('is-active', active?.layer === layer);
     }
   }
 
   dispose(): void {
+    this.clearMaps();
     for (const item of this.disposables) item.dispose();
     this.sheetMesh?.dispose();
     this.hitMesh.dispose();

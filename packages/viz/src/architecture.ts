@@ -1,6 +1,7 @@
 import type { ArchitectureSpec } from '@trainloss/models';
 import type { Object3D } from 'three';
 import {
+  Box3,
   BoxGeometry,
   BufferGeometry,
   Color,
@@ -167,6 +168,8 @@ export class ArchitectureModel {
   private headLevels: Map<number, Float32Array> | null = null;
   private layerLevels: Float32Array | null = null;
   private focusLayer: number | null = null;
+  /** Where a pass is: -1 for the embeddings, a layer, or the layer count for the output. */
+  private progress: number | null = null;
   private notes: CSS2DObject[] = [];
   private readonly linkLines = new LayerLines();
   private readonly tower = new Group();
@@ -595,6 +598,37 @@ export class ArchitectureModel {
     return null;
   }
 
+  /**
+   * Where the camera should look to show one stage of a pass: -1 or below for the
+   * embeddings, a layer, or the layer count and above for the output.
+   */
+  stageCenter(stage: number): Vector3 {
+    const { layout } = this;
+    const along =
+      stage < 0
+        ? layout.embedding.y
+        : stage >= this.spec.layers
+          ? layout.output.y
+          : (layout.blocks[stage]?.y ?? 0) + 0.5;
+    return new Vector3(along, 0, 0).applyMatrix4(this.group.matrixWorld);
+  }
+
+  /**
+   * A box around a few stages of a pass, from `from` to `to`, wide enough for the rings:
+   * what the camera frames to follow a pass with the stages on either side in view.
+   */
+  stagesBox(from: number, to: number): Box3 {
+    const radius = (this.layout.blocks[0]?.mlp.outerRadius ?? 2) + 0.4;
+    const start = this.stageCenter(from);
+    const end = this.stageCenter(to);
+    const box = new Box3().setFromPoints([start, end]);
+    box.min.y -= radius;
+    box.max.y += radius;
+    box.min.z -= radius;
+    box.max.z += radius;
+    return box;
+  }
+
   /** Where the camera should look to show one layer. */
   layerCenter(layer: number): Vector3 {
     const block = this.layout.blocks[layer];
@@ -602,14 +636,25 @@ export class ArchitectureModel {
     return new Vector3(along, 0, 0).applyMatrix4(this.group.matrixWorld);
   }
 
+  /** The stage of a pass an element belongs to; null for the stream, which runs through all. */
+  private stageOf(kind: ElementKind, layer: number | null): number | null {
+    if (layer !== null) return layer;
+    if (kind === 'embedding' || kind === 'positions') return -1;
+    if (kind === 'output' || kind === 'final_norm') return this.spec.layers;
+    return null;
+  }
+
   /**
    * Brightens the hovered and selected elements. With a focused layer, everything outside
-   * it fades.
+   * it fades. With a pass in progress, the stage it is at lights up and the stages it has
+   * not reached fade: -1 is the embeddings, then each layer, then the output at the layer
+   * count.
    */
   setEmphasis(
     hover: ElementTarget | null,
     selected: ElementTarget | null,
     focusLayer: number | null,
+    progress: number | null = null,
   ): void {
     const level = (target: ElementTarget, layer: number | null) => {
       if (selected && sameTarget(target, selected)) return 2;
@@ -618,6 +663,12 @@ export class ArchitectureModel {
       if (selected && selected.layer === layer && layer !== null) {
         if (selected.kind === 'mlp' && (target.kind === 'mlp' || target.kind === 'mlp_matrix'))
           return 2;
+      }
+      if (progress !== null) {
+        const stage = this.stageOf(target.kind, layer);
+        if (stage === null) return 0;
+        if (stage === progress) return 2;
+        return stage > progress ? -1 : 0;
       }
       if (focusLayer !== null && layer !== focusLayer) return -1;
       return 0;
@@ -677,6 +728,7 @@ export class ArchitectureModel {
     if (this.normMesh.instanceColor) this.normMesh.instanceColor.needsUpdate = true;
 
     this.focusLayer = focusLayer;
+    this.progress = progress;
     this.applyLineFactors();
 
     for (const { mesh, kind } of this.planes) {
@@ -687,9 +739,18 @@ export class ArchitectureModel {
   }
 
   private applyLineFactors(): void {
-    const { focusLayer, layerLevels } = this;
+    const { focusLayer, layerLevels, progress } = this;
     const lineFactor = (layer: number) => {
-      const focus = focusLayer !== null && layer !== focusLayer ? 0.2 : 1;
+      const focus =
+        progress !== null
+          ? layer === progress
+            ? 1.8
+            : layer > progress
+              ? 0.15
+              : 1
+          : focusLayer !== null && layer !== focusLayer
+            ? 0.2
+            : 1;
       const level = layerLevels ? 0.15 + 1.6 * (layerLevels[layer] ?? 0) : 1;
       return focus * level;
     };

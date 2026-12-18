@@ -4,6 +4,7 @@ import {
   Color,
   Fog,
   GridHelper,
+  MathUtils,
   PerspectiveCamera,
   Raycaster,
   Scene,
@@ -30,6 +31,16 @@ export interface FitView {
   /** Camera distance as a multiple of the closest distance that shows the whole box. */
   margin?: number;
 }
+
+/** Pixels along each edge of the canvas that panels cover; the model frames in the rest. */
+export interface Insets {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+}
+
+const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
 export interface HologramOptions {
   container: HTMLElement;
@@ -59,6 +70,7 @@ export class Hologram {
   private disposed = false;
   /** The last framed box, refit on resize until the user moves the camera. */
   private framed: { box: Box3; view: Required<FitView> } | null = null;
+  private insets: Insets = NO_INSETS;
   private flight: {
     fromPosition: Vector3;
     toPosition: Vector3;
@@ -128,6 +140,7 @@ export class Hologram {
     const { clientWidth: width, clientHeight: height } = this.container;
     if (width === 0 || height === 0) return;
     this.camera.aspect = width / height;
+    this.applyViewOffset(width, height);
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
     this.renderer.domElement.style.width = `${width}px`;
@@ -135,6 +148,50 @@ export class Hologram {
     this.labels.setSize(width, height);
     if (this.framed) this.fit(this.framed.box, false, this.framed.view);
     this.requestRender();
+  }
+
+  /**
+   * Keeps the model clear of panels drawn over the canvas: the view centers in the
+   * uncovered area, and fitting sizes the model to it.
+   */
+  setInsets(insets: Insets): void {
+    const same =
+      insets.top === this.insets.top &&
+      insets.right === this.insets.right &&
+      insets.bottom === this.insets.bottom &&
+      insets.left === this.insets.left;
+    if (same) return;
+    this.insets = { ...insets };
+    const { clientWidth: width, clientHeight: height } = this.container;
+    if (width === 0 || height === 0) return;
+    this.applyViewOffset(width, height);
+    this.camera.updateProjectionMatrix();
+    if (this.framed) this.fit(this.framed.box, true, this.framed.view);
+    this.requestRender();
+  }
+
+  private applyViewOffset(width: number, height: number): void {
+    const { top, right, bottom, left } = this.insets;
+    if (!top && !right && !bottom && !left) {
+      this.camera.clearViewOffset();
+      return;
+    }
+    // Shifting the rendered window moves the point the camera looks at to the middle of
+    // the free area.
+    this.camera.setViewOffset(width, height, (right - left) / 2, (bottom - top) / 2, width, height);
+  }
+
+  /** The field of view and aspect of the area panels leave free. */
+  private freeView(): { fov: number; aspect: number } {
+    const { clientWidth: width, clientHeight: height } = this.container;
+    const { top, right, bottom, left } = this.insets;
+    const freeWidth = Math.max(80, width - left - right);
+    const freeHeight = Math.max(80, height - top - bottom);
+    if (!width || !height || (freeWidth === width && freeHeight === height)) {
+      return { fov: this.camera.fov, aspect: this.camera.aspect };
+    }
+    const tan = Math.tan(MathUtils.degToRad(this.camera.fov) / 2) * (freeHeight / height);
+    return { fov: MathUtils.radToDeg(2 * Math.atan(tan)), aspect: freeWidth / freeHeight };
   }
 
   /** Places the floor grid just below the given content. */
@@ -151,9 +208,9 @@ export class Hologram {
     };
     this.framed = { box: box.clone(), view: resolved };
     const center = box.getCenter(new Vector3());
+    const free = this.freeView();
     const distance =
-      resolved.margin *
-      fitDistance(box, resolved.direction, this.camera.up, this.camera.fov, this.camera.aspect);
+      resolved.margin * fitDistance(box, resolved.direction, this.camera.up, free.fov, free.aspect);
     if (this.scene.fog instanceof Fog) {
       this.scene.fog.near = distance * 0.7;
       this.scene.fog.far = distance * 1.7;
@@ -167,6 +224,14 @@ export class Hologram {
     const box = new Box3().setFromObject(object);
     this.fit(box, animate);
     return box.min.y;
+  }
+
+  /** Fits the camera to an object together with another box, such as a row of tokens. */
+  fitWith(object: Object3D, extra: Box3, animate = true): void {
+    object.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(object);
+    if (!extra.isEmpty()) box.union(extra);
+    this.fit(box, animate);
   }
 
   /** Flies to a point and looks at it from a fixed three-quarter angle. */
