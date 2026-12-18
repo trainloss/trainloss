@@ -20,7 +20,7 @@ const RELEASES: Release[] = [
     version: '0.1.0',
     title: 'Introducing TrainLoss',
     intro:
-      'TrainLoss is a desktop IDE for building, training and studying language models of 100 to 350 million parameters.',
+      'TrainLoss is the desktop workbench for machine learning workloads: training code, notebooks, training runs and views of the models they produce, in one app.',
     tags: ['Model views', 'Notebooks', 'Runs', 'Templates', 'Agent', 'Run targets'],
     changes: [
       'Model views: the architecture in 3D from config.json and safetensors headers, weights colored by head and unit, the tokenizer token by token, and inference layer by layer with next-token probabilities and attention maps.',

@@ -3,7 +3,7 @@ export const SITE = {
   /** The address the site is published at. Used for link previews and canonical URLs. */
   url: 'https://trainloss.com',
   description:
-    'TrainLoss is a desktop IDE for building and studying language models of 100 to 350 million parameters.',
+    'TrainLoss is the desktop workbench for your machine learning workloads, from experiments on your own computer to training runs on cloud GPUs and clusters.',
   /**
    * The public source repository, such as https://github.com/<owner>/trainloss. Links to
    * the source code and releases appear once it is set.

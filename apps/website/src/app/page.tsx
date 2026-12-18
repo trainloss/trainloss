@@ -90,11 +90,10 @@ export default function Home() {
     <>
       <section className="hero">
         <div className="wrap">
-          <h1>TrainLoss is the desktop IDE for training and studying small language models.</h1>
+          <h1>TrainLoss is the desktop workbench for your machine learning workloads.</h1>
           <p className="hero-lede">
-            Write the training code, follow each run as it trains, and inspect the model it
-            produces: architecture, weights, tokenizer and predictions. Built for models of 100 to
-            350 million parameters.
+            Write the training code, follow every run and inspect the models it produces, from quick
+            experiments on your own computer to long training runs on cloud GPUs and clusters.
           </p>
           <div className="hero-ctas">
             <Link href="/download/" className="btn btn-big">

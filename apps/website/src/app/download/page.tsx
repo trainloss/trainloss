@@ -29,7 +29,7 @@ const NEEDS = [
   },
   {
     title: 'A GPU, for training',
-    text: 'The model views work without a GPU, and inference uses an NVIDIA GPU when PyTorch finds one. Training a model of 100 to 350 million parameters needs a GPU that PyTorch supports, on this computer or on a run target.',
+    text: 'The model views work without a GPU, and inference uses an NVIDIA GPU when PyTorch finds one. For training, use a GPU that PyTorch supports, on this computer or on a run target.',
   },
   {
     title: 'An API key, for the agent',

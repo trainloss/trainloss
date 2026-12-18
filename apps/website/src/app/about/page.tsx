@@ -6,21 +6,21 @@ import { SITE } from '@/lib/site';
 export const metadata: Metadata = {
   title: 'About',
   description:
-    'TrainLoss is an open-source desktop IDE for building, training and studying language models of 100 to 350 million parameters.',
+    'TrainLoss is the open-source desktop workbench for your machine learning workloads.',
 };
 
 export default function AboutPage() {
   return (
     <div className="wrap narrow page">
       <PageHead title="About TrainLoss">
-        TrainLoss is a desktop IDE for building, training and studying language models of 100 to 350
-        million parameters.
+        TrainLoss is the desktop workbench for your machine learning workloads.
       </PageHead>
       <div className="prose">
         <p>
-          A model of this size trains on a single consumer GPU and is small enough to look at layer
-          by layer. TrainLoss puts the steps of that work in one window: the code that defines and
-          trains a model, the charts of its runs and views of the model itself.
+          Machine learning work is usually spread across separate tools: an editor for the training
+          code, notebooks for experiments, a dashboard for runs and scripts to inspect a checkpoint.
+          TrainLoss puts that work in one window on your own computer, and runs training on cloud
+          GPUs and clusters when a job needs more than your computer has.
         </p>
 
         <h2>The product</h2>

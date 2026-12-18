@@ -1,6 +1,6 @@
 # TrainLoss
 
-TrainLoss is a desktop IDE for building and studying language models of 100 to 350 million parameters. It runs on Windows and Linux.
+TrainLoss is the desktop workbench for machine learning workloads, from experiments on your own computer to training runs on cloud GPUs and clusters. It runs on Windows and Linux.
 
 ![The Inference view running SmolLM2-135M on the prompt "The capital of France is", with the next-token probabilities beside a 3D model of its 30 layers](apps/website/public/shots/inference.webp)
 
