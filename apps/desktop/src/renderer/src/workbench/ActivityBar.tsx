@@ -1,4 +1,14 @@
-import { Activity, Boxes, Database, Files, MessageSquare, Settings } from 'lucide-react';
+import {
+  Activity,
+  Boxes,
+  Database,
+  Files,
+  MessageSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings,
+} from 'lucide-react';
+import { formatBinding } from '../commands/keybindings';
 import { useEditors } from '../state/editors';
 import { useLayout, type SideView } from '../state/layout';
 import { IconButton } from '../ui/IconButton';
@@ -16,12 +26,28 @@ export function ActivityBar() {
   const sideVisible = useLayout((state) => state.sideVisible);
   const agentVisible = useLayout((state) => state.agentVisible);
   const showSideView = useLayout((state) => state.showSideView);
+  const toggleSide = useLayout((state) => state.toggleSide);
   const toggleAgent = useLayout((state) => state.toggleAgent);
   const openEditor = useEditors((state) => state.open);
 
   return (
     <nav className={styles.bar} aria-label="Views">
       <div className={styles.group}>
+        <IconButton
+          label={`${sideVisible ? 'Hide' : 'Show'} the side bar (${formatBinding('Mod+B')})`}
+          size="lg"
+          aria-pressed={sideVisible}
+          aria-controls="side-bar"
+          className={styles.toggle}
+          onClick={toggleSide}
+        >
+          {sideVisible ? (
+            <PanelLeftClose size={19} strokeWidth={1.6} />
+          ) : (
+            <PanelLeftOpen size={19} strokeWidth={1.6} />
+          )}
+        </IconButton>
+        <span className={styles.rule} aria-hidden="true" />
         {VIEWS.map(({ id, label, icon: Icon }) => {
           const active = sideVisible && sideView === id;
           return (

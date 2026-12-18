@@ -39,19 +39,25 @@ export function Workbench() {
       <TitleBar title={workspaceName ?? 'TrainLoss'} />
       <div className={styles.main}>
         <ActivityBar />
+        {/* The side bar stays mounted and slides out of view, so it keeps its scroll and state. */}
+        <div
+          id="side-bar"
+          className={styles.side}
+          data-collapsed={!sideVisible || undefined}
+          style={{ width: sideWidth, marginLeft: sideVisible ? 0 : -sideWidth }}
+          aria-hidden={!sideVisible}
+          inert={!sideVisible}
+        >
+          <SideBar />
+        </div>
         {sideVisible ? (
-          <>
-            <div className={styles.side} style={{ width: sideWidth }}>
-              <SideBar />
-            </div>
-            <Splitter
-              orientation="vertical"
-              size={sideWidth}
-              direction={1}
-              onResize={setSideWidth}
-              label="Resize side bar"
-            />
-          </>
+          <Splitter
+            orientation="vertical"
+            size={sideWidth}
+            direction={1}
+            onResize={setSideWidth}
+            label="Resize side bar"
+          />
         ) : null}
         <div className={styles.center}>
           <div className={styles.editors}>
