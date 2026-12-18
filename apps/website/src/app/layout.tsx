@@ -3,13 +3,14 @@ import type { ReactNode } from 'react';
 import { SiteFooter } from '@/components/SiteFooter';
 import { SiteHeader } from '@/components/SiteHeader';
 import { SITE } from '@/lib/site';
+import { THEME_SCRIPT } from '@/lib/theme';
 import './globals.css';
 
 export const metadata: Metadata = {
   // Link previews need absolute image addresses, so the image is added once the address is set.
   ...(SITE.url ? { metadataBase: new URL(SITE.url) } : {}),
   title: {
-    default: `${SITE.name}, a desktop IDE for small language models`,
+    default: `${SITE.name}: watch the loss fall`,
     template: `%s | ${SITE.name}`,
   },
   description: SITE.description,
@@ -39,7 +40,17 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <link
+          rel="preload"
+          href="/fonts/InterVariable.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
+      </head>
       <body>
         <a href="#main" className="skip">
           Skip to content

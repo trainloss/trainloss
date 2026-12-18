@@ -1,17 +1,15 @@
 import Link from 'next/link';
 import { SITE } from '@/lib/site';
-import { Logo } from './Logo';
+import { Wordmark } from './Logo';
+import { ThemeToggle } from './ThemeToggle';
 
 export function SiteFooter() {
   return (
     <footer className="site-foot">
       <div className="wrap">
         <div className="foot-grid">
-          <div>
-            <Link href="/" className="brand">
-              <Logo />
-              {SITE.name}
-            </Link>
+          <div className="foot-brand">
+            <Wordmark />
           </div>
           <div>
             <h4>Product</h4>
@@ -29,6 +27,12 @@ export function SiteFooter() {
             <ul>
               <li>
                 <Link href="/docs/">Docs</Link>
+              </li>
+              <li>
+                <Link href="/docs/getting-started/">Getting started</Link>
+              </li>
+              <li>
+                <Link href="/docs/run-targets/">Run targets</Link>
               </li>
               <li>
                 <Link href="/docs/extending/">Extending</Link>
@@ -52,7 +56,10 @@ export function SiteFooter() {
             </ul>
           </div>
         </div>
-        <p className="foot-base">{SITE.copyright}</p>
+        <div className="foot-base">
+          <p>{SITE.copyright}</p>
+          <ThemeToggle />
+        </div>
       </div>
     </footer>
   );
