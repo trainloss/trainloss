@@ -530,13 +530,13 @@ export function ArchitectureCanvas({
         )}
       </div>
       {mode === 'weights' && !noWebGL ? (
-        <div className={styles.legend} aria-label="Color scales">
+        <div className={styles.legend} aria-label="Color scales" data-keep-clear>
           <Ramp label="Head weight norm" tone="head" low="Low" high="High" />
           <Ramp label="MLP unit weight norm" tone="mlp" low="Low" high="High" />
         </div>
       ) : null}
       {mode === 'pass' && inference && !noWebGL ? (
-        <div className={styles.legend} aria-label="Color scale">
+        <div className={styles.legend} aria-label="Color scale" data-keep-clear>
           <Ramp
             label={HEAD_METRICS.find((entry) => entry.id === inference.metric)?.scale ?? ''}
             tone="head"

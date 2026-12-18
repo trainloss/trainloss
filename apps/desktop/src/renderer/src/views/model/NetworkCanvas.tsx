@@ -304,7 +304,11 @@ export function NetworkCanvas({
           </IconButton>
         )}
       </div>
-      {legend && !noWebGL ? <div className={styles.legend}>{legend}</div> : null}
+      {legend && !noWebGL ? (
+        <div className={styles.legend} data-keep-clear>
+          {legend}
+        </div>
+      ) : null}
     </div>
   );
 }

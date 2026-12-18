@@ -9,6 +9,7 @@ import { formatBytes } from '../describe';
 import { lensAt, loadAttention, percent, type InferenceTrace } from '../inference';
 import { InstallButton } from '../InstallButton';
 import { absMax, cssColor, diverging, formatValue } from '../network/colors';
+import { AttentionMatrix } from '../network/viz';
 import styles from '../SceneNote.module.css';
 import {
   embedCalc,
@@ -47,7 +48,7 @@ function useShares(
   layer: number | null,
   position: number | null,
   head: number | null,
-): AttentionShares | null {
+): { attention: AttentionShares; matrix: Float32Array } | null {
   const [state, setState] = useState<{ key: string; maps: Float32Array[] } | null>(null);
   const key = trace && layer !== null ? `${trace.id}:${layer}` : null;
   useEffect(() => {
@@ -69,11 +70,15 @@ function useShares(
     const rows =
       head !== null && state.maps[head] ? [state.maps[head]] : state.maps.filter(Boolean);
     if (!rows.length) return null;
+    // Every token's shares, from the one head or averaged over all of them.
+    const matrix = new Float32Array(count * count);
+    for (const map of rows)
+      for (let i = 0; i < matrix.length; i += 1) matrix[i]! += (map[i] ?? 0) / rows.length;
     const shares = trace.tokens.map((token, index) => ({
       text: token.text,
-      share: rows.reduce((sum, map) => sum + (map[position * count + index] ?? 0), 0) / rows.length,
+      share: matrix[position * count + index]!,
     }));
-    return { shares, head: head !== null && state.maps[head] ? head : null };
+    return { attention: { shares, head: rows.length === 1 ? head : null }, matrix };
   }, [trace, position, state, key, head]);
 }
 
@@ -113,7 +118,7 @@ export function TransformerPassNote({
   const selectedHead =
     selected?.kind === 'head' && selected.layer === layer ? (selected.index ?? null) : null;
   const tokenPick = pick?.kind === 'token' ? pick.position : null;
-  const shares = useShares(trace, layer, tokenPick, selectedHead);
+  const attention = useShares(trace, layer, tokenPick, selectedHead);
   const root = useRef<HTMLDivElement>(null);
   useKeepInView(root, pick !== null);
 
@@ -171,7 +176,7 @@ export function TransformerPassNote({
   let title: string;
   let explain: string;
   let body: ReactNode;
-  let calc: { title: string; subtitle: string; lines: CalcLine[] } | null = null;
+  let calc: { title: string; subtitle: string; lines: CalcLine[]; extra?: ReactNode } | null = null;
 
   const chips = (value: (at: number) => ReactNode, sub?: (at: number) => ReactNode) => (
     <div className={styles.chips} role="group" aria-label="Tokens">
@@ -233,12 +238,32 @@ export function TransformerPassNote({
           }
         : undefined,
     );
-    if (position !== null)
+    if (position !== null) {
+      const labels = trace.tokens.map((token) => visibleText(token.text));
       calc = {
         title: `${visibleText(trace.tokens[position]!.text)} through layer ${step.layer + 1}`,
         subtitle: selectedHead !== null ? `Head ${selectedHead + 1} selected` : 'Layer',
-        lines: layerCalc(trace, step.layer, position, spec, shares),
+        lines: layerCalc(trace, step.layer, position, spec, attention?.attention ?? null),
+        extra: attention ? (
+          <div className={styles.figure}>
+            <p className={styles.hint}>
+              {attention.attention.head === null
+                ? `The shares each token takes of the others, averaged over the ${trace.headCount} heads. Select a head in the view to see its own.`
+                : `The shares each token takes of the others in head ${attention.attention.head + 1}.`}{' '}
+              Click a row to follow that token.
+            </p>
+            <AttentionMatrix
+              values={attention.matrix}
+              queries={labels}
+              keys={labels}
+              size={Math.min(300, count * 30)}
+              selected={position}
+              onPick={(query) => setPick({ kind: 'token', position: query })}
+            />
+          </div>
+        ) : null,
       };
+    }
   } else {
     const next = (trace.next ?? []).slice(0, SHOWN_PREDICTIONS);
     const top = next[0]?.prob || 1;
@@ -284,7 +309,9 @@ export function TransformerPassNote({
             subtitle={calc.subtitle}
             lines={calc.lines}
             onClose={() => setPick(null)}
-          />
+          >
+            {calc.extra}
+          </CalcPanel>
         </div>
       ) : null}
     </div>
