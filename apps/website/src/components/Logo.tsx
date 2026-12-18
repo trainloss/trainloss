@@ -1,4 +1,4 @@
-/** The TrainLoss mark: the frame of a cube. */
+/** The TrainLoss mark: a loss curve falling toward its floor on a pair of axes. */
 export function Logo() {
   return (
     <svg
@@ -10,8 +10,8 @@ export function Logo() {
       strokeLinecap="round"
       aria-hidden="true"
     >
-      <path d="M12 2.5 20.5 7.25v9.5L12 21.5l-8.5-4.75v-9.5Z" />
-      <path d="M12 12 20.5 7.25M12 12 3.5 7.25M12 12v9.5" />
+      <path d="M3.5 3v17.5H21" />
+      <path d="M7 5.5c1 5.6 3 8.9 6.3 10.3 2 .9 4.4 1.1 7.2 1.1" />
     </svg>
   );
 }
