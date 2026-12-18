@@ -22,6 +22,8 @@ export function Workbench() {
   const panelHeight = useLayout((state) => state.panelHeight);
   const setPanelHeight = useLayout((state) => state.setPanelHeight);
   const agentVisible = useLayout((state) => state.agentVisible);
+  // An open model shows the agent in its own side panel, as a tab.
+  const agentDocked = useLayout((state) => state.agentDocks > 0);
   const agentWidth = useLayout((state) => state.agentWidth);
   const setAgentWidth = useLayout((state) => state.setAgentWidth);
   const workspaceName = useWorkspace((state) => state.workspace?.name);
@@ -78,7 +80,7 @@ export function Workbench() {
             </>
           ) : null}
         </div>
-        {agentVisible ? (
+        {agentVisible && !agentDocked ? (
           <>
             <Splitter
               orientation="vertical"
