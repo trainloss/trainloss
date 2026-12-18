@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { analyzeNetwork, NETWORK_LANDMARKS } from '../src';
 import { npyBytes, readSafetensors, safetensorsBytes } from '../src/codegen/files';
+import { ADAPT_SOURCE } from '../src/codegen/adapt-source';
 import { notebookJson } from '../src/codegen/notebook';
 import { className, generateModel } from '../src/codegen/pytorch';
 import { transformerCode, transformerNotebookJson } from '../src/codegen/transformers';
@@ -120,7 +121,16 @@ describe('Python fixtures', () => {
 });
 
 describe('transformer code', () => {
-  it('loads the checkpoint, or an untrained copy with edited settings, and ablates it', () => {
+  it('carries the engine’s weight carry-over, unchanged', () => {
+    const engine = readFileSync(
+      join(__dirname, '..', '..', '..', 'python', 'src', 'trainloss_engine', 'adapt.py'),
+      'utf8',
+    ).replace(/\r\n/g, '\n');
+    // Run `pnpm --filter @trainloss/models sync:adapt` after changing adapt.py.
+    expect(ADAPT_SOURCE).toBe(engine);
+  });
+
+  it('loads the checkpoint, or an edited copy started from its weights, and ablates it', () => {
     const plan = {
       title: 'GPT-2',
       reference: 'openai-community/gpt2',
@@ -135,7 +145,15 @@ describe('transformer code', () => {
     const code = transformerCode(plan);
     expect(code).toContain('config.n_layer = 4');
     expect(code).toContain('config.tie_word_embeddings = False');
-    expect(code).toContain('AutoModelForCausalLM.from_config(config, attn_implementation="eager")');
+    expect(code).toContain(
+      'AutoModelForCausalLM.from_config(config, attn_implementation="eager", dtype=trained.dtype)',
+    );
+    expect(code).toContain('report = adapt_weights(');
+    expect(code).toContain('def adapt_weights(');
+    expect(code).not.toContain('from __future__');
+    // find_layers is defined once, with the carry-over, and used by the ablations too.
+    expect(code.split('def find_layers(').length).toBe(2);
+    expect(code.indexOf('def find_layers(')).toBeLessThan(code.indexOf('report = adapt_weights('));
     expect(code).toContain('for index in [2]:');
     expect(code).toContain('for index, heads in {1: [0, 3]}.items():');
     const untouched = transformerCode({
@@ -147,6 +165,9 @@ describe('transformer code', () => {
       'AutoModelForCausalLM.from_pretrained(REFERENCE, attn_implementation="eager")',
     );
     expect(untouched).not.toContain('def skip_layer');
+    expect(untouched).not.toContain('adapt_weights');
+    const ablatedOnly = transformerCode({ ...plan, overrides: {} });
+    expect(ablatedOnly.split('def find_layers(').length).toBe(2);
     const notebook = JSON.parse(transformerNotebookJson(plan)) as {
       nbformat: number;
       cells: { source: string[] }[];

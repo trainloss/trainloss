@@ -1,9 +1,10 @@
+import { ADAPT_SOURCE } from './adapt-source';
 import { notebookCell as cell, notebookDocument, type NotebookCell } from './notebook';
 
 /**
- * Code for a Hugging Face transformer as the model view has it: the checkpoint, or an
- * untrained copy with edited settings, with the same layer skips and silenced heads the
- * app's trace used.
+ * Code for a Hugging Face transformer as the model view has it: the checkpoint, or a copy
+ * with edited settings that starts from the checkpoint's weights, with the same layer
+ * skips and silenced heads the app's trace used.
  */
 
 export interface TransformerCodePlan {
@@ -48,28 +49,62 @@ function hasAblations(plan: TransformerCodePlan): boolean {
   );
 }
 
+const FIND_LAYERS = `def find_layers(model, count):
+    """The module list that holds the transformer blocks."""
+    for module in model.modules():
+        if isinstance(module, torch.nn.ModuleList) and len(module) == count:
+            return module
+    raise ValueError("Could not find the model's layers")`;
+
+function edited(plan: TransformerCodePlan): boolean {
+  return Object.keys(plan.overrides).length > 0;
+}
+
+/**
+ * The engine's carry-over as a notebook cell. Its future import is dropped: it only works
+ * at the top of a file, and the notebook also runs as one script.
+ */
+function adaptCode(): string {
+  const source = ADAPT_SOURCE.replace(/^from __future__ import annotations\n\n/m, '').trimEnd();
+  return `import torch\n\n\n${FIND_LAYERS}\n\n\n${source}`;
+}
+
 function loadCode(plan: TransformerCodePlan): string {
   const modelClass = plan.causal ? 'AutoModelForCausalLM' : 'AutoModel';
   const revision = plan.revision ? `, revision=${JSON.stringify(plan.revision)}` : '';
+  const overrides = Object.entries(plan.overrides);
   const lines = [
+    ...(overrides.length ? ['import copy'] : []),
     'import torch',
-    `from transformers import AutoConfig, ${modelClass}, AutoTokenizer`,
+    `from transformers import ${modelClass}, AutoTokenizer`,
     '',
     `REFERENCE = ${JSON.stringify(plan.reference)}`,
     'device = "cuda" if torch.cuda.is_available() else "cpu"',
     '',
     `tokenizer = AutoTokenizer.from_pretrained(REFERENCE${revision})`,
   ];
-  const overrides = Object.entries(plan.overrides);
   if (overrides.length) {
     lines.push(
-      `config = AutoConfig.from_pretrained(REFERENCE${revision})`,
+      `trained = ${modelClass}.from_pretrained(REFERENCE${revision}, attn_implementation="eager")`,
+      'config = copy.deepcopy(trained.config)',
       '# Settings changed in TrainLoss',
       ...overrides.map(([key, value]) => `config.${key} = ${pythonValue(value)}`),
       '',
-      '# The edited layers have no trained weights, so the model starts untrained.',
+      '# The edited model starts from the checkpoint’s weights, as in the app.',
       'torch.manual_seed(0)',
-      `model = ${modelClass}.from_config(config, attn_implementation="eager")`,
+      `model = ${modelClass}.from_config(config, attn_implementation="eager", dtype=trained.dtype)`,
+      'report = adapt_weights(',
+      '    model,',
+      '    find_layers(model, config.num_hidden_layers),',
+      '    trained,',
+      '    find_layers(trained, trained.config.num_hidden_layers),',
+      '    config,',
+      '    trained.config,',
+      ')',
+      'print(f"{report.copied} tensors copied, {report.reshaped} reshaped, {report.fresh} new")',
+      'for note in report.notes:',
+      '    print(note)',
+      'del trained',
     );
   } else {
     lines.push(
@@ -88,15 +123,8 @@ function ablationCode(plan: TransformerCodePlan): string {
   const heads = Object.entries(plan.ablations.heads)
     .filter(([, list]) => list.length)
     .map(([layer, list]) => `${layer}: ${pythonValue(list.slice().sort((a, b) => a - b))}`);
-  return `def find_layers(model, count):
-    """The module list that holds the transformer blocks."""
-    for module in model.modules():
-        if isinstance(module, torch.nn.ModuleList) and len(module) == count:
-            return module
-    raise ValueError("Could not find the model's layers")
-
-
-ATTENTION_OUTPUTS = ("o_proj", "out_proj", "attn.c_proj", "attention.dense", "attention.output.dense")
+  // An edited model's notebook defines find_layers with the carry-over.
+  return `${edited(plan) ? '' : `${FIND_LAYERS}\n\n\n`}ATTENTION_OUTPUTS = ("o_proj", "out_proj", "attn.c_proj", "attention.dense", "attention.output.dense")
 
 
 def attention_output(layer):
@@ -176,7 +204,8 @@ print(tokenizer.decode(generated[0], skip_special_tokens=True))`;
 }
 
 function trainingCode(plan: TransformerCodePlan): string {
-  const rate = Object.keys(plan.overrides).length ? '3e-4' : '2e-5';
+  // Parts an edit added start with their outputs at zero and have more to learn.
+  const rate = edited(plan) ? '1e-4' : '2e-5';
   return `# One example per line in train.txt, next to this notebook.
 lines = [line for line in open("train.txt", encoding="utf-8").read().splitlines() if line.strip()]
 if tokenizer.pad_token is None:
@@ -202,15 +231,25 @@ function cells(plan: TransformerCodePlan): NotebookCell[] {
   const intro = [
     `# ${plan.title}`,
     '',
-    Object.keys(plan.overrides).length
-      ? 'Written by TrainLoss from the model view. It builds the model from the checkpoint’s configuration with the settings changed below. Those layers have no trained weights, so it starts untrained, as it did in the app.'
+    edited(plan)
+      ? 'Written by TrainLoss from the model view. It builds the model with the settings changed below and starts it from the checkpoint’s trained weights, as the app does: tensors that keep their shape are copied, added layers, heads and units copy trained ones with the weights that write into the stream set to zero, and removed ones are dropped.'
       : 'Written by TrainLoss from the model view. It loads the checkpoint the app ran.',
   ];
   if (plan.changes.length)
     intro.push('', '**Changed settings:**', '', ...plan.changes.map((line) => `- ${line}`));
   if (plan.ablationLines.length)
     intro.push('', '**Ablations:**', '', ...plan.ablationLines.map((line) => `- ${line}`));
-  const list: NotebookCell[] = [cell('markdown', intro.join('\n')), cell('code', loadCode(plan))];
+  const list: NotebookCell[] = [cell('markdown', intro.join('\n'))];
+  if (edited(plan)) {
+    list.push(
+      cell(
+        'markdown',
+        '## Carrying the trained weights over\n\nThe code TrainLoss runs to start an edited model from the checkpoint.',
+      ),
+      cell('code', adaptCode()),
+    );
+  }
+  list.push(cell('code', loadCode(plan)));
   if (hasAblations(plan)) {
     list.push(
       cell(

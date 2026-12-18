@@ -110,11 +110,11 @@ export function TransformerExport({
       onNotebook={() => void createNotebook()}
       rows={[
         ['Loads', reference ?? 'Reading the model…'],
-        ['Weights', edited ? 'Untrained' : 'Checkpoint'],
+        ['Weights', edited ? 'Checkpoint, carried over' : 'Checkpoint'],
       ]}
       notebook={[
         edited
-          ? 'Builds the model from the checkpoint’s configuration with your changed settings, untrained.'
+          ? 'Builds the model with your changed settings and starts it from the checkpoint’s trained weights, as the app does.'
           : 'Loads the checkpoint and its tokenizer.',
         ...(ablationLines.length
           ? ['Adds hooks that skip layers and switch off heads, as in the app.']

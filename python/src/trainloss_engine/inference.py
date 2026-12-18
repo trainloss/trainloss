@@ -11,8 +11,9 @@ A trace runs the model once with hooks on each layer and returns:
 
 A trace can ablate the model: skip whole layers (each passes its input through) and
 switch off attention heads (their share of the output projection's input is zeroed). It
-can also run an edited configuration with fresh, untrained weights, keeping the
-checkpoint's tokenizer.
+can also run an edited configuration, keeping the checkpoint's tokenizer. The edited
+model starts from the checkpoint's trained weights, as `adapt` describes, and the trace
+says whether it still predicts what the checkpoint does.
 
 torch and transformers are imported on the first call, so the engine stays small until a
 trace is requested. One model stays loaded until another is traced or `inference.unload`
@@ -21,6 +22,7 @@ is called.
 
 from __future__ import annotations
 
+import copy
 import gc
 import importlib.util
 import json
@@ -35,6 +37,12 @@ from .rpc import INVALID_PARAMS, EngineError, MissingDependency, method
 MAX_TOKENS = 128
 LENS_TOP = 5
 NEXT_TOP = 10
+# How many of each vector's numbers a trace returns, to write the arithmetic out with.
+SAMPLE_DIMS = 12
+# Names layers give their attention part, and the norm that reads the stream after
+# attention in pre-norm blocks.
+ATTENTION_PARTS = ("self_attn", "attn", "attention")
+MID_NORMS = ("post_attention_layernorm", "ln_2", "final_layer_norm")
 REQUIRED = ("numpy", "torch", "transformers")
 
 # Where common architectures keep the norm applied before the output embedding.
@@ -59,6 +67,16 @@ class Loaded:
     heads: int
     causal: bool
     dtype: str
+    # For an edited model: how its weights came from the checkpoint's.
+    adaptation: dict[str, Any] | None = None
+
+
+@dataclass
+class Parts:
+    """What each layer adds to the stream, split into its attention and MLP parts."""
+
+    attention: Any  # [layers, tokens, hidden], or None when the split is unknown
+    mlp: Any
 
 
 @dataclass
@@ -256,23 +274,40 @@ def _load(source: dict[str, Any], edited: dict[str, Any] | None = None) -> Loade
     causal = any(name.endswith(("ForCausalLM", "LMHeadModel")) for name in architectures)
     model_class = transformers.AutoModelForCausalLM if causal else transformers.AutoModel
     device = "cuda" if torch.cuda.is_available() else "cpu"
+    dtype = run_dtype(stored_dtype(config), device)
+    tokenizer = transformers.AutoTokenizer.from_pretrained(reference, **options)
+    # Eager attention is the implementation that can return attention weights.
+    trained = model_class.from_pretrained(
+        reference, dtype=getattr(torch, dtype), attn_implementation="eager", **options
+    )
+    adaptation: dict[str, Any] | None = None
     if edited:
-        # An edited architecture has no trained weights: start from a fresh model.
+        from .adapt import adapt_weights
+
+        original_config = copy.deepcopy(config)
         for name, value in edited.items():
             if name != "model_type":
                 setattr(config, name, value)
         config.architectures = architectures
-        dtype = "float32"
         torch.manual_seed(0)
-        model = model_class.from_config(config, attn_implementation="eager")  # type: ignore[no-untyped-call]
-    else:
-        dtype = run_dtype(stored_dtype(config), device)
-        # Eager attention is the implementation that can return attention weights.
-        model = model_class.from_pretrained(
-            reference, dtype=getattr(torch, dtype), attn_implementation="eager", **options
+        model = model_class.from_config(  # type: ignore[no-untyped-call]
+            config, attn_implementation="eager", dtype=getattr(torch, dtype)
         )
+        report = adapt_weights(
+            model,
+            find_layers(model, config.num_hidden_layers),
+            trained,
+            find_layers(trained, original_config.num_hidden_layers),
+            config,
+            original_config,
+        )
+        adaptation = report.as_dict()
+        adaptation["sameAsCheckpoint"] = _same_predictions(model, trained, tokenizer)
+        del trained
+        gc.collect()
+    else:
+        model = trained
     model.to(device).eval()
-    tokenizer = transformers.AutoTokenizer.from_pretrained(reference, **options)
     layers = find_layers(model, config.num_hidden_layers)
     _loaded = Loaded(
         key=key,
@@ -283,14 +318,150 @@ def _load(source: dict[str, Any], edited: dict[str, Any] | None = None) -> Loade
         heads=config.num_attention_heads,
         causal=causal,
         dtype=dtype,
+        adaptation=adaptation,
     )
     return _loaded
 
 
+PROBE = "The quick brown fox jumps over the lazy dog because it"
+
+
+def _same_predictions(edited: Any, trained: Any, tokenizer: Any) -> bool:
+    """Whether an edited model gives the checkpoint's next-token probabilities on a probe
+    text, to within rounding."""
+    import torch
+
+    ids = tokenizer(PROBE)["input_ids"][:32]
+    vocab = min(
+        edited.get_input_embeddings().num_embeddings,
+        trained.get_input_embeddings().num_embeddings,
+    )
+    if not ids or max(ids) >= vocab:
+        return False
+    tensor = torch.tensor([ids])
+    with torch.inference_mode():
+        a = edited.eval()(input_ids=tensor)
+        b = trained.eval()(input_ids=tensor)
+    first = getattr(a, "logits", None)
+    second = getattr(b, "logits", None)
+    if first is None or second is None:
+        first = getattr(a, "last_hidden_state", None)
+        second = getattr(b, "last_hidden_state", None)
+    if first is None or second is None or first.shape[-1] != second.shape[-1]:
+        return False
+    if getattr(a, "logits", None) is not None:
+        first = first.float().log_softmax(-1)
+        second = second.float().log_softmax(-1)
+    gap = (first.float() - second.float()).abs().max().item()
+    return bool(gap < 2e-2)
+
+
+def _first(output: Any) -> Any:
+    return output[0] if isinstance(output, (tuple, list)) else output
+
+
+def _part_hooks(loaded: Loaded) -> tuple[list[Any], dict[str, list[Any]], str]:
+    """Hooks that record each layer's attention output, MLP output and middle stream.
+
+    Returns the handles, the recorded values and how the blocks add their parts:
+    "parallel" when attention and the MLP read the same input (GPT-NeoX, GPT-J),
+    "normalized" when each part's output is normalized before it is added (OLMo 2), and
+    "sequential" otherwise.
+    """
+    count = len(loaded.layers)
+    seen: dict[str, list[Any]] = {
+        "attention": [None] * count,
+        "mlp": [None] * count,
+        "middle": [None] * count,
+    }
+    config = loaded.model.config
+    parallel = bool(getattr(config, "use_parallel_residual", False)) or (
+        getattr(config, "model_type", "") == "gptj"
+    )
+    normalized = any(hasattr(layer, "post_feedforward_layernorm") for layer in loaded.layers)
+    style = "parallel" if parallel else "normalized" if normalized else "sequential"
+    handles: list[Any] = []
+    for index, layer in enumerate(loaded.layers):
+
+        def keep(name: str, index: int = index) -> Any:
+            def hook(_module: Any, _args: Any, output: Any) -> None:
+                seen[name][index] = _first(output)
+
+            return hook
+
+        def keep_input(index: int = index) -> Any:
+            def hook(_module: Any, args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
+                seen["middle"][index] = args[0] if args else kwargs.get("hidden_states")
+
+            return hook
+
+        attention = next((getattr(layer, n) for n in ATTENTION_PARTS if hasattr(layer, n)), None)
+        mlp = getattr(layer, "mlp", None)
+        if attention is not None:
+            handles.append(attention.register_forward_hook(keep("attention")))
+        if mlp is not None:
+            handles.append(mlp.register_forward_hook(keep("mlp")))
+        # OLMo 2 normalizes each part's output, so its MLP reads the stream itself.
+        middle = (
+            mlp
+            if hasattr(layer, "post_feedforward_layernorm")
+            else next((getattr(layer, n) for n in MID_NORMS if hasattr(layer, n)), None)
+        )
+        if middle is not None and not parallel:
+            handles.append(middle.register_forward_pre_hook(keep_input(), with_kwargs=True))
+    return handles, seen, style
+
+
+def split_parts(states: Any, seen: dict[str, list[Any]], style: str) -> Parts:
+    """Splits each layer's change to the stream into what attention and the MLP added.
+
+    Where the blocks run in parallel, the two outputs are what they add. Otherwise the
+    stream between the two parts is recorded: attention added the difference from the
+    layer's input, and the MLP the rest. The split is kept only when it adds up and, in
+    pre-norm blocks, attention's share points the way its own output does. That rules out
+    blocks that normalize after adding (BERT, GPT-1), where no such split exists.
+    """
+    import torch
+
+    count = states.shape[0] - 1
+    attention: list[Any] = []
+    mlp: list[Any] = []
+    for index in range(count):
+        before, after = states[index].float(), states[index + 1].float()
+        out = seen["attention"][index]
+        out = out[0].float() if out is not None else None
+        if style == "parallel":
+            part = seen["mlp"][index]
+            if out is None or part is None:
+                return Parts(None, None)
+            added_attention, added_mlp = out, part[0].float()
+        else:
+            middle = seen["middle"][index]
+            if middle is None:
+                return Parts(None, None)
+            middle = middle[0].float()
+            added_attention, added_mlp = middle - before, after - middle
+            # OLMo 2 adds a normalized copy of attention's output, so only the other
+            # blocks can be checked against it. Direction rather than size is compared:
+            # in 16-bit models the stream is rounded after each addition.
+            if out is not None and style == "sequential":
+                similarity = torch.nn.functional.cosine_similarity(
+                    added_attention.flatten(), out.flatten(), dim=0
+                )
+                if similarity < 0.9:
+                    return Parts(None, None)
+        total = (before + added_attention + added_mlp - after).norm()
+        if total > 0.02 * after.norm().clamp_min(1e-6):
+            return Parts(None, None)
+        attention.append(added_attention)
+        mlp.append(added_mlp)
+    return Parts(torch.stack(attention), torch.stack(mlp))
+
+
 def _capture(
     loaded: Loaded, input_ids: Any, ablate: dict[str, Any] | None = None
-) -> tuple[Any, Any, Any]:
-    """Runs the model and returns residual states, attention weights and logits."""
+) -> tuple[Any, Any, Any, Parts]:
+    """Runs the model and returns residual states, attention weights, logits and parts."""
     import torch
 
     states: list[Any] = [None] * (len(loaded.layers) + 1)
@@ -309,6 +480,8 @@ def _capture(
     handles = _ablation_hooks(loaded, ablate)
     handles.append(loaded.layers[0].register_forward_pre_hook(before_first, with_kwargs=True))
     handles += [layer.register_forward_hook(after(i)) for i, layer in enumerate(loaded.layers)]
+    part_handles, seen, style = _part_hooks(loaded)
+    handles += part_handles
     try:
         with torch.inference_mode():
             outputs = loaded.model(input_ids=input_ids, output_attentions=True)
@@ -321,7 +494,10 @@ def _capture(
     residual = torch.stack([state[0] for state in states])
     attention = torch.stack([weights[0].float() for weights in outputs.attentions])
     logits = outputs.logits[0].float() if loaded.causal else None
-    return residual, attention, logits
+    # A skipped layer passes its input on; its split is left out rather than misread.
+    skipped = bool(ablate and ablate.get("skip"))
+    parts = Parts(None, None) if skipped else split_parts(residual, seen, style)
+    return residual, attention, logits, parts
 
 
 def head_statistics(attention: Any) -> dict[str, Any]:
@@ -378,7 +554,7 @@ def trace(
                 INVALID_PARAMS,
             )
         input_ids = torch.tensor([ids], device=loaded.device)
-        residual, attention, logits = _capture(loaded, input_ids, ablate)
+        residual, attention, logits, parts = _capture(loaded, input_ids, ablate)
 
         def text_of(token_id: int) -> str:
             decoded: str = tokenizer.decode([token_id], skip_special_tokens=False)
@@ -408,9 +584,12 @@ def trace(
             for entries in last_top:
                 for token_id, _ in entries:
                     texts.setdefault(token_id, "")
+            final_logits = logits[-1][indices].tolist()
             predictions = [
-                {"id": token_id, "prob": prob}
-                for token_id, prob in zip(indices.tolist(), values.tolist(), strict=True)
+                {"id": token_id, "prob": prob, "logit": logit}
+                for token_id, prob, logit in zip(
+                    indices.tolist(), values.tolist(), final_logits, strict=True
+                )
             ]
             for entry in predictions:
                 texts.setdefault(entry["id"], "")
@@ -427,6 +606,17 @@ def trace(
         states = residual.float()
         norms = states.norm(dim=-1)
         updates = (states[1:] - states[:-1]).norm(dim=-1)
+        dims = min(SAMPLE_DIMS, states.shape[-1])
+        with torch.inference_mode():
+            looked_up = loaded.model.get_input_embeddings()(input_ids)[0].float()
+        split: dict[str, Any] | None = None
+        if parts.attention is not None and parts.mlp is not None:
+            split = {
+                "attentionNorms": encode(parts.attention.norm(dim=-1).cpu().numpy()),
+                "mlpNorms": encode(parts.mlp.norm(dim=-1).cpu().numpy()),
+                "attention": encode(parts.attention[..., :dims].contiguous().cpu().numpy()),
+                "mlp": encode(parts.mlp[..., :dims].contiguous().cpu().numpy()),
+            }
         _trace_count += 1
         _last = LastTrace(id=_trace_count, attention=attention.cpu())
         return {
@@ -439,12 +629,22 @@ def trace(
             "headCount": loaded.heads,
             "residualNorms": encode(norms.cpu().numpy()),
             "updateNorms": encode(updates.cpu().numpy()),
+            "hiddenSize": int(states.shape[-1]),
+            "sampleDims": dims,
+            "residualSample": encode(states[..., :dims].contiguous().cpu().numpy()),
+            "embeddingSample": (
+                encode(looked_up[..., :dims].contiguous().cpu().numpy())
+                if looked_up.shape[-1] == states.shape[-1]
+                else None
+            ),
+            "parts": split,
             "heads": {name: encode(value.numpy()) for name, value in stats.items()},
             "lens": lens,
             "next": predictions,
             "texts": {str(token_id): value for token_id, value in texts.items()},
             "elapsedMs": round((time.perf_counter() - started) * 1000),
-            "untrained": bool(config),
+            "untrained": False,
+            "adapted": loaded.adaptation,
         }
 
 

@@ -35,6 +35,12 @@ const trace: InferenceTrace = {
   ]),
   elapsedMs: 5,
   untrained: false,
+  adapted: null,
+  hiddenSize: 64,
+  sampleDims: 0,
+  residualSample: null,
+  embeddingSample: null,
+  parts: null,
 };
 
 describe('stepProgress', () => {

@@ -181,6 +181,8 @@ def test_bfloat16_models_trace(tmp_path: Path) -> None:
     assert result["dtype"] == "bfloat16"
     last_layer = result["lens"]["last"][-1]
     assert [entry["id"] for entry in last_layer] == [entry["id"] for entry in result["next"][:5]]
+    # Rounding after each addition does not hide the split into attention and the MLP.
+    assert result["parts"] is not None
 
 
 def test_unload_only_the_named_model(causal_model: dict[str, str], tmp_path: Path) -> None:
@@ -216,11 +218,112 @@ def test_silenced_heads_change_the_output(causal_model: dict[str, str]) -> None:
         inference.trace(causal_model, "the cat", ablate={"heads": {"0": [99]}})
 
 
-def test_edited_config_runs_untrained(causal_model: dict[str, str]) -> None:
-    layers_key = "num_hidden_layers"
-    result = inference.trace(causal_model, "the cat sat", config={layers_key: 4})
+def test_edited_config_starts_from_the_checkpoint(causal_model: dict[str, str]) -> None:
+    result = inference.trace(causal_model, "the cat sat", config={"num_hidden_layers": 4})
     assert result["layerCount"] == 4
-    assert result["untrained"] is True
+    assert result["untrained"] is False
+    assert result["adapted"]["addedLayers"] >= 1
+    assert result["adapted"]["copied"] > 0
     plain = inference.trace(causal_model, "the cat sat")
-    assert plain["untrained"] is False
+    assert plain["adapted"] is None
     assert plain["layerCount"] != 4
+
+
+def gpt_neox(folder: Path, vocab: int) -> None:
+    """Attention and the MLP read the same input and both add to the stream."""
+    config = transformers.GPTNeoXConfig(
+        vocab_size=vocab,
+        hidden_size=32,
+        intermediate_size=64,
+        num_hidden_layers=2,
+        num_attention_heads=4,
+        max_position_embeddings=256,
+        use_parallel_residual=True,
+    )
+    transformers.GPTNeoXForCausalLM(config).save_pretrained(folder)
+
+
+def olmo2(folder: Path, vocab: int) -> None:
+    """Each part's output is normalized before it is added."""
+    config = transformers.Olmo2Config(
+        vocab_size=vocab,
+        hidden_size=32,
+        intermediate_size=64,
+        num_hidden_layers=2,
+        num_attention_heads=4,
+        max_position_embeddings=256,
+    )
+    transformers.Olmo2ForCausalLM(config).save_pretrained(folder)
+
+
+def model_from(build: Callable[[Path, int], None], folder: Path) -> dict[str, str]:
+    torch.manual_seed(0)
+    build(folder, save_tokenizer(folder))
+    inference.unload()
+    return {"kind": "local", "path": str(folder)}
+
+
+@pytest.mark.parametrize("build", [llama, gpt2, gpt_neox, olmo2], ids=lambda f: f.__name__)
+def test_each_layer_splits_into_attention_and_mlp(
+    build: Callable[[Path, int], None], tmp_path: Path
+) -> None:
+    source = model_from(build, tmp_path)
+    result = inference.trace(source, "the cat sat on the mat")
+    layers, count, dims = result["layerCount"], len(result["tokens"]), result["sampleDims"]
+    states = decode(result["residualSample"]).reshape(layers + 1, count, dims)
+    parts = result["parts"]
+    assert parts is not None
+    attention = decode(parts["attention"]).reshape(layers, count, dims)
+    mlp = decode(parts["mlp"]).reshape(layers, count, dims)
+    # The layer's output is its input plus what each part added, number by number.
+    assert states[1:] == pytest.approx(states[:-1] + attention + mlp, abs=1e-3)
+    assert decode(parts["attentionNorms"]).shape == (layers * count,)
+    assert result["hiddenSize"] == 32
+
+
+def test_post_norm_blocks_have_no_split(tmp_path: Path) -> None:
+    result = inference.trace(model_from(openai_gpt, tmp_path), "the cat sat on the mat")
+    assert result["parts"] is None
+    assert result["residualSample"]
+
+
+def test_predictions_carry_logits(causal_model: dict[str, str]) -> None:
+    result = inference.trace(causal_model, "the cat sat")
+    top = result["next"][0]
+    assert isinstance(top["logit"], float)
+    assert result["next"][1]["logit"] <= top["logit"]
+
+
+@pytest.mark.parametrize(
+    ("edit", "same"),
+    [
+        ({"num_hidden_layers": 5}, True),
+        ({"intermediate_size": 96}, True),
+        ({"num_attention_heads": 6, "head_dim": 8}, True),
+        ({"num_hidden_layers": 2}, False),
+    ],
+    ids=["more-layers", "wider-mlp", "more-heads", "fewer-layers"],
+)
+def test_edits_that_only_add_keep_the_predictions(
+    edit: dict[str, int], same: bool, tmp_path: Path
+) -> None:
+    source = model_from(llama, tmp_path)
+    plain = inference.trace(source, "the cat sat on the mat")
+    edited = inference.trace(source, "the cat sat on the mat", config=edit)
+    assert edited["adapted"]["sameAsCheckpoint"] is same
+    if same:
+        before = [entry["id"] for entry in plain["next"]]
+        after = [entry["id"] for entry in edited["next"]]
+        assert after[:3] == before[:3]
+        assert edited["next"][0]["prob"] == pytest.approx(plain["next"][0]["prob"], abs=1e-3)
+
+
+def test_gpt2_added_layer_passes_the_stream_through(tmp_path: Path) -> None:
+    source = model_from(gpt2, tmp_path)
+    edited = inference.trace(source, "the cat sat on the mat", config={"n_layer": 3})
+    count = len(edited["tokens"])
+    # The added third layer changes nothing.
+    assert decode(edited["updateNorms"]).reshape(-1, count)[2] == pytest.approx(
+        np.zeros(count), abs=1e-4
+    )
+    assert edited["adapted"]["sameAsCheckpoint"] is True

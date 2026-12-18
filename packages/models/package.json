@@ -10,7 +10,8 @@
   },
   "scripts": {
     "typecheck": "tsc -b",
-    "test": "vitest run"
+    "test": "vitest run",
+    "sync:adapt": "node scripts/sync-adapt-source.mjs"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

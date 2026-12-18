@@ -17,6 +17,29 @@ export const HEAD_METRICS: { id: HeadMetric; label: string; scale: string }[] = 
 export interface Prediction {
   id: number;
   prob: number;
+  /** The score before the softmax, for the final predictions. */
+  logit?: number;
+}
+
+/** How an edited model's weights came from the checkpoint's. */
+export interface Adaptation {
+  copied: number;
+  reshaped: number;
+  fresh: number;
+  addedLayers: number;
+  notes: string[];
+  /** Whether it predicts what the checkpoint does, to within rounding. */
+  sameAsCheckpoint: boolean;
+}
+
+/** What each layer added to the stream, split between attention and the MLP. */
+export interface LayerParts {
+  /** By layer and position. */
+  attentionNorms: Float32Array;
+  mlpNorms: Float32Array;
+  /** The first `sampleDims` numbers, by layer, position and dimension. */
+  attention: Float32Array;
+  mlp: Float32Array;
 }
 
 export interface InferenceTrace {
@@ -43,6 +66,18 @@ export interface InferenceTrace {
   elapsedMs: number;
   /** True when the trace ran an edited architecture with fresh weights. */
   untrained: boolean;
+  /** For an edited model: how its weights came from the checkpoint's. */
+  adapted: Adaptation | null;
+  /** Numbers in each vector of the stream. */
+  hiddenSize: number;
+  /** How many of each vector's numbers the samples hold. */
+  sampleDims: number;
+  /** The first numbers of the stream, by state, position and dimension. */
+  residualSample: Float32Array | null;
+  /** The first numbers of each token's embedding row, by position and dimension. */
+  embeddingSample: Float32Array | null;
+  /** Null when the blocks normalize after adding, where no split exists. */
+  parts: LayerParts | null;
 }
 
 interface RawTrace {
@@ -61,6 +96,12 @@ interface RawTrace {
   texts: Record<string, string>;
   elapsedMs: number;
   untrained?: boolean;
+  adapted?: Adaptation | null;
+  hiddenSize?: number;
+  sampleDims?: number;
+  residualSample?: string;
+  embeddingSample?: string | null;
+  parts?: { attentionNorms: string; mlpNorms: string; attention: string; mlp: string } | null;
 }
 
 export function decodeTrace(raw: RawTrace): InferenceTrace {
@@ -78,6 +119,19 @@ export function decodeTrace(raw: RawTrace): InferenceTrace {
       : null,
     texts: new Map(Object.entries(raw.texts).map(([id, text]) => [Number(id), text])),
     untrained: raw.untrained ?? false,
+    adapted: raw.adapted ?? null,
+    hiddenSize: raw.hiddenSize ?? 0,
+    sampleDims: raw.sampleDims ?? 0,
+    residualSample: raw.residualSample ? decodeFloat32(raw.residualSample) : null,
+    embeddingSample: raw.embeddingSample ? decodeFloat32(raw.embeddingSample) : null,
+    parts: raw.parts
+      ? {
+          attentionNorms: decodeFloat32(raw.parts.attentionNorms),
+          mlpNorms: decodeFloat32(raw.parts.mlpNorms),
+          attention: decodeFloat32(raw.parts.attention),
+          mlp: decodeFloat32(raw.parts.mlp),
+        }
+      : null,
   };
 }
 
@@ -89,7 +143,7 @@ export interface TraceAblations {
 
 export interface TraceOptions {
   ablate?: TraceAblations | null;
-  /** Configuration values that differ from the checkpoint's; the model is then untrained. */
+  /** Configuration values that differ from the checkpoint's; the weights are carried over. */
   config?: Record<string, unknown> | null;
 }
 
