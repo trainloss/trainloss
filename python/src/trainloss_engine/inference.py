@@ -9,6 +9,11 @@ A trace runs the model once with hooks on each layer and returns:
 - a logit lens: the token each layer would predict if the model stopped there, found by
   applying the final norm and the output embedding to that layer's residual stream.
 
+A trace can ablate the model: skip whole layers (each passes its input through) and
+switch off attention heads (their share of the output projection's input is zeroed). It
+can also run an edited configuration with fresh, untrained weights, keeping the
+checkpoint's tokenizer.
+
 torch and transformers are imported on the first call, so the engine stays small until a
 trace is requested. One model stays loaded until another is traced or `inference.unload`
 is called.
@@ -18,6 +23,7 @@ from __future__ import annotations
 
 import gc
 import importlib.util
+import json
 import os
 import threading
 import time
@@ -131,6 +137,74 @@ def run_dtype(stored: str | None, device: str) -> str:
     return "float32"
 
 
+# Where each family keeps the projection that mixes attention heads back together.
+ATTENTION_OUTPUTS = (
+    "o_proj",
+    "out_proj",
+    "attn.c_proj",
+    "attention.dense",
+    "attention.output.dense",
+)
+
+
+def attention_output(layer: Any) -> Any:
+    """The module whose input holds each attention head's output side by side."""
+    for name, module in layer.named_modules():
+        named = any(name == path or name.endswith(f".{path}") for path in ATTENTION_OUTPUTS)
+        if named and "mlp" not in name:
+            return module
+    raise EngineError("Could not find the attention output projection")
+
+
+def _ablation_hooks(loaded: Loaded, ablate: dict[str, Any] | None) -> list[Any]:
+    """Hooks that skip layers and silence heads for one forward pass."""
+    if not ablate:
+        return []
+    handles: list[Any] = []
+    count = len(loaded.layers)
+    skip = {int(index) for index in ablate.get("skip", [])}
+    for index in skip:
+        if not 0 <= index < count:
+            raise EngineError(f"There is no layer {index}", INVALID_PARAMS)
+        layer = loaded.layers[index]
+        held: dict[str, Any] = {}
+
+        def remember(
+            _module: Any, args: tuple[Any, ...], kwargs: dict[str, Any], held: dict[str, Any] = held
+        ) -> None:
+            held["input"] = args[0] if args else kwargs["hidden_states"]
+
+        def replace(
+            _module: Any, _args: Any, _kwargs: Any, output: Any, held: dict[str, Any] = held
+        ) -> Any:
+            if isinstance(output, (tuple, list)):
+                return type(output)([held["input"], *output[1:]])
+            return held["input"]
+
+        handles.append(layer.register_forward_pre_hook(remember, with_kwargs=True))
+        handles.append(layer.register_forward_hook(replace, with_kwargs=True))
+    for key, heads in (ablate.get("heads") or {}).items():
+        index = int(key)
+        if not 0 <= index < count:
+            raise EngineError(f"There is no layer {index}", INVALID_PARAMS)
+        projection = attention_output(loaded.layers[index])
+        silenced = [int(head) for head in heads]
+        if any(not 0 <= head < loaded.heads for head in silenced):
+            raise EngineError(f"Layer {index} has {loaded.heads} heads", INVALID_PARAMS)
+
+        def zero(
+            _module: Any, args: tuple[Any, ...], silenced: list[int] = silenced
+        ) -> tuple[Any, ...]:
+            values = args[0].clone()
+            size = values.shape[-1] // loaded.heads
+            for head in silenced:
+                values[..., head * size : (head + 1) * size] = 0
+            return (values, *args[1:])
+
+        handles.append(projection.register_forward_pre_hook(zero))
+    return handles
+
+
 def _source_args(source: dict[str, Any]) -> tuple[tuple[str, ...], str, dict[str, Any]]:
     kind = source.get("kind")
     if kind == "local" and isinstance(source.get("path"), str):
@@ -160,9 +234,11 @@ def _unload_locked() -> None:
         torch.cuda.empty_cache()
 
 
-def _load(source: dict[str, Any]) -> Loaded:
+def _load(source: dict[str, Any], edited: dict[str, Any] | None = None) -> Loaded:
     global _loaded
     key, reference, options = _source_args(source)
+    if edited:
+        key = (*key, "config", json.dumps(edited, sort_keys=True))
     if _loaded is not None and _loaded.key == key:
         return _loaded
     _unload_locked()
@@ -180,11 +256,21 @@ def _load(source: dict[str, Any]) -> Loaded:
     causal = any(name.endswith(("ForCausalLM", "LMHeadModel")) for name in architectures)
     model_class = transformers.AutoModelForCausalLM if causal else transformers.AutoModel
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    dtype = run_dtype(stored_dtype(config), device)
-    # Eager attention is the implementation that can return attention weights.
-    model = model_class.from_pretrained(
-        reference, dtype=getattr(torch, dtype), attn_implementation="eager", **options
-    )
+    if edited:
+        # An edited architecture has no trained weights: start from a fresh model.
+        for name, value in edited.items():
+            if name != "model_type":
+                setattr(config, name, value)
+        config.architectures = architectures
+        dtype = "float32"
+        torch.manual_seed(0)
+        model = model_class.from_config(config, attn_implementation="eager")  # type: ignore[no-untyped-call]
+    else:
+        dtype = run_dtype(stored_dtype(config), device)
+        # Eager attention is the implementation that can return attention weights.
+        model = model_class.from_pretrained(
+            reference, dtype=getattr(torch, dtype), attn_implementation="eager", **options
+        )
     model.to(device).eval()
     tokenizer = transformers.AutoTokenizer.from_pretrained(reference, **options)
     layers = find_layers(model, config.num_hidden_layers)
@@ -201,7 +287,9 @@ def _load(source: dict[str, Any]) -> Loaded:
     return _loaded
 
 
-def _capture(loaded: Loaded, input_ids: Any) -> tuple[Any, Any, Any]:
+def _capture(
+    loaded: Loaded, input_ids: Any, ablate: dict[str, Any] | None = None
+) -> tuple[Any, Any, Any]:
     """Runs the model and returns residual states, attention weights and logits."""
     import torch
 
@@ -217,7 +305,9 @@ def _capture(loaded: Loaded, input_ids: Any) -> tuple[Any, Any, Any]:
 
         return hook
 
-    handles = [loaded.layers[0].register_forward_pre_hook(before_first, with_kwargs=True)]
+    # Ablation hooks go first, so the recorded states show their effect.
+    handles = _ablation_hooks(loaded, ablate)
+    handles.append(loaded.layers[0].register_forward_pre_hook(before_first, with_kwargs=True))
     handles += [layer.register_forward_hook(after(i)) for i, layer in enumerate(loaded.layers)]
     try:
         with torch.inference_mode():
@@ -261,7 +351,12 @@ def head_statistics(attention: Any) -> dict[str, Any]:
 
 
 @method("inference.trace")
-def trace(source: dict[str, Any], text: str) -> dict[str, Any]:
+def trace(
+    source: dict[str, Any],
+    text: str,
+    ablate: dict[str, Any] | None = None,
+    config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
     _require()
     import torch
 
@@ -270,14 +365,20 @@ def trace(source: dict[str, Any], text: str) -> dict[str, Any]:
     global _last, _trace_count
     started = time.perf_counter()
     with _lock:
-        loaded = _load(source)
+        loaded = _load(source, config)
         tokenizer = loaded.tokenizer
         all_ids: list[int] = tokenizer(text)["input_ids"]
         if not all_ids:
             raise EngineError("The text has no tokens", INVALID_PARAMS)
         ids = all_ids[:MAX_TOKENS]
+        vocab = loaded.model.get_input_embeddings().num_embeddings
+        if max(ids) >= vocab:
+            raise EngineError(
+                f"The tokenizer makes token {max(ids)}, but the edited model has {vocab} tokens",
+                INVALID_PARAMS,
+            )
         input_ids = torch.tensor([ids], device=loaded.device)
-        residual, attention, logits = _capture(loaded, input_ids)
+        residual, attention, logits = _capture(loaded, input_ids, ablate)
 
         def text_of(token_id: int) -> str:
             decoded: str = tokenizer.decode([token_id], skip_special_tokens=False)
@@ -343,6 +444,7 @@ def trace(source: dict[str, Any], text: str) -> dict[str, Any]:
             "next": predictions,
             "texts": {str(token_id): value for token_id, value in texts.items()},
             "elapsedMs": round((time.perf_counter() - started) * 1000),
+            "untrained": bool(config),
         }
 
 

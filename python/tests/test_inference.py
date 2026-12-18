@@ -188,3 +188,39 @@ def test_unload_only_the_named_model(causal_model: dict[str, str], tmp_path: Pat
     assert inference.unload({"kind": "local", "path": str(tmp_path / "other")}) is False
     assert inference.unload(causal_model) is True
     assert inference.unload(causal_model) is False
+
+
+def test_skipped_layer_passes_its_input_through(causal_model: dict[str, str]) -> None:
+    plain = inference.trace(causal_model, "the cat sat on the mat")
+    skipped = inference.trace(causal_model, "the cat sat on the mat", ablate={"skip": [1]})
+    count = len(plain["tokens"])
+    # Layer 1 changes nothing, so the state after it equals the state after layer 0.
+    # (Norms alone cannot show it: GPT-1 normalizes after every layer.)
+    assert floats(skipped, "updateNorms").reshape(-1, count)[1] == pytest.approx(
+        np.zeros(count), abs=1e-4
+    )
+    assert floats(plain, "updateNorms").reshape(-1, count)[1].min() > 1e-3
+
+
+def test_silenced_heads_change_the_output(causal_model: dict[str, str]) -> None:
+    plain = inference.trace(causal_model, "the cat sat on the mat")
+    silenced = inference.trace(
+        causal_model, "the cat sat on the mat", ablate={"heads": {"0": [0, 1, 2, 3]}}
+    )
+    # Compare predictions: in GPT-1 every layer ends in a norm, so state norms barely move.
+    before = {entry["id"]: entry["prob"] for entry in plain["next"]}
+    after = {entry["id"]: entry["prob"] for entry in silenced["next"]}
+    shared = set(before) & set(after)
+    assert set(before) != set(after) or any(abs(before[key] - after[key]) > 1e-6 for key in shared)
+    with pytest.raises(EngineError, match="heads"):
+        inference.trace(causal_model, "the cat", ablate={"heads": {"0": [99]}})
+
+
+def test_edited_config_runs_untrained(causal_model: dict[str, str]) -> None:
+    layers_key = "num_hidden_layers"
+    result = inference.trace(causal_model, "the cat sat", config={layers_key: 4})
+    assert result["layerCount"] == 4
+    assert result["untrained"] is True
+    plain = inference.trace(causal_model, "the cat sat")
+    assert plain["untrained"] is False
+    assert plain["layerCount"] != 4
