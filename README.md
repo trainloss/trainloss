@@ -43,15 +43,15 @@ pnpm dev
 
 ## Repository layout
 
-| Folder            | Contents                                                                              |
-| ----------------- | ------------------------------------------------------------------------------------- |
-| `apps/desktop`    | The Electron app: main process, preload script and React interface.                   |
-| `apps/website`    | The product website, exported as static HTML by Next.js.                              |
-| `packages/models` | Architecture specs, parameter counts, tensor roles and the landmark model catalog.    |
-| `packages/viz`    | The Three.js views of architecture, weights, tokenization and inference.              |
+| Folder            | Contents                                                                               |
+| ----------------- | -------------------------------------------------------------------------------------- |
+| `apps/desktop`    | The Electron app: main process, preload script and React interface.                    |
+| `apps/website`    | The product website, exported as static HTML by Next.js.                               |
+| `packages/models` | Architecture specs, parameter counts, tensor roles and the landmark model catalog.     |
+| `packages/viz`    | The Three.js views of architecture, weights, tokenization and inference.               |
 | `python`          | `trainloss-engine`, the Python process behind the model views, notebooks and datasets. |
-| `templates`       | The project templates.                                                                |
-| `docs`            | The documentation, which the website also publishes.                                  |
+| `templates`       | The project templates.                                                                 |
+| `docs`            | The documentation, which the website also publishes.                                   |
 
 ## Contributing
 
