@@ -2,28 +2,30 @@
 
 TrainLoss is the workbench for machine learning workloads, from experiments on your own computer to training runs on cloud GPUs and clusters. It runs on Windows and Linux.
 
-![The Inference view running SmolLM2-135M on the prompt "The capital of France is", with the next-token probabilities beside a 3D model of its 30 layers](apps/website/public/shots/inference.webp)
+![The Pass view running SmolLM2-135M on the prompt "The capital of France is", at its last step: the next-token probabilities, with each of its 30 layers listed as a step](apps/website/public/shots/pass.webp)
 
 ## Features
 
-| Feature           | Description                                                                                                                                                                                                                                                              |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Architecture view | Draws a model's layers in 3D: transformers from `config.json` and safetensors headers, other architectures from their tensor names and shapes. Opens model folders and Hugging Face Hub repositories, and includes landmark networks from the 1958 Mark I Perceptron on. |
-| Weights view      | Colors every attention head and MLP unit by the norm of its weights.                                                                                                                                                                                                     |
-| Tokenizer view    | Splits text with the model's tokenizer and shows each token's ID, UTF-8 bytes, merges and embedding row.                                                                                                                                                                 |
-| Inference view    | Runs a prompt through the model and shows the next-token probabilities, the attention of each head and the prediction at each layer.                                                                                                                                     |
-| Datasets view     | Counts the documents, characters, bytes and tokens of a local dataset, grouped by a field such as each document's source.                                                                                                                                                |
-| Notebooks         | Runs Jupyter notebooks on a local kernel.                                                                                                                                                                                                                                |
-| Terminal          | Runs Python files and shell commands in the project folder.                                                                                                                                                                                                              |
-| Runs view         | Charts `metrics.jsonl` files, Lightning CSV logs and Hugging Face Trainer folders while training writes to them.                                                                                                                                                         |
-| Project templates | Start a project that pretrains a Llama-style model or fine-tunes a model with the Hugging Face Trainer.                                                                                                                                                                  |
-| Agent             | Reads project files, and edits them and runs commands after your approval. Works with an API key for Anthropic, OpenAI, Google Gemini or an OpenAI-compatible endpoint.                                                                                                  |
-| Run targets       | Runs files on other computers through commands such as `ssh`, and fetches their logs to the Runs view.                                                                                                                                                                   |
+| Feature             | Description                                                                                                                                                                                                                                                                                                                                                                     |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Structure view      | Draws a model's layers in 3D: transformers from `config.json` and safetensors headers, other architectures from their tensor names and shapes. Opens model folders and Hugging Face Hub repositories, and includes landmark networks from the 1958 Mark I Perceptron on.                                                                                                        |
+| Pass view           | Sends an input through the model one step at a time, and keeps playing until you stop it: a digit or a picture for vision networks, a word for NETtalk, a sentence for translation models and a prompt for language models. Each step opens into its calculation, such as the window a filter reads, a unit's weighted sum, the gates of an LSTM or the attention of each head. |
+| Weights view        | Colors every attention head and MLP unit by the norm of its weights, and shows each tensor's values as a histogram and a heat map. For the landmark networks it draws the kernels and weight matrices.                                                                                                                                                                          |
+| Tokenizer view      | Splits text with the model's tokenizer and shows each stage, from words and spaces to vocabulary pieces and IDs, with each token's bytes and embedding row.                                                                                                                                                                                                                     |
+| Edit and Code views | Change a model's settings, add or remove layers, skip layers and switch off units or heads, and every view follows the edited model. The Code view writes PyTorch or Hugging Face Transformers code and a notebook with the same changes.                                                                                                                                       |
+| Papers view         | Lists the paper that introduced each landmark model and the earlier work it built on.                                                                                                                                                                                                                                                                                           |
+| Datasets view       | Counts the documents, characters, bytes and tokens of a local dataset, grouped by a field such as each document's source.                                                                                                                                                                                                                                                       |
+| Notebooks           | Runs Jupyter notebooks on a local kernel. A PyTorch model defined in a notebook or Python file opens in the model views under its own layer names.                                                                                                                                                                                                                              |
+| Terminal            | Runs Python files and shell commands in the project folder.                                                                                                                                                                                                                                                                                                                     |
+| Runs view           | Charts `metrics.jsonl` files, Lightning CSV logs and Hugging Face Trainer folders while training writes to them.                                                                                                                                                                                                                                                                |
+| Project templates   | Start a project that pretrains a Llama-style model or fine-tunes a model with the Hugging Face Trainer.                                                                                                                                                                                                                                                                         |
+| Agent               | Reads project files, and edits them and runs commands after your approval. Works with an API key for Anthropic, OpenAI, Google Gemini or an OpenAI-compatible endpoint.                                                                                                                                                                                                         |
+| Run targets         | Runs files on other computers through commands such as `ssh`, and fetches their logs to the Runs view.                                                                                                                                                                                                                                                                          |
 
 ## Requirements
 
 - Node.js 22.12 or later and pnpm 10, to build TrainLoss.
-- Python 3.10 or later, for the model views, notebooks and inference. TrainLoss does not include Python.
+- Python 3.10 or later, for notebooks and for Hugging Face models in the model views. The landmark networks run without it. TrainLoss does not include Python.
 
 ## Build and run
 
@@ -43,15 +45,15 @@ pnpm dev
 
 ## Repository layout
 
-| Folder            | Contents                                                                                                    |
-| ----------------- | ----------------------------------------------------------------------------------------------------------- |
-| `apps/desktop`    | The Electron app: main process, preload script and React interface.                                         |
-| `apps/website`    | The product website, exported as static HTML by Next.js.                                                    |
-| `packages/models` | Architecture specs, layered network descriptions, parameter counts, tensor roles and the landmark catalogs. |
-| `packages/viz`    | The Three.js views of architecture, weights, tokenization and inference.                                    |
-| `python`          | `trainloss-engine`, the Python process behind the model views, notebooks and datasets.                      |
-| `templates`       | The project templates.                                                                                      |
-| `docs`            | The documentation, which the website also publishes.                                                        |
+| Folder            | Contents                                                                                                                                                                                                                 |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/desktop`    | The Electron app: main process, preload script and React interface.                                                                                                                                                      |
+| `apps/website`    | The product website, exported as static HTML by Next.js.                                                                                                                                                                 |
+| `packages/models` | Architecture specs, layered network descriptions, parameter counts, tensor roles, the landmark catalogs and papers, the pass engine for layered networks, edits, code generation and the reader for models in notebooks. |
+| `packages/viz`    | The Three.js views of architecture, weights, tokenization and inference.                                                                                                                                                 |
+| `python`          | `trainloss-engine`, the Python process behind the model views, notebooks and datasets.                                                                                                                                   |
+| `templates`       | The project templates.                                                                                                                                                                                                   |
+| `docs`            | The documentation, which the website also publishes.                                                                                                                                                                     |
 
 ## Contributing
 

@@ -33,14 +33,14 @@ const WORKFLOW: { icon: ReactNode; title: string; text: string }[] = [
   {
     icon: <IconLayers />,
     title: 'Inspect the model',
-    text: 'Open the checkpoint to see its architecture, compare the weights of its heads and trace a prompt through every layer.',
+    text: 'Open the checkpoint to see its structure and weights, send an input through it step by step, and change its settings to compare.',
   },
 ];
 
 const COMPATIBILITY: { title: string; text: string }[] = [
   {
     title: 'Models',
-    text: 'Hugging Face Hub repositories and local folders with a transformer config.json or safetensors weights. Transformer language models can use all four model views; other architectures open in the Architecture view.',
+    text: 'Hugging Face Hub repositories and local folders with a transformer config.json or safetensors weights. Transformer language models open in every model view; other architectures open in the Structure view. PyTorch models defined in notebooks and Python files open in the model views too.',
   },
   {
     title: 'Training logs',
@@ -109,8 +109,8 @@ export default function Home() {
         <div className="wrap wide">
           <div className="stage">
             <Window
-              src="/shots/inference.webp"
-              alt="The Inference view running SmolLM2-135M on the prompt The capital of France is, with the next-token probabilities beside a 3D model of its 30 layers"
+              src="/shots/pass.webp"
+              alt="The Pass view running SmolLM2-135M on the prompt The capital of France is, at its last step: the next-token probabilities, with each of its 30 layers listed as a step"
               priority
             />
           </div>
@@ -145,15 +145,15 @@ export default function Home() {
           <div className="section-head">
             <h2 id="features-title">Features</h2>
             <p>
-              Four views of the model, the tools to train it, and an agent that works inside the
-              project.
+              Views that take a model apart step by step, the tools to train it, and an agent that
+              works inside the project.
             </p>
           </div>
         </div>
         <div className="wrap features">
           <Feature
             id="architecture"
-            label="Architecture"
+            label="Structure"
             title="The model's structure, drawn in 3D"
             media={
               <Window
@@ -184,13 +184,17 @@ export default function Home() {
             media={
               <Window
                 src="/shots/weights.webp"
-                alt="The Weights view coloring the attention heads and MLP units of one layer by weight norm"
+                alt="The Weights view with layer 5 of SmolLM2-135M brought forward, its heads and MLP units colored by weight norm, beside the values of attention head 8"
               />
             }
           >
             <p>
               The Weights view colors every attention head and MLP unit by the norm of its weights.
               Select a layer to bring it forward and compare its heads.
+            </p>
+            <p>
+              Select a head or unit to see its tensors, each with a histogram of its values and a
+              heat map of where they are large.
             </p>
           </Feature>
 
@@ -200,31 +204,79 @@ export default function Home() {
             media={
               <Window
                 src="/shots/tokenizer.webp"
-                alt="The Tokenizer view splitting a sentence into ten tokens, with the merges that built one of them"
+                alt="The Tokenizer view splitting a sentence into 28 tokens, stage by stage, with the bytes and embedding row of one token"
               />
             }
           >
             <p>
-              The Tokenizer view splits text with the model&apos;s tokenizer. For each token it
-              shows the ID, the UTF-8 bytes, the merges that produced it and its row in the
-              embedding matrix.
+              The Tokenizer view splits text with the model&apos;s tokenizer and shows each stage:
+              the words and spaces, the pieces from the vocabulary and the IDs the model reads. For
+              each token it shows the ID, the UTF-8 bytes and its row in the embedding matrix.
             </p>
           </Feature>
 
           <Feature
-            label="Inference"
-            title="Predictions and attention, layer by layer"
+            label="Pass"
+            title="An input, one step at a time"
             media={
               <Window
                 src="/shots/attention.webp"
-                alt="The Inference view with layer 10 of SmolLM2-135M brought forward, its heads colored by attention spread and the attention map of head 4"
+                alt="Inside layer 9 of SmolLM2-135M: the attention of its nine heads, and the share of each token that head 3 gives the last token"
               />
             }
           >
             <p>
-              The Inference view runs a prompt through the model on your computer. It shows the
-              next-token probabilities, the attention of every head and the token each layer would
-              predict.
+              The Pass view sends an input through the model on your computer and keeps playing
+              until you stop it. Step through it with the arrows, and open any step to see its
+              calculation.
+            </p>
+            <p>
+              For a language model, each layer shows the attention of every head, how far it moves
+              each token and the token the model would predict if it stopped there.
+            </p>
+          </Feature>
+
+          <Feature
+            label="Landmark networks"
+            title="Classic networks, step by step"
+            media={
+              <Window
+                src="/shots/network.webp"
+                alt="Inside layer C3 of LeNet-5: the window filter 1 reads in each of three input maps, and its 5 by 5 weights for each map"
+              />
+            }
+          >
+            <p>
+              The landmark networks run inside TrainLoss, from the Mark I Perceptron and NETtalk to
+              LeNet-5, AlexNet, VGG-16, ResNet-50, a sequence-to-sequence LSTM and the 2017
+              Transformer. Each starts from an input like the one its authors used. Draw, paint or
+              type your own.
+            </p>
+            <p>
+              Inside a step, pick any unit to see the products that make up its sum, the bias and
+              the activation. The Papers view lists the paper that introduced each model and the
+              work it built on.
+            </p>
+          </Feature>
+
+          <Feature
+            label="Edit and code"
+            title="Change a model, then take it to code"
+            media={
+              <Window
+                src="/shots/edit.webp"
+                alt="The Edit view of LeNet-5 with its first convolution changed from 6 to 8 filters"
+              />
+            }
+          >
+            <p>
+              Change a model&apos;s settings, add or remove layers, skip layers or switch off units
+              and heads. Every view follows the edited model, so the pass shows what changed.
+            </p>
+            <p>
+              The Code view writes the model as PyTorch or Hugging Face Transformers code with the
+              same changes, and Create notebook saves a notebook with the weights and input the app
+              ran with.
             </p>
           </Feature>
 
@@ -241,6 +293,10 @@ export default function Home() {
             <p>
               TrainLoss opens Jupyter notebooks and runs them on a local kernel. Python files run in
               the built-in terminal, and every other file opens in the code editor.
+            </p>
+            <p>
+              A PyTorch model defined in a notebook or Python file opens in the model views under
+              its own layer names.
             </p>
           </Feature>
 

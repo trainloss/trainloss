@@ -43,10 +43,10 @@ export default function AboutPage() {
 
         <h2>How it is built</h2>
         <p>
-          The app is built with Electron, React, CodeMirror, xterm.js and Three.js. The model views,
-          notebooks and inference run in a Python engine that TrainLoss starts on your computer when
-          a feature needs it. It uses PyTorch, Transformers and the Hugging Face tokenizers. The
-          engine needs Python 3.10 or later.
+          The app is built with Electron, React, CodeMirror, xterm.js and Three.js. Notebooks and
+          the views of Hugging Face models run in a Python engine that TrainLoss starts on your
+          computer when a feature needs it. It uses PyTorch, Transformers and the Hugging Face
+          tokenizers. The engine needs Python 3.10 or later.
         </p>
 
         <h2>Open source</h2>

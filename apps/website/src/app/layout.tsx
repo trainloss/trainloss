@@ -27,7 +27,7 @@ export const metadata: Metadata = {
               url: '/og.jpg',
               width: 1200,
               height: 630,
-              alt: 'TrainLoss, the workbench for ML workloads, showing the inference view.',
+              alt: 'TrainLoss, the workbench for ML workloads, showing the Pass view.',
             },
           ],
         }

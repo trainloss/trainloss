@@ -25,11 +25,11 @@ const PLATFORMS = [
 const NEEDS = [
   {
     title: 'Python 3.10 or later',
-    text: 'The model views, notebooks and inference run in a Python engine. TrainLoss does not include Python; it uses an interpreter on your computer and installs the packages a feature needs when you choose Install.',
+    text: 'Notebooks and the views of Hugging Face models run in a Python engine. TrainLoss does not include Python; it uses an interpreter on your computer and installs the packages a feature needs when you choose Install.',
   },
   {
     title: 'A GPU, for training',
-    text: 'The model views work without a GPU, and inference uses an NVIDIA GPU when PyTorch finds one. For training, use a GPU that PyTorch supports, on this computer or on a run target.',
+    text: 'The model views work without a GPU, and a pass through a Hugging Face model uses an NVIDIA GPU when PyTorch finds one. For training, use a GPU that PyTorch supports, on this computer or on a run target.',
   },
   {
     title: 'An API key, for the agent',
