@@ -23,6 +23,12 @@ export default defineConfig({
       },
     },
     plugins: [react()],
-    build: { minify: true },
+    build: {
+      minify: true,
+      // Fonts stay files: the content security policy allows fonts from the app itself,
+      // not data: URLs.
+      assetsInlineLimit: (file: string) =>
+        /\.(woff2?|ttf|otf|eot)$/i.test(file) ? false : undefined,
+    },
   },
 });

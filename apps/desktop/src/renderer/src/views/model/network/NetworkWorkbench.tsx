@@ -31,9 +31,10 @@ import { SidePanel } from '../SidePanel';
 import { count } from '../../../lib/format';
 import { NetworkExport } from './CodeView';
 import { LayerSettings, silenceable } from './EditView';
-import { firstValue, inputShape, prepareInput, valueKey, type InputValue } from './input';
+import { firstValue, inputShape, valueKey, type InputValue } from './input';
 import { stepPaint, weightPaint, type NetworkPaint } from './paint';
-import { NetworkPassOverlay, useNetworkPlayer } from './PassView';
+import { NetworkPassNote } from './PassNote';
+import { NetworkPassOverlay, useNetworkPlayer, usePreparedInput } from './PassView';
 import { useShippedWeights } from './shipped-weights';
 import { usePass, type PassRun } from './usePass';
 import { LayerWeights } from './WeightsView';
@@ -98,6 +99,7 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
   }, [edits?.spec, model.spec]);
 
   const layout = useMemo(() => sequenceLayout(analysis), [analysis]);
+  const layerKeys = useMemo(() => spec.layers.map((layer) => layer.name), [spec]);
   const plan = useMemo(() => planPass(spec), [spec]);
   const ablations = useMemo(
     () => fitAblations(edits?.ablations ?? NO_ABLATIONS, new Set(plan.map((step) => step.id))),
@@ -116,19 +118,13 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
   const fallback = useMemo(() => firstValue(demo, spec), [demo, shapeKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [chosen, setChosen] = useState<{ shape: string; value: InputValue } | null>(null);
   const value = chosen && chosen.shape === shapeKey ? chosen.value : fallback;
-  const prepared = useMemo(() => {
-    try {
-      return prepareInput(demo, spec, value);
-    } catch {
-      return null;
-    }
-  }, [demo, spec, value]);
+  const prepared = usePreparedInput(demo, spec, value);
 
   const runKey = `${JSON.stringify(spec)}|${JSON.stringify(ablations)}|${valueKey(value)}|${shipped ? 'trained' : ''}`;
   const run = useMemo((): PassRun | null => {
-    if (!passWanted || !prepared || (demo.weights && !shipped)) return null;
+    if (!passWanted || !prepared.result || (demo.weights && !shipped)) return null;
     return {
-      input: prepared.input,
+      input: prepared.result.input,
       spec,
       ablations,
       trained: shipped?.tensors ?? new Map(),
@@ -221,6 +217,7 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
     <div className={inspector.editor}>
       <NetworkCanvas
         layout={layout}
+        layerKeys={layerKeys}
         selected={selected}
         onSelect={setSelected}
         nameOf={(target) => {
@@ -241,16 +238,15 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
         active={active}
         paint={mode === 'pass' ? passPaint : weightsPaint}
         legend={mode === 'architecture' ? null : <Legend mode={mode} />}
-      >
-        {mode === 'pass' ? (
-          <NetworkPassOverlay
+        note={
+          <NetworkPassNote
             spec={spec}
             analysis={analysis}
             demo={demo}
             weights={weights}
             pass={pass}
             player={player}
-            onValue={onValue}
+            prepared={prepared}
             onToggleUnit={toggleUnit}
             canSilence={(stepId) => {
               const planned = plan.find((entry) => entry.id === stepId);
@@ -258,6 +254,17 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
                 planned && silenceable(spec, planned) && !analysis.layers[planned.layer]!.sequence,
               );
             }}
+          />
+        }
+      >
+        {mode === 'pass' ? (
+          <NetworkPassOverlay
+            spec={spec}
+            demo={demo}
+            pass={pass}
+            player={player}
+            prepared={prepared}
+            onValue={onValue}
             weightsNote={weightsNote}
           />
         ) : null}
@@ -276,7 +283,7 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
           changes={changes}
           ablationLines={ablationLines}
           demo={demo}
-          input={prepared?.input ?? null}
+          input={prepared.result?.input ?? null}
           onSpec={(next) => update(model.source, { spec: next })}
           onAblations={(next) => update(model.source, { ablations: next })}
           onReset={() => reset(model.source)}

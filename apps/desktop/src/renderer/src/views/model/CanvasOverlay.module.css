@@ -42,19 +42,22 @@
   inset: 46px 10px 10px;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  grid-template-columns: var(--left-width) minmax(0, 1fr) minmax(300px, 34%);
+  grid-template-columns: var(--left-width) minmax(0, 1fr);
   gap: 8px;
   pointer-events: none;
 }
 
-.layout[data-wide] {
+.layout[data-right] {
+  grid-template-columns: var(--left-width) minmax(0, 1fr) minmax(300px, 34%);
+}
+
+.layout[data-right][data-wide] {
   grid-template-columns: var(--left-width) minmax(0, 1fr) minmax(420px, 58%);
 }
 
 .top {
   grid-column: 1 / -1;
   min-width: 0;
-  pointer-events: auto;
 }
 
 .left,
@@ -63,6 +66,13 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+}
+
+/* The columns run the full height, but only what they hold takes the pointer: the empty
+   space around a panel belongs to the view, so dragging there still turns and pans it. */
+.top > *,
+.left > *,
+.right > * {
   pointer-events: auto;
 }
 
@@ -74,11 +84,6 @@
 .right {
   grid-row: 2;
   grid-column: 3;
-}
-
-.left:empty,
-.right:empty {
-  pointer-events: none;
 }
 
 /* A see-through card for anything placed in the layout. */

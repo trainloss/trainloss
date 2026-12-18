@@ -51,6 +51,7 @@ import {
   toggledSkip,
 } from './transformer/TransformerEdit';
 import { passView } from './transformer/pass-view';
+import { TransformerPassNote } from './transformer/PassNote';
 import { PRESETS, TransformerPassOverlay, useTransformerPass } from './transformer/TransformerPass';
 import { useTokenizer } from './useTokenizer';
 import { WeightsSection } from './WeightsSection';
@@ -464,16 +465,11 @@ function TransformerEditor({ source }: { source: string }) {
         onSelectToken={tokenizer.select}
         inference={shown.view}
         progress={shown.progress}
+        note={
+          <TransformerPassNote pass={pass} spec={spec} ablations={ablations} selected={selected} />
+        }
       >
-        {mode === 'pass' ? (
-          <TransformerPassOverlay
-            pass={pass}
-            layers={spec.layers}
-            headDim={spec.headDim}
-            ablations={ablations}
-            onToggleHead={(layer, head) => setAblations(toggledHead(ablations, layer, head))}
-          />
-        ) : null}
+        {mode === 'pass' ? <TransformerPassOverlay pass={pass} ablations={ablations} /> : null}
       </ArchitectureCanvas>
       <SidePanel>
         <Inspector

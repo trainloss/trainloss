@@ -1,5 +1,5 @@
 import type { Insets } from '@trainloss/viz';
-import { ChevronDown, ChevronUp, Pause, Play, Repeat, SkipBack } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pause, Play, Repeat, SkipBack } from 'lucide-react';
 import {
   createContext,
   useContext,
@@ -68,19 +68,20 @@ export const InsetsContext = createContext<(insets: Insets | null) => void>(() =
 const GAP = 8;
 
 /**
- * Panels over a 3D view: a bar along the top, a column down each side, and the model in
- * the space between them. The middle passes the pointer through to the view.
+ * Panels over a 3D view: a bar along the top, a column down the left and, when given,
+ * one down the right, with the model in the space between them. Everything outside the
+ * panels passes the pointer through to the view.
  */
 export function PassLayout({
   top,
   left,
-  right,
+  right = null,
   wide = false,
   leftWidth = 232,
 }: {
   top: ReactNode;
   left: ReactNode;
-  right: ReactNode;
+  right?: ReactNode;
   /** Widens the right column, for a closer look at one step. */
   wide?: boolean;
   leftWidth?: number;
@@ -123,6 +124,7 @@ export function PassLayout({
       ref={layer}
       className={styles.layout}
       data-wide={wide || undefined}
+      data-right={right ? true : undefined}
       style={{ ['--left-width' as string]: `${leftWidth}px` }}
     >
       <div ref={topRef} className={styles.top}>
@@ -131,9 +133,11 @@ export function PassLayout({
       <div ref={leftRef} className={styles.left}>
         {left}
       </div>
-      <div ref={rightRef} className={styles.right}>
-        {right}
-      </div>
+      {right ? (
+        <div ref={rightRef} className={styles.right}>
+          {right}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -177,12 +181,12 @@ export function Transport({
         <SkipBack size={14} strokeWidth={1.8} />
       </IconButton>
       <IconButton
-        label="Previous step (Up arrow)"
+        label="Previous step (Left arrow)"
         size="sm"
         disabled={!ready || index === 0}
         onClick={() => onGo(index - 1)}
       >
-        <ChevronUp size={16} strokeWidth={1.8} />
+        <ChevronLeft size={16} strokeWidth={1.8} />
       </IconButton>
       <button
         type="button"
@@ -195,12 +199,12 @@ export function Transport({
         {playing ? <Pause size={15} strokeWidth={2} /> : <Play size={15} strokeWidth={2} />}
       </button>
       <IconButton
-        label="Next step (Down arrow)"
+        label="Next step (Right arrow)"
         size="sm"
         disabled={!ready || !canNext}
         onClick={() => onGo(index + 1)}
       >
-        <ChevronDown size={16} strokeWidth={1.8} />
+        <ChevronRight size={16} strokeWidth={1.8} />
       </IconButton>
       <IconButton
         label={loop ? 'Stop after one pass' : 'Keep looping'}
@@ -226,7 +230,7 @@ export function Transport({
   );
 }
 
-/** Arrow keys step and Space plays, unless a field or a button has the focus. */
+/** The Left and Right keys step and Space plays, unless a field has the focus. */
 export function passKeys(
   event: KeyboardEvent,
   actions: { previous(): void; next(): void; toggle(): void },
@@ -236,10 +240,10 @@ export function passKeys(
   if (target?.closest('input, textarea, select, [contenteditable], [role="dialog"]')) return;
   // Space on a focused button presses that button.
   if (event.key === ' ' && target?.closest('button')) return;
-  if (event.key === 'ArrowDown') {
+  if (event.key === 'ArrowRight') {
     event.preventDefault();
     actions.next();
-  } else if (event.key === 'ArrowUp') {
+  } else if (event.key === 'ArrowLeft') {
     event.preventDefault();
     actions.previous();
   } else if (event.key === ' ') {

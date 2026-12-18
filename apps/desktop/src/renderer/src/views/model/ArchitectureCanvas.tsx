@@ -7,10 +7,12 @@ import {
   TokenStream,
   type ElementTarget,
   type Insets,
+  type SceneAnchor,
   type TokenTile,
 } from '@trainloss/viz';
 import { Crosshair, Maximize, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import type { ModelInfo } from '@shared/models';
 import { errorMessage } from '../../lib/bridge';
 import { missingPackagesOf } from '../../state/engine';
@@ -55,6 +57,8 @@ interface Props {
    * tokens, -1 for the embeddings, a layer, or the layer count for the output.
    */
   progress?: number | null;
+  /** Written in the scene above the stage the pass is at, and moving with it. */
+  note?: ReactNode;
   /** Panels drawn over the view, such as a pass's controls. */
   children?: ReactNode;
 }
@@ -101,6 +105,7 @@ export function ArchitectureCanvas({
   onSelectToken,
   inference,
   progress = null,
+  note = null,
   children,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -151,6 +156,9 @@ export function ArchitectureCanvas({
     scene.focusOn(current.layerCenter(layer), 9);
   };
 
+  // An edit rebuilds the model where the camera already is, and what it added grows in.
+  // Only the first build frames the model.
+  const builtSpec = useRef<ArchitectureSpec | null>(null);
   useEffect(() => {
     const scene = hologram.current;
     if (!scene) return;
@@ -160,9 +168,17 @@ export function ArchitectureCanvas({
     });
     scene.scene.add(built.group);
     model.current = built;
-    const bottom = scene.fitObject(built.group, false);
-    scene.setFloor(bottom - 1.2);
-    setFocusLayer(null);
+    const earlier = builtSpec.current;
+    builtSpec.current = spec;
+    if (earlier && scene.placed) {
+      scene.setFloorUnder(built.group);
+      built.growFrom(earlier);
+    } else {
+      const bottom = scene.fitObject(built.group, false);
+      scene.setFloor(bottom - 1.2);
+    }
+    const stopGrowing = scene.animate((delta) => built.update(delta));
+    setFocusLayer((layer) => (layer !== null && layer < spec.layers ? layer : null));
     const stream = new TokenStream(spec, {
       pixelRatio: scene.pixelRatio,
       onSelect: (index) => selectToken.current(index),
@@ -170,6 +186,7 @@ export function ArchitectureCanvas({
     scene.scene.add(stream.group);
     tokenStream.current = stream;
     return () => {
+      stopGrowing();
       built.dispose();
       stream.dispose();
       model.current = null;
@@ -177,8 +194,17 @@ export function ArchitectureCanvas({
     };
   }, [spec]);
 
+  // Panels over the view report the edges they cover: the camera frames the model in the
+  // rest, and notes in the scene keep out from under them.
+  const root = useRef<HTMLDivElement>(null);
   const setInsets = useCallback((insets: Insets | null) => {
-    hologram.current?.setInsets(insets ?? { top: 0, right: 0, bottom: 0, left: 0 });
+    const edges = insets ?? { top: 0, right: 0, bottom: 0, left: 0 };
+    hologram.current?.setInsets(edges);
+    const element = root.current;
+    if (element) {
+      for (const side of ['top', 'right', 'bottom', 'left'] as const)
+        element.dataset[`inset${side[0]!.toUpperCase()}${side.slice(1)}`] = String(edges[side]);
+    }
   }, []);
 
   // The tokenizer view looks at the input end of the model, where tokens enter. A pass
@@ -187,16 +213,23 @@ export function ArchitectureCanvas({
   const tokenView = mode === 'tokenizer';
   const passView = mode === 'pass';
   useEffect(() => {
+    const stream = tokenStream.current;
+    const current = model.current;
+    if (!stream || !current) return;
+    stream.group.visible = tokenView || passView;
+    current.showInputOnly(tokenView);
+    hologram.current?.requestRender();
+  }, [tokenView, passView, spec]);
+  useEffect(() => {
     const scene = hologram.current;
     const stream = tokenStream.current;
     const current = model.current;
     if (!scene || !stream || !current) return;
-    stream.group.visible = tokenView || passView;
-    current.showInputOnly(tokenView);
     if (tokenView) scene.fit(stream.bounds, true, stream.view);
     else if (passView) scene.fitWith(current.group, stream.bounds);
     else scene.fitObject(current.group);
-  }, [tokenView, passView, spec]);
+    // Only a change of view moves the camera; an edit leaves it where it is.
+  }, [tokenView, passView]);
 
   // Following a pass: the tokens where the model reads them until it runs, then each part
   // of the model as the pass reaches it, with two stages on either side for context.
@@ -206,10 +239,16 @@ export function ArchitectureCanvas({
     const stream = tokenStream.current;
     const current = model.current;
     if (!scene || !stream || !current || !passView || !follow) return;
+    // Room above the model for the note about the step.
+    const roomAbove = (box: ReturnType<typeof current.stagesBox>) => {
+      box.max.y += (box.max.y - box.min.y) * 0.6;
+      return box;
+    };
     if (progress === null || progress <= -2) {
-      scene.fit(current.stagesBox(-1, 1).union(stream.bounds), true, stream.view);
-    } else scene.fit(current.stagesBox(progress - 2, progress + 2));
-  }, [passView, follow, progress, spec, tokenRows]);
+      scene.fit(roomAbove(current.stagesBox(-1, 1).union(stream.bounds)), true, stream.view);
+    } else scene.fit(roomAbove(current.stagesBox(progress - 2, progress + 2)));
+    // The model is read when the step changes, not when an edit rebuilds it.
+  }, [passView, follow, progress, tokenRows]);
 
   useEffect(() => {
     const stream = tokenStream.current;
@@ -226,6 +265,35 @@ export function ArchitectureCanvas({
     scene.requestRender();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tokens, spec]);
+
+  // The note about the step stands above the part of the model the pass is at, or above
+  // the tokens before a run, and glides along as the pass moves.
+  const [anchor, setAnchor] = useState<SceneAnchor | null>(null);
+  useEffect(() => {
+    const scene = hologram.current;
+    if (!scene) return;
+    const created = scene.anchor();
+    setAnchor(created);
+    return () => {
+      created.dispose();
+      setAnchor(null);
+    };
+  }, [noWebGL]);
+  const showNote = mode === 'pass' && Boolean(note);
+  const placed = useRef(false);
+  useEffect(() => {
+    const current = model.current;
+    const stream = tokenStream.current;
+    if (!anchor || !current || !stream) return;
+    anchor.setVisible(showNote);
+    if (!showNote) {
+      placed.current = false;
+      return;
+    }
+    const point = progress === null || progress <= -2 ? stream.top : current.stageTop(progress);
+    anchor.moveTo(point, placed.current);
+    placed.current = true;
+  }, [anchor, showNote, progress, spec, tokenRows]);
 
   useEffect(() => {
     tokenStream.current?.setSelected(selectedToken);
@@ -324,7 +392,7 @@ export function ArchitectureCanvas({
   };
 
   return (
-    <div className={styles.canvas} data-mode={mode}>
+    <div ref={root} className={styles.canvas} data-mode={mode} data-scene-canvas>
       {noWebGL ? (
         <p className={styles.unavailable} role="alert">
           The 3D view needs WebGL 2, which this computer does not provide.
@@ -404,6 +472,7 @@ export function ArchitectureCanvas({
         ]}
       />
       <InsetsContext.Provider value={setInsets}>{children}</InsetsContext.Provider>
+      {anchor && showNote ? createPortal(note, anchor.element) : null}
       <div className={styles.toolbar}>
         {mode === 'tokenizer' && tokens && tokens.length > MAX_TOKEN_TILES ? (
           <span className={styles.progress}>

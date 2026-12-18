@@ -36,6 +36,7 @@ import {
   type HeadSlot,
   type TowerLayout,
 } from './layout';
+import { growDelay, grown, growth } from './grow';
 import { beamMaterial, lineMaterial, PALETTE, panelMaterial, pointsMaterial } from './materials';
 
 export type ElementKind =
@@ -74,6 +75,34 @@ export interface ArchitectureOptions {
 
 const UP = new Vector3(0, 1, 0);
 const MLP_POINTS_PER_LAYER = { min: 72, max: 520 };
+
+/** MLP points drawn per layer for a feed-forward width. */
+function mlpPointsPerLayer(intermediateSize: number): number {
+  return Math.round(
+    Math.min(MLP_POINTS_PER_LAYER.max, Math.max(MLP_POINTS_PER_LAYER.min, intermediateSize / 8)),
+  );
+}
+
+/** An instance that grows from nothing to its place. */
+interface GrowingInstance {
+  mesh: InstancedMesh;
+  index: number;
+  position: Vector3;
+  quaternion: Quaternion;
+  scale: Vector3;
+  delay: number;
+}
+
+/** What an edit added and how long ago, while it grows in. */
+interface Growth {
+  elapsed: number;
+  lastDelay: number;
+  instances: GrowingInstance[];
+  points: { index: number; size: number; delay: number }[];
+  /** Delay per added layer, for its rings and label. */
+  layers: Map<number, number>;
+  labels: { element: HTMLElement; delay: number }[];
+}
 const NORM_TUBE = 0.012;
 
 function circlePoints(radius: number, y: number, segments = 72): Vector3[] {
@@ -175,6 +204,8 @@ export class ArchitectureModel {
   private readonly tower = new Group();
   /** The embedding planes and their labels, shown alone by `showInputOnly`. */
   private readonly inputObjects = new Set<Object3D>();
+  private readonly layerTags = new Map<number, HTMLElement>();
+  private growing: Growth | null = null;
 
   constructor(spec: ArchitectureSpec, options: ArchitectureOptions = {}) {
     this.spec = spec;
@@ -296,12 +327,7 @@ export class ArchitectureModel {
 
   private buildMlp(tower: Group, pixelRatio: number): void {
     const { blocks } = this.layout;
-    const perLayer = Math.round(
-      Math.min(
-        MLP_POINTS_PER_LAYER.max,
-        Math.max(MLP_POINTS_PER_LAYER.min, this.spec.intermediateSize / 8),
-      ),
-    );
+    const perLayer = mlpPointsPerLayer(this.spec.intermediateSize);
     const count = perLayer * blocks.length;
     this.neuronsPerLayerCount = perLayer;
     const positions = new Float32Array(count * 3);
@@ -539,6 +565,7 @@ export class ArchitectureModel {
       // Labels count from 1, like the rest of the app; data-layer keeps the index.
       const tag = label(String(block.layer + 1), 'trainloss-viz-layer');
       tag.element.dataset['layer'] = String(block.layer);
+      this.layerTags.set(block.layer, tag.element);
       if (onLayerLabel) {
         tag.element.style.pointerEvents = 'auto';
         tag.element.addEventListener('click', () => onLayerLabel(block.layer));
@@ -627,6 +654,18 @@ export class ArchitectureModel {
     box.min.z -= radius;
     box.max.z += radius;
     return box;
+  }
+
+  /** A point just above a stage of a pass, where notes about that stage are written. */
+  stageTop(stage: number): Vector3 {
+    const { layout } = this;
+    const radius =
+      stage >= 0 && stage < this.spec.layers
+        ? (layout.blocks[stage]?.mlp.outerRadius ?? 2)
+        : stage >= this.spec.layers && layout.output.kind === 'pooler'
+          ? 0.6
+          : PLANE_SIZE / 2;
+    return this.stageCenter(stage).add(new Vector3(0, radius + 0.3, 0));
   }
 
   /** Where the camera should look to show one layer. */
@@ -738,8 +777,105 @@ export class ArchitectureModel {
     }
   }
 
+  /**
+   * Grows in what this model has and `previous` did not: layers past its last one, heads
+   * past its head count and MLP units past its width. Call `update` every frame until it
+   * returns false. Everything else is in place at once.
+   */
+  growFrom(previous: ArchitectureSpec): void {
+    const newLayer = (layer: number) => layer >= previous.layers;
+    const delayOf = (layer: number) => (newLayer(layer) ? growDelay(layer - previous.layers) : 0);
+    const instances: GrowingInstance[] = [];
+    const matrix = new Matrix4();
+    const grow = (mesh: InstancedMesh, index: number, delay: number) => {
+      mesh.getMatrixAt(index, matrix);
+      const position = new Vector3();
+      const quaternion = new Quaternion();
+      const scale = new Vector3();
+      matrix.decompose(position, quaternion, scale);
+      instances.push({ mesh, index, position, quaternion, scale, delay });
+    };
+    this.headSlots.forEach(({ layer, slot }, index) => {
+      const added =
+        newLayer(layer) ||
+        (slot.kind === 'kv' ? slot.index >= previous.kvHeads : slot.index >= previous.heads);
+      if (added) grow(this.headMesh, index, delayOf(layer));
+    });
+    this.normSlots.forEach((slot, index) => {
+      if (slot.layer !== null && newLayer(slot.layer))
+        grow(this.normMesh, index, delayOf(slot.layer));
+    });
+    for (const { mesh } of this.matrixMeshes) {
+      for (let layer = 0; layer < mesh.count; layer += 1)
+        if (newLayer(layer)) grow(mesh, layer, delayOf(layer));
+    }
+    const before = mlpPointsPerLayer(previous.intermediateSize);
+    const perLayer = this.neuronsPerLayerCount;
+    const sizes = this.neuronPoints.geometry.getAttribute('size') as Float32BufferAttribute;
+    const points: Growth['points'] = [];
+    for (let point = 0; point < this.neuronLayers.length; point += 1) {
+      const layer = this.neuronLayers[point] ?? 0;
+      if (newLayer(layer) || point - layer * perLayer >= before)
+        points.push({ index: point, size: sizes.getX(point), delay: delayOf(layer) });
+    }
+    const layers = new Map<number, number>();
+    const labels: Growth['labels'] = [];
+    for (let layer = previous.layers; layer < this.spec.layers; layer += 1) {
+      layers.set(layer, delayOf(layer));
+      const tag = this.layerTags.get(layer);
+      if (tag) labels.push({ element: tag, delay: delayOf(layer) });
+    }
+    if (!instances.length && !points.length && !layers.size) return;
+    const lastDelay = Math.max(
+      0,
+      ...instances.map((item) => item.delay),
+      ...points.map((item) => item.delay),
+    );
+    this.growing = { elapsed: 0, lastDelay, instances, points, layers, labels };
+    this.update(0);
+  }
+
+  /** Advances growing parts by `delta` seconds; true while some are still growing. */
+  update(delta: number): boolean {
+    const state = this.growing;
+    if (!state) return false;
+    state.elapsed += delta;
+    const matrix = new Matrix4();
+    const scale = new Vector3();
+    const touched = new Set<InstancedMesh>();
+    for (const item of state.instances) {
+      const amount = Math.max(1e-3, growth(state.elapsed, item.delay));
+      scale.copy(item.scale).multiplyScalar(amount);
+      item.mesh.setMatrixAt(item.index, matrix.compose(item.position, item.quaternion, scale));
+      touched.add(item.mesh);
+    }
+    for (const mesh of touched) mesh.instanceMatrix.needsUpdate = true;
+    if (state.points.length) {
+      const sizes = this.neuronPoints.geometry.getAttribute('size') as Float32BufferAttribute;
+      for (const point of state.points)
+        sizes.setX(point.index, point.size * Math.max(0, growth(state.elapsed, point.delay)));
+      sizes.needsUpdate = true;
+    }
+    for (const { element, delay } of state.labels)
+      element.style.opacity = String(Math.min(1, growth(state.elapsed, delay)));
+    this.applyLineFactors();
+    if (grown(state.elapsed, state.lastDelay)) {
+      this.growing = null;
+      for (const { element } of state.labels) element.style.opacity = '';
+      this.applyLineFactors();
+      return false;
+    }
+    return true;
+  }
+
   private applyLineFactors(): void {
-    const { focusLayer, layerLevels, progress } = this;
+    const { focusLayer, layerLevels, progress, growing } = this;
+    const grownBy = (layer: number) => {
+      const delay = growing?.layers.get(layer);
+      return delay === undefined || !growing
+        ? 1
+        : Math.min(1, Math.max(0, growth(growing.elapsed, delay)));
+    };
     const lineFactor = (layer: number) => {
       const focus =
         progress !== null
@@ -752,7 +888,7 @@ export class ArchitectureModel {
             ? 0.2
             : 1;
       const level = layerLevels ? 0.15 + 1.6 * (layerLevels[layer] ?? 0) : 1;
-      return focus * level;
+      return focus * level * grownBy(layer);
     };
     this.ringLines.setFactors(lineFactor);
     this.linkLines.setFactors(lineFactor);

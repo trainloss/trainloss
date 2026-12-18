@@ -1,20 +1,12 @@
-import {
-  planPass,
-  type NetworkAnalysis,
-  type NetworkDemo,
-  type NetworkSpec,
-  type NetworkWeights,
-  type PassStep,
-} from '@trainloss/models';
+import { planPass, type NetworkDemo, type NetworkSpec, type PassStep } from '@trainloss/models';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { passKeys, PassLayout, Transport, type Speed } from '../CanvasOverlay';
 import overlay from '../CanvasOverlay.module.css';
 import { absMax } from './colors';
-import { firstValue, prepareInput, type InputValue } from './input';
+import { firstValue, prepareInput, type InputValue, type PreparedInput } from './input';
 import { InputPanel } from './InputPanel';
 import styles from './Network.module.css';
-import { StepInside } from './StepInside';
-import { StepView, type UnitTarget } from './StepView';
+import type { UnitPick } from './unit-calc';
 import type { PassState } from './usePass';
 import { MapCanvas } from './viz';
 
@@ -74,10 +66,13 @@ interface PlayerOptions {
 export function useNetworkPlayer({ spec, demo, pass, value, onValue, active }: PlayerOptions) {
   const plan = useMemo(() => planPass(spec), [spec]);
   const [current, setCurrent] = useState(0);
-  const [playing, setPlaying] = useState(true);
+  // A pass waits at its first step until the reader plays it or steps through it.
+  const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<Speed>(1);
-  const [loop, setLoop] = useState(true);
-  const [inside, setInside] = useState<{ open: boolean; target: UnitTarget | null }>({
+  const [loop, setLoop] = useState(false);
+  // The value whose calculation is open. It stays picked from step to step while it
+  // still points at a value, so its calculation follows the pass.
+  const [inside, setInside] = useState<{ open: boolean; target: UnitPick | null }>({
     open: false,
     target: null,
   });
@@ -90,7 +85,7 @@ export function useNetworkPlayer({ spec, demo, pass, value, onValue, active }: P
   const ready = (at: number) => Boolean(pass.steps[at]);
 
   useEffect(() => {
-    if (!active || !playing || inside.open) return;
+    if (!active || !playing) return;
     const delay = BASE_DELAY / speed;
     const timer = setTimeout(
       () => {
@@ -113,24 +108,9 @@ export function useNetworkPlayer({ spec, demo, pass, value, onValue, active }: P
     return () => clearTimeout(timer);
     // `ready` reads pass.steps, which the length tracks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    active,
-    playing,
-    inside.open,
-    index,
-    last,
-    speed,
-    loop,
-    pass.steps.length,
-    demo,
-    shown,
-    onValue,
-  ]);
+  }, [active, playing, index, last, speed, loop, pass.steps.length, demo, shown, onValue]);
 
-  const go = (next: number) => {
-    setCurrent(Math.max(0, Math.min(last, next)));
-    setInside({ open: false, target: null });
-  };
+  const go = (next: number) => setCurrent(Math.max(0, Math.min(last, next)));
   const stepBy = (delta: number) => {
     if (delta > 0 && !ready(index + delta)) return;
     setPlaying(false);
@@ -139,10 +119,10 @@ export function useNetworkPlayer({ spec, demo, pass, value, onValue, active }: P
   const togglePlay = () => {
     if (!playing && index === last) setCurrent(0);
     setPlaying((value) => !value);
-    setInside({ open: false, target: null });
   };
   const restart = () => {
     setCurrent(0);
+    setPlaying(false);
     setInside({ open: false, target: null });
   };
 
@@ -187,53 +167,53 @@ export function useNetworkPlayer({ spec, demo, pass, value, onValue, active }: P
 
 export type NetworkPlayer = ReturnType<typeof useNetworkPlayer>;
 
-interface Props {
-  spec: NetworkSpec;
-  analysis: NetworkAnalysis;
-  demo: NetworkDemo;
-  weights: NetworkWeights;
-  pass: PassState;
-  player: NetworkPlayer;
-  onValue(value: InputValue): void;
-  onToggleUnit(stepId: string, unit: number): void;
-  /** Whether units of a step can be switched off, which the code can express. */
-  canSilence(stepId: string): boolean;
-  weightsNote: string | null;
-}
+/** The input made ready for the network, or why it could not be. */
+export type PreparedResult =
+  { result: PreparedInput; error: null } | { result: null; error: string };
 
-/** The pass drawn over the 3D view: controls on top, input and steps left, the step right. */
-export function NetworkPassOverlay({
-  spec,
-  analysis,
-  demo,
-  weights,
-  pass,
-  player,
-  onValue,
-  onToggleUnit,
-  canSilence,
-  weightsNote,
-}: Props) {
-  const { plan, shown, index, last, total, step, playing, inside } = player;
-  const list = useRef<HTMLOListElement>(null);
-
-  const prepared = useMemo(() => {
+export function usePreparedInput(
+  demo: NetworkDemo,
+  spec: NetworkSpec,
+  shown: InputValue,
+): PreparedResult {
+  return useMemo(() => {
     try {
       return { result: prepareInput(demo, spec, shown), error: null };
     } catch (error) {
       return { result: null, error: error instanceof Error ? error.message : String(error) };
     }
   }, [demo, spec, shown]);
+}
+
+interface Props {
+  spec: NetworkSpec;
+  demo: NetworkDemo;
+  pass: PassState;
+  player: NetworkPlayer;
+  prepared: PreparedResult;
+  onValue(value: InputValue): void;
+  weightsNote: string | null;
+}
+
+/**
+ * The pass drawn over the 3D view: controls on top, the input and steps on the left. What
+ * the current step does is written in the scene itself, by `NetworkPassNote`.
+ */
+export function NetworkPassOverlay({
+  spec,
+  demo,
+  pass,
+  player,
+  prepared,
+  onValue,
+  weightsNote,
+}: Props) {
+  const { plan, shown, index, last, total, playing } = player;
+  const list = useRef<HTMLOListElement>(null);
 
   useEffect(() => {
     list.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: 'nearest' });
   }, [index]);
-
-  const tokenIds = useMemo(() => {
-    const input = prepared.result?.input;
-    if (input?.kind !== 'tokens') return null;
-    return input.sequences[input.sequences.length - 1]?.ids ?? null;
-  }, [prepared]);
 
   const top = (
     <div className={overlay.bar}>
@@ -289,8 +269,7 @@ export function NetworkPassOverlay({
                 disabled={!done}
                 onClick={() => {
                   player.setPlaying(false);
-                  if (at === index) player.setInside({ open: !inside.open, target: inside.target });
-                  else player.go(at);
+                  player.go(at);
                 }}
               >
                 <StepThumb step={done} />
@@ -310,49 +289,5 @@ export function NetworkPassOverlay({
     </div>
   );
 
-  const right = (
-    <div className={`${overlay.card} ${styles.passPanel}`} aria-live="polite">
-      {prepared.error ? <p className={styles.error}>{prepared.error}</p> : null}
-      {pass.error ? <p className={styles.error}>{pass.error}</p> : null}
-      {!step && !pass.error ? (
-        <p className={styles.muted}>
-          {pass.running
-            ? `Running step ${pass.steps.length + 1} of ${total}…`
-            : 'Waiting for an input.'}
-        </p>
-      ) : null}
-      {step && inside.open ? (
-        <StepInside
-          spec={spec}
-          step={step}
-          entry={analysis.layers[step.layer]!}
-          weights={weights}
-          target={inside.target}
-          labels={index === last ? demo.labels : null}
-          about={demo.about}
-          onTarget={(target) => player.setInside({ open: true, target })}
-          onBack={() => player.setInside({ open: false, target: null })}
-        />
-      ) : null}
-      {step && !inside.open ? (
-        <StepView
-          step={step}
-          index={index}
-          total={total}
-          entry={analysis.layers[step.layer]!}
-          labels={demo.labels}
-          ids={tokenIds}
-          last={index === last}
-          canSilence={canSilence(step.id)}
-          onInside={(target) => {
-            player.setPlaying(false);
-            player.setInside({ open: true, target });
-          }}
-          onToggleUnit={(unit) => onToggleUnit(step.id, unit)}
-        />
-      ) : null}
-    </div>
-  );
-
-  return <PassLayout wide={inside.open} leftWidth={256} top={top} left={left} right={right} />;
+  return <PassLayout leftWidth={256} top={top} left={left} />;
 }

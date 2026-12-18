@@ -15,7 +15,7 @@ import {
   type Object3D,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
+import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { fitDistance } from './framing';
 import { PALETTE } from './materials';
 
@@ -42,6 +42,18 @@ export interface Insets {
 
 const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
+/**
+ * A place in the scene that HTML follows, such as notes written beside the part of the
+ * model a pass is at. Moving it glides there over a few frames.
+ */
+export interface SceneAnchor {
+  /** The element placed at the anchor; render into it. */
+  readonly element: HTMLDivElement;
+  moveTo(position: Vector3, animate?: boolean): void;
+  setVisible(visible: boolean): void;
+  dispose(): void;
+}
+
 export interface HologramOptions {
   container: HTMLElement;
 }
@@ -65,6 +77,7 @@ export class Hologram {
   private readonly clock = new Clock();
   private readonly grid: GridHelper;
   private animationFrame = 0;
+  private hasPlaced = false;
   private dirty = true;
   private visible = true;
   private disposed = false;
@@ -79,8 +92,10 @@ export class Hologram {
     elapsed: number;
     duration: number;
   } | null = null;
-  /** Called before each frame; return true to keep animating. */
-  onFrame: ((delta: number) => boolean) | null = null;
+  /** Called before each frame; each returns true to keep animating. */
+  private readonly frameCallbacks = new Set<(delta: number) => boolean>();
+  /** Notes written into the scene, which stay above the labels whatever their depth. */
+  private readonly anchors = new Set<HTMLElement>();
 
   constructor({ container }: HologramOptions) {
     this.container = container;
@@ -134,6 +149,70 @@ export class Hologram {
 
   requestRender(): void {
     this.dirty = true;
+  }
+
+  /** Runs `callback` before every frame until it is removed; true keeps frames coming. */
+  animate(callback: (delta: number) => boolean): () => void {
+    this.frameCallbacks.add(callback);
+    this.requestRender();
+    return () => this.frameCallbacks.delete(callback);
+  }
+
+  /**
+   * HTML that stays beside a point in the scene as the camera moves. `center` is the
+   * point of the element that sits on the scene point, from (0, 0) at its top left to
+   * (1, 1) at its bottom right; by default its bottom middle, so it stands above.
+   */
+  anchor(center: { x: number; y: number } = { x: 0.5, y: 1 }): SceneAnchor {
+    const element = document.createElement('div');
+    element.className = 'trainloss-viz-anchor';
+    const object = new CSS2DObject(element);
+    object.center.set(center.x, center.y);
+    this.scene.add(object);
+    this.anchors.add(element);
+    const target = new Vector3();
+    let gliding = false;
+    const stop = this.animate((delta) => {
+      if (!gliding) return false;
+      const step = 1 - Math.exp(-delta * 9);
+      object.position.lerp(target, step);
+      if (object.position.distanceTo(target) < 1e-3) {
+        object.position.copy(target);
+        gliding = false;
+      }
+      return true;
+    });
+    return {
+      element,
+      moveTo: (position, animate = true) => {
+        target.copy(position);
+        if (!animate || !object.visible) {
+          object.position.copy(position);
+          gliding = false;
+        } else gliding = true;
+        this.requestRender();
+      },
+      setVisible: (visible) => {
+        object.visible = visible;
+        this.requestRender();
+      },
+      dispose: () => {
+        stop();
+        this.anchors.delete(element);
+        element.remove();
+        object.removeFromParent();
+      },
+    };
+  }
+
+  /** Where the camera is and looks, to restore after the scene is rebuilt. */
+  get view(): { position: Vector3; target: Vector3 } {
+    return { position: this.camera.position.clone(), target: this.controls.target.clone() };
+  }
+
+  /** Whether the camera has been placed by a fit yet. */
+  get placed(): boolean {
+    return this.hasPlaced;
   }
 
   private resize(): void {
@@ -218,6 +297,13 @@ export class Hologram {
     this.flyTo(center.clone().addScaledVector(resolved.direction, distance), center, animate);
   }
 
+  /** Places the floor grid under an object without moving the camera. */
+  setFloorUnder(object: Object3D, gap = 1.2): void {
+    object.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(object);
+    if (!box.isEmpty()) this.setFloor(box.min.y - gap);
+  }
+
   /** Fits the camera to an object's bounds and returns the bottom of those bounds. */
   fitObject(object: Object3D, animate = true): number {
     object.updateMatrixWorld(true);
@@ -241,6 +327,7 @@ export class Hologram {
   }
 
   flyTo(position: Vector3, target: Vector3, animate = true): void {
+    this.hasPlaced = true;
     if (!animate) {
       this.camera.position.copy(position);
       this.controls.target.copy(target);
@@ -290,16 +377,19 @@ export class Hologram {
       if (t >= 1) this.flight = null;
       animating = true;
     }
-    if (this.onFrame?.(delta)) animating = true;
+    for (const callback of this.frameCallbacks) if (callback(delta)) animating = true;
     if (!animating && !this.dirty) return;
     this.dirty = false;
 
     this.renderer.render(this.scene, this.camera);
     this.labels.render(this.scene, this.camera);
+    // The label renderer stacks its elements by depth; notes go on top of them all.
+    for (const element of this.anchors) element.style.zIndex = '100000';
   };
 
   dispose(): void {
     this.disposed = true;
+    this.frameCallbacks.clear();
     cancelAnimationFrame(this.animationFrame);
     this.resizeObserver.disconnect();
     this.visibility.disconnect();

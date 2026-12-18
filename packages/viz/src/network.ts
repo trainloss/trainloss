@@ -28,6 +28,7 @@ import {
   type Object3D,
 } from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+import { growDelay, grown, growth } from './grow';
 import { lineMaterial, PALETTE, panelMaterial, pointsMaterial } from './materials';
 import type { NetworkLayout, Tone } from './network-layout';
 
@@ -173,6 +174,12 @@ class TaggedLines {
   }
 }
 
+/** A network's layout and the name of each of its layers, to tell what an edit added. */
+export interface NetworkBuild {
+  layout: NetworkLayout;
+  keys: readonly string[];
+}
+
 function label(text: string, className: string): CSS2DObject {
   const element = document.createElement('div');
   element.className = className;
@@ -203,6 +210,14 @@ export class NetworkModel {
   private hover: NetworkTarget | null = null;
   private selected: NetworkTarget | null = null;
   private active: NetworkTarget | null = null;
+  private readonly layerLabels: { layer: number; element: HTMLElement }[] = [];
+  private growing: {
+    elapsed: number;
+    lastDelay: number;
+    sheets: { index: number; matrix: Matrix4; delay: number }[];
+    points: { index: number; size: number; delay: number }[];
+    layers: Map<number, number>;
+  } | null = null;
 
   constructor(layout: NetworkLayout, options: NetworkOptions = {}) {
     this.layout = layout;
@@ -333,6 +348,7 @@ export class NetworkModel {
         entry.kind === 'group' ? 'trainloss-viz-label' : 'trainloss-viz-layer',
       );
       tag.position.set(...entry.position);
+      if (entry.layer !== null) this.layerLabels.push({ layer: entry.layer, element: tag.element });
       if (entry.kind === 'layer' && entry.layer !== null && options.onLabel) {
         const layer = entry.layer;
         tag.element.style.pointerEvents = 'auto';
@@ -357,6 +373,112 @@ export class NetworkModel {
     return [this.hitMesh];
   }
 
+  /**
+   * Grows in what this network has and the previous build did not: layers with a new
+   * name, and panels or units past the count a layer had. Call `update` every frame until
+   * it returns false.
+   */
+  growFrom(previous: NetworkBuild, keys: readonly string[]): void {
+    const before = new Map<string, { sheets: number; points: number }>();
+    const slot = (key: string, part: number | null) => `${key}\u0000${part ?? ''}`;
+    for (const sheet of previous.layout.sheets) {
+      const key = slot(previous.keys[sheet.layer] ?? '', sheet.part);
+      const entry = before.get(key) ?? { sheets: 0, points: 0 };
+      entry.sheets += 1;
+      before.set(key, entry);
+    }
+    for (const set of previous.layout.points) {
+      const key = slot(previous.keys[set.layer] ?? '', set.part);
+      const entry = before.get(key) ?? { sheets: 0, points: 0 };
+      entry.points += set.positions.length / 3;
+      before.set(key, entry);
+    }
+    const known = new Set(previous.keys);
+    const layers = new Map<number, number>();
+    let order = 0;
+    keys.forEach((key, layer) => {
+      if (!known.has(key)) layers.set(layer, growDelay(order++));
+    });
+    const delayOf = (layer: number) => layers.get(layer) ?? 0;
+
+    const sheets: NonNullable<typeof this.growing>['sheets'] = [];
+    const seen = new Map<string, number>();
+    this.layout.sheets.forEach((sheet, index) => {
+      const key = slot(keys[sheet.layer] ?? '', sheet.part);
+      const ordinal = seen.get(key) ?? 0;
+      seen.set(key, ordinal + 1);
+      if (layers.has(sheet.layer) || ordinal >= (before.get(key)?.sheets ?? 0)) {
+        const matrix = new Matrix4();
+        this.sheetMesh?.getMatrixAt(index, matrix);
+        sheets.push({ index, matrix, delay: delayOf(sheet.layer) });
+      }
+    });
+    const points: NonNullable<typeof this.growing>['points'] = [];
+    if (this.pointCloud) {
+      const sizes = this.pointCloud.geometry.getAttribute('size') as Float32BufferAttribute;
+      let offset = 0;
+      const counted = new Map<string, number>();
+      for (const set of this.layout.points) {
+        const key = slot(keys[set.layer] ?? '', set.part);
+        const count = set.positions.length / 3;
+        const start = counted.get(key) ?? 0;
+        counted.set(key, start + count);
+        const had = layers.has(set.layer) ? 0 : (before.get(key)?.points ?? 0);
+        for (let i = 0; i < count; i += 1) {
+          if (start + i >= had)
+            points.push({
+              index: offset + i,
+              size: sizes.getX(offset + i),
+              delay: delayOf(set.layer),
+            });
+        }
+        offset += count;
+      }
+    }
+    if (!sheets.length && !points.length && !layers.size) return;
+    const lastDelay = Math.max(0, ...layers.values());
+    this.growing = { elapsed: 0, lastDelay, sheets, points, layers };
+    this.update(0);
+  }
+
+  /** Advances growing parts by `delta` seconds; true while some are still growing. */
+  update(delta: number): boolean {
+    const state = this.growing;
+    if (!state) return false;
+    state.elapsed += delta;
+    if (this.sheetMesh && state.sheets.length) {
+      const position = new Vector3();
+      const rotation = new Quaternion();
+      const scale = new Vector3();
+      const matrix = new Matrix4();
+      for (const sheet of state.sheets) {
+        sheet.matrix.decompose(position, rotation, scale);
+        scale.multiplyScalar(Math.max(1e-3, growth(state.elapsed, sheet.delay)));
+        this.sheetMesh.setMatrixAt(sheet.index, matrix.compose(position, rotation, scale));
+      }
+      this.sheetMesh.instanceMatrix.needsUpdate = true;
+    }
+    if (this.pointCloud && state.points.length) {
+      const sizes = this.pointCloud.geometry.getAttribute('size') as Float32BufferAttribute;
+      for (const point of state.points)
+        sizes.setX(point.index, point.size * Math.max(0, growth(state.elapsed, point.delay)));
+      sizes.needsUpdate = true;
+    }
+    for (const { layer, element } of this.layerLabels) {
+      const delay = state.layers.get(layer);
+      if (delay !== undefined)
+        element.style.opacity = String(Math.min(1, growth(state.elapsed, delay)));
+    }
+    this.applyEmphasis();
+    if (grown(state.elapsed, state.lastDelay)) {
+      this.growing = null;
+      for (const { element } of this.layerLabels) element.style.opacity = '';
+      this.applyEmphasis();
+      return false;
+    }
+    return true;
+  }
+
   targetFor(hit: Intersection): NetworkTarget | null {
     if (hit.object !== this.hitMesh || hit.instanceId === undefined) return null;
     const entry = this.layout.hits[hit.instanceId];
@@ -366,6 +488,13 @@ export class NetworkModel {
   /** The middle of a layer in world space. */
   layerCenter(layer: number): Vector3 {
     return new Vector3(this.layout.centers[layer] ?? 0, 0, 0).applyMatrix4(this.group.matrixWorld);
+  }
+
+  /** A point just above a layer, where notes about it are written. */
+  layerTop(layer: number): Vector3 {
+    const box = this.layersBox(layer, layer);
+    const center = box.isEmpty() ? this.layerCenter(layer) : box.getCenter(new Vector3());
+    return new Vector3(center.x, (box.isEmpty() ? 0 : box.max.y) + 0.3, center.z);
   }
 
   /** A box around the layers from `from` to `to`, in world space. */
@@ -530,9 +659,16 @@ export class NetworkModel {
       );
       emphasis.needsUpdate = true;
     }
+    const growing = this.growing;
+    const grownBy = (layer: number) => {
+      const delay = growing?.layers.get(layer);
+      return delay === undefined || !growing
+        ? 1
+        : Math.min(1, Math.max(0, growth(growing.elapsed, delay)));
+    };
     const factor = (layer: number, part: number | null) => {
       const value = level(layer, part);
-      return value === 2 ? 2.4 : value === 1 ? 1.7 : value === -1 ? 0.25 : 1;
+      return (value === 2 ? 2.4 : value === 1 ? 1.7 : value === -1 ? 0.25 : 1) * grownBy(layer);
     };
     for (const lines of this.lines) lines.setFactors(factor);
     for (const [layer, tag] of this.labels) {

@@ -293,6 +293,12 @@ export class TokenStream {
   }
 
   /** How `Hologram.fit` should frame `bounds`: face on from upstream. */
+  /** A point above the tiles, where notes about the tokens are written. */
+  get top(): Vector3 {
+    const box = this.bounds.applyMatrix4(this.group.matrixWorld);
+    return new Vector3((box.min.x + box.max.x) / 2, box.max.y + 0.3, 0);
+  }
+
   get view(): FitView {
     return { direction: VIEW_DIRECTION.clone() };
   }

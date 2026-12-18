@@ -1,0 +1,258 @@
+/* Text written into the 3D view beside the part of the model a pass is at. It has no
+   panel of its own: the words stand over the scene with a soft glow, and only the
+   numbers that open a calculation take the pointer. */
+
+.note {
+  position: relative;
+  width: max-content;
+  max-width: 540px;
+  padding-bottom: 6px;
+  color: #dff4ff;
+  font-family: var(--font-ui);
+  text-shadow:
+    0 0 6px rgba(4, 8, 12, 0.95),
+    0 0 14px rgba(4, 8, 12, 0.85);
+  pointer-events: none;
+}
+
+/* With a calculation open under it, the note keeps to the calculation's width. */
+.note[data-calc] {
+  max-width: 420px;
+}
+
+.note[data-calc] .chips {
+  max-width: 420px;
+}
+
+.eyebrow {
+  margin: 0;
+  color: rgba(185, 232, 255, 0.66);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.title {
+  margin: 2px 0 4px;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.explain {
+  max-width: 460px;
+  margin: 0 0 10px;
+  color: rgba(223, 244, 255, 0.86);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.hint {
+  margin: 8px 0 0;
+  color: rgba(185, 232, 255, 0.6);
+  font-size: 11px;
+}
+
+.error {
+  max-width: 460px;
+  margin: 6px 0 0;
+  color: #ffb4a8;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  pointer-events: auto;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+  max-width: 540px;
+}
+
+.more {
+  align-self: center;
+  color: rgba(185, 232, 255, 0.55);
+  font-family: var(--font-mono);
+  font-size: 10px;
+}
+
+/* One token or unit, with its numbers. Only these take the pointer. */
+.chip {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  min-width: 54px;
+  padding: 5px 6px 4px;
+  border: 1px solid rgba(111, 211, 255, 0.28);
+  border-radius: 6px;
+  background: rgba(8, 11, 16, 0.6);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-shadow: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.chip:hover {
+  border-color: rgba(111, 211, 255, 0.6);
+  background: rgba(16, 30, 40, 0.78);
+}
+
+.chip[aria-pressed='true'] {
+  border-color: #6fd3ff;
+  background: rgba(24, 52, 68, 0.85);
+  box-shadow: 0 0 0 1px rgba(111, 211, 255, 0.35);
+}
+
+.chip:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.chipText {
+  overflow: hidden;
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.chipValue {
+  color: #9fe4ff;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-decoration: underline dotted rgba(159, 228, 255, 0.55);
+  text-underline-offset: 2px;
+}
+
+.chipSub {
+  overflow: hidden;
+  color: #ffe2b8;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+/* The first numbers of a vector as small squares: cyan above zero, orange below. */
+.strip {
+  display: grid;
+  grid-template-columns: repeat(12, 4px);
+  gap: 1px;
+}
+
+.strip span {
+  height: 7px;
+  border-radius: 1px;
+}
+
+/* Predictions at the end of a pass, as bars. */
+.bars {
+  display: grid;
+  grid-template-columns: auto 160px auto;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.bar {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(111, 211, 255, 0.18);
+}
+
+.bar span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: #6fd3ff;
+}
+
+.barLabel {
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: pre;
+}
+
+/* A step's maps or units, drawn in the scene's colors; they take the pointer. */
+.figure {
+  --ink-3: rgba(185, 232, 255, 0.62);
+  --holo: #6fd3ff;
+  --holo-bg: rgba(111, 211, 255, 0.1);
+  --line: rgba(111, 211, 255, 0.22);
+  --radius-md: 6px;
+  max-width: 540px;
+  text-shadow: none;
+  pointer-events: auto;
+}
+
+.note[data-calc] .figure {
+  max-width: 420px;
+}
+
+.figure button {
+  color: inherit;
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  padding: 3px 8px;
+  border: 1px solid rgba(111, 211, 255, 0.3);
+  border-radius: 999px;
+  background: rgba(8, 11, 16, 0.6);
+  color: #dff4ff;
+  font: inherit;
+  font-size: 11px;
+  text-shadow: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.toggle:hover {
+  border-color: rgba(111, 211, 255, 0.6);
+}
+
+.toggle[aria-pressed='true'] {
+  border-color: #ffb86b;
+  background: rgba(60, 36, 12, 0.8);
+  color: #ffe2b8;
+}
+
+.barLabel[data-strong] {
+  color: #9fe4ff;
+  font-weight: 600;
+}
+
+/* The calculation opens under the numbers it explains. */
+.calc {
+  margin-top: 10px;
+  text-shadow: none;
+}
+
+/* A selected map or unit picker inside a calculation. */
+.picker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

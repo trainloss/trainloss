@@ -2,12 +2,15 @@ import {
   Hologram,
   NetworkModel,
   sameNetworkTarget,
+  type NetworkBuild,
   type Insets,
   type NetworkLayout,
   type NetworkTarget,
+  type SceneAnchor,
 } from '@trainloss/viz';
 import { Crosshair, Maximize } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { IconButton } from '../../ui/IconButton';
 import styles from './ArchitectureCanvas.module.css';
 import { InsetsContext, ModeSwitch, type ModeOption, type ViewMode } from './CanvasOverlay';
@@ -20,6 +23,8 @@ const NO_PAINT: NetworkPaint[] = [];
 
 interface Props {
   layout: NetworkLayout;
+  /** A name for each layer, so an edit can tell which layers it added. */
+  layerKeys?: readonly string[];
   selected: NetworkTarget | null;
   onSelect(target: NetworkTarget | null): void;
   /** The name shown while the pointer is over a layer or part. */
@@ -34,6 +39,8 @@ interface Props {
   paint?: NetworkPaint[];
   /** A note in the corner, such as what the colors mean. */
   legend?: ReactNode;
+  /** Written in the scene above the layer the pass is at, and moving with it. */
+  note?: ReactNode;
   /** Panels drawn over the view, such as a pass's controls. */
   children?: ReactNode;
 }
@@ -41,6 +48,7 @@ interface Props {
 /** The 3D view of a layered network: convolutional, recurrent or read from a checkpoint. */
 export function NetworkCanvas({
   layout,
+  layerKeys,
   selected,
   onSelect,
   nameOf,
@@ -50,6 +58,7 @@ export function NetworkCanvas({
   active = null,
   paint = NO_PAINT,
   legend,
+  note = null,
   children,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -84,20 +93,37 @@ export function NetworkCanvas({
     };
   }, [noWebGL]);
 
+  // An edit rebuilds the network where the camera already is, and what it added grows
+  // in. Only the first build frames the network.
+  const keys = useRef(layerKeys);
+  useEffect(() => {
+    keys.current = layerKeys;
+  }, [layerKeys]);
+  const built = useRef<NetworkBuild | null>(null);
   useEffect(() => {
     const scene = hologram.current;
     if (!scene) return;
-    const built = new NetworkModel(layout, {
+    const next = new NetworkModel(layout, {
       pixelRatio: scene.pixelRatio,
       onLabel: (layer) => select.current({ layer, part: null }),
     });
-    scene.scene.add(built.group);
-    model.current = built;
+    scene.scene.add(next.group);
+    model.current = next;
     painted.current.clear();
-    const bottom = scene.fitObject(built.group, false);
-    scene.setFloor(bottom - 1.2);
+    const names = keys.current ?? layout.centers.map((_, layer) => String(layer));
+    const earlier = built.current;
+    built.current = { layout, keys: names };
+    if (earlier && scene.placed) {
+      scene.setFloorUnder(next.group);
+      next.growFrom(earlier, names);
+    } else {
+      const bottom = scene.fitObject(next.group, false);
+      scene.setFloor(bottom - 1.2);
+    }
+    const stopGrowing = scene.animate((delta) => next.update(delta));
     return () => {
-      built.dispose();
+      stopGrowing();
+      next.dispose();
       model.current = null;
     };
   }, [layout]);
@@ -118,11 +144,42 @@ export function NetworkCanvas({
     const current = model.current;
     if (!scene || !current) return;
     if (passView && follow && activeLayer !== null) {
-      // The step in the middle, with the layers on either side for context.
+      // The step in the middle, with the layers on either side for context, and room
+      // above for the note about it.
       const box = current.layersBox(activeLayer - 1, activeLayer + 1);
-      if (!box.isEmpty()) scene.fit(box);
+      if (!box.isEmpty()) {
+        box.max.y += (box.max.y - box.min.y) * 0.6;
+        scene.fit(box);
+      }
     }
-  }, [passView, follow, activeLayer, layout]);
+    // The network is read when the step changes, not when an edit rebuilds it.
+  }, [passView, follow, activeLayer]);
+
+  // The note about the step stands above the layer the pass is at and glides along.
+  const [anchor, setAnchor] = useState<SceneAnchor | null>(null);
+  useEffect(() => {
+    const scene = hologram.current;
+    if (!scene) return;
+    const created = scene.anchor();
+    setAnchor(created);
+    return () => {
+      created.dispose();
+      setAnchor(null);
+    };
+  }, [noWebGL]);
+  const showNote = passView && Boolean(note);
+  const placed = useRef(false);
+  useEffect(() => {
+    const current = model.current;
+    if (!anchor || !current) return;
+    anchor.setVisible(showNote);
+    if (!showNote) {
+      placed.current = false;
+      return;
+    }
+    anchor.moveTo(current.layerTop(activeLayer ?? 0), placed.current);
+    placed.current = true;
+  }, [anchor, showNote, activeLayer, layout]);
 
   // Leaving the pass, the whole model comes back into view.
   useEffect(() => {
@@ -151,8 +208,17 @@ export function NetworkCanvas({
     hologram.current?.requestRender();
   }, [paint, layout]);
 
+  // Panels over the view report the edges they cover: the camera frames the model in the
+  // rest, and notes in the scene keep out from under them.
+  const root = useRef<HTMLDivElement>(null);
   const setInsets = useCallback((insets: Insets | null) => {
-    hologram.current?.setInsets(insets ?? { top: 0, right: 0, bottom: 0, left: 0 });
+    const edges = insets ?? { top: 0, right: 0, bottom: 0, left: 0 };
+    hologram.current?.setInsets(edges);
+    const element = root.current;
+    if (element) {
+      for (const side of ['top', 'right', 'bottom', 'left'] as const)
+        element.dataset[`inset${side[0]!.toUpperCase()}${side.slice(1)}`] = String(edges[side]);
+    }
   }, []);
 
   const pickAt = (clientX: number, clientY: number): NetworkTarget | null => {
@@ -164,7 +230,7 @@ export function NetworkCanvas({
   };
 
   return (
-    <div className={styles.canvas} data-mode={mode}>
+    <div ref={root} className={styles.canvas} data-mode={mode} data-scene-canvas>
       {noWebGL ? (
         <p className={styles.unavailable} role="alert">
           The 3D view needs WebGL 2, which this computer does not provide.
@@ -210,6 +276,7 @@ export function NetworkCanvas({
         <ModeSwitch modes={modes} mode={mode} onMode={onModeChange} />
       ) : null}
       <InsetsContext.Provider value={setInsets}>{children}</InsetsContext.Provider>
+      {anchor && showNote ? createPortal(note, anchor.element) : null}
       <div className={styles.toolbar}>
         {passView && !noWebGL ? (
           <IconButton
