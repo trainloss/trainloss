@@ -212,7 +212,8 @@ def _capture(loaded: Loaded, input_ids: Any) -> tuple[Any, Any, Any]:
 
     def after(index: int) -> Any:
         def hook(_module: Any, _args: Any, output: Any) -> None:
-            states[index + 1] = output[0] if isinstance(output, tuple) else output
+            # Most blocks return a tuple; GPT-1's returns a list.
+            states[index + 1] = output[0] if isinstance(output, (tuple, list)) else output
 
         return hook
 

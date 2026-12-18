@@ -60,6 +60,14 @@ def gpt2(folder: Path, vocab: int) -> None:
     transformers.GPT2LMHeadModel(config).save_pretrained(folder)
 
 
+def openai_gpt(folder: Path, vocab: int) -> None:
+    """GPT-1: layer norm after each residual add and no final norm."""
+    config = transformers.OpenAIGPTConfig(
+        vocab_size=vocab, n_embd=32, n_layer=2, n_head=4, n_positions=256
+    )
+    transformers.OpenAIGPTLMHeadModel(config).save_pretrained(folder)
+
+
 def bert(folder: Path, vocab: int) -> None:
     config = transformers.BertConfig(
         vocab_size=vocab,
@@ -72,7 +80,7 @@ def bert(folder: Path, vocab: int) -> None:
     transformers.BertForMaskedLM(config).save_pretrained(folder)
 
 
-@pytest.fixture(params=[llama, gpt2], ids=["llama", "gpt2"])
+@pytest.fixture(params=[llama, gpt2, openai_gpt], ids=["llama", "gpt2", "openai-gpt"])
 def causal_model(request: pytest.FixtureRequest, tmp_path: Path) -> dict[str, str]:
     torch.manual_seed(0)
     build: Callable[[Path, int], None] = request.param
