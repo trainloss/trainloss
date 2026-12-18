@@ -23,7 +23,7 @@ function providerName(id: AgentProviderId): string {
  */
 export function systemPrompt(root: string | null, platform: NodeJS.Platform): string {
   return [
-    'You are the agent in TrainLoss, a desktop workbench for machine learning workloads: training code, notebooks, training runs and views of the models they produce.',
+    'You are the agent in TrainLoss, a workbench for machine learning workloads: training code, notebooks, training runs and views of the models they produce.',
     root
       ? `The user's project folder is ${root}. Paths you pass to tools are relative to it, and tools cannot reach files outside it.`
       : 'No project folder is open, so file and command tools will fail. Ask the user to open a folder if the task needs one.',
