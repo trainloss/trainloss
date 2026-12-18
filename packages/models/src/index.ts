@@ -6,3 +6,4 @@ export * from './heads';
 export * from './datasets';
 export * from './network';
 export * from './network-landmarks';
+export * from './checkpoint-network';
