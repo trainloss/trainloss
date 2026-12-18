@@ -1,5 +1,4 @@
 import { formatDatasetSize, type DocumentedDataset } from '@trainloss/models';
-import { invoke } from '../../lib/bridge';
 import { EmptyState } from '../../ui/EmptyState';
 import { Bars } from './Bars';
 import {
@@ -11,6 +10,11 @@ import {
 } from './composition';
 import { LocalDataset } from './LocalDataset';
 import styles from './DatasetEditor.module.css';
+
+/** The source's address as text, without the scheme. TrainLoss does not open web pages. */
+function sourceAddress(url: string): string {
+  return url.replace(/^https?:\/\//, '').replace(/\/$/, '');
+}
 
 function documents(value: number): string {
   return formatDatasetSize(value, 'documents').replace(' documents', '');
@@ -86,15 +90,8 @@ function Documented({ dataset }: { dataset: DocumentedDataset }) {
           <div>
             <dt>Source</dt>
             <dd>
-              <a
-                href={dataset.source.url}
-                onClick={(event) => {
-                  event.preventDefault();
-                  void invoke('shell:openExternal', dataset.source.url);
-                }}
-              >
-                {dataset.source.label}
-              </a>
+              {dataset.source.label}
+              <span className={styles.address}>{sourceAddress(dataset.source.url)}</span>
             </dd>
           </div>
         </dl>

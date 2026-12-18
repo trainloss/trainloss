@@ -74,7 +74,6 @@ export interface IpcRequests {
   'fs:rename': { args: [from: string, to: string]; result: void };
   'fs:trash': { args: [path: string]; result: void };
   'shell:reveal': { args: [path: string]; result: void };
-  'shell:openExternal': { args: [url: string]; result: void };
   'clipboard:write': { args: [text: string]; result: void };
   'menu:context': {
     args: [items: (MenuItemSpec | typeof MENU_SEPARATOR)[]];
@@ -154,7 +153,6 @@ const REQUESTS: Record<RequestChannel, true> = {
   'fs:rename': true,
   'fs:trash': true,
   'shell:reveal': true,
-  'shell:openExternal': true,
   'clipboard:write': true,
   'menu:context': true,
   'dialog:message': true,

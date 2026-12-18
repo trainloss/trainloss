@@ -1,7 +1,5 @@
-import { app, session, shell, type WebContents } from 'electron';
+import { app, session, type WebContents } from 'electron';
 import { APP_ORIGIN } from './protocol';
-
-const EXTERNAL_PROTOCOLS = new Set(['https:', 'mailto:']);
 
 function isAppUrl(url: string): boolean {
   const devServer = process.env['ELECTRON_RENDERER_URL'];
@@ -9,27 +7,14 @@ function isAppUrl(url: string): boolean {
   return url.startsWith(`${APP_ORIGIN}/`);
 }
 
-export function openExternal(url: string): void {
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return;
-  }
-  if (EXTERNAL_PROTOCOLS.has(parsed.protocol)) void shell.openExternal(parsed.toString());
-}
-
-/** Keeps every window on the app origin and sends other links to the system browser. */
+/**
+ * Keeps every window on the app origin. Links to other places open nowhere: TrainLoss
+ * never hands a page to the system browser.
+ */
 function guardContents(contents: WebContents): void {
-  contents.setWindowOpenHandler(({ url }) => {
-    openExternal(url);
-    return { action: 'deny' };
-  });
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
   contents.on('will-navigate', (event, url) => {
-    if (!isAppUrl(url)) {
-      event.preventDefault();
-      openExternal(url);
-    }
+    if (!isAppUrl(url)) event.preventDefault();
   });
   contents.on('will-attach-webview', (event) => event.preventDefault());
 }

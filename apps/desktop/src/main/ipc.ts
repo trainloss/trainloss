@@ -14,7 +14,6 @@ import { secretStatus, setSecret } from './secrets';
 import { createTargets, readTargets } from './targets';
 import { createFromTemplate, listTemplates } from './templates';
 import { readRun, scanRuns } from './runs';
-import { openExternal } from './security';
 import { createTerminal, killTerminal, resizeTerminal, writeTerminal } from './terminal';
 import { allSettings, setSetting } from './settings';
 import {
@@ -79,7 +78,6 @@ export function registerIpc(): void {
   handle('fs:trash', (_context, path) => trashEntry(path));
 
   handle('shell:reveal', (_context, path) => revealEntry(path));
-  handle('shell:openExternal', (_context, url) => openExternal(url));
   handle('clipboard:write', (_context, text) => clipboard.writeText(text));
 
   handle('menu:context', ({ window }, items) => (window ? showContextMenu(window, items) : null));

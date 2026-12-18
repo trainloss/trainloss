@@ -1,5 +1,5 @@
 import { memo, useMemo, type CSSProperties } from 'react';
-import { openLinks } from '../../lib/links';
+import { holdLinks } from '../../lib/links';
 import { parseAnsi, type AnsiSpan } from './ansi';
 import type { DataOutput, JsonObject, Output } from './nbformat';
 import styles from './NotebookEditor.module.css';
@@ -39,7 +39,7 @@ function AnsiText({ text, className }: { text: string; className?: string }) {
 function Html({ html, className }: { html: string; className?: string }) {
   return (
     // The HTML is sanitized before it gets here.
-    <div className={className} onClick={openLinks} dangerouslySetInnerHTML={{ __html: html }} />
+    <div className={className} onClick={holdLinks} dangerouslySetInnerHTML={{ __html: html }} />
   );
 }
 

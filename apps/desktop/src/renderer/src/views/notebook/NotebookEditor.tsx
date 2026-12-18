@@ -10,7 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { memo, useEffect, useMemo } from 'react';
-import { openLinks } from '../../lib/links';
+import { holdLinks } from '../../lib/links';
 import { useEngine } from '../../state/engine';
 import { notifyError } from '../../state/notifications';
 import { useStatus } from '../../state/status';
@@ -77,7 +77,7 @@ function MarkdownView({ cell, onEdit }: { cell: Cell; onEdit(): void }) {
   return (
     <div
       className={styles.markdown}
-      onClick={openLinks}
+      onClick={holdLinks}
       onDoubleClick={onEdit}
       // The HTML is sanitized by renderMarkdown.
       dangerouslySetInnerHTML={{ __html: html }}

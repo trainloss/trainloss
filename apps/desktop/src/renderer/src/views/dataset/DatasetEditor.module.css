@@ -32,10 +32,11 @@
   overflow-wrap: anywhere;
 }
 
-.facts a {
-  color: var(--ink);
-  text-decoration: underline;
-  text-underline-offset: 2px;
+.address {
+  display: block;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  user-select: text;
 }
 
 .section {

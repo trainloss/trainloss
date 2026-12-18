@@ -1,11 +1,19 @@
 import type { MouseEvent } from 'react';
+import { notify } from '../state/notifications';
 import { invoke } from './bridge';
 
-/** Opens web links in rendered HTML in the browser; other links do nothing. */
-export function openLinks(event: MouseEvent<HTMLElement>): void {
+/**
+ * Keeps clicks on links in rendered HTML inside TrainLoss. Nothing opens in a browser:
+ * a web address is copied so it can be used elsewhere, and other links do nothing.
+ */
+export function holdLinks(event: MouseEvent<HTMLElement>): void {
   const anchor = (event.target as HTMLElement).closest('a');
   if (!anchor) return;
   event.preventDefault();
   const href = anchor.getAttribute('href') ?? '';
-  if (/^https?:\/\//i.test(href)) void invoke('shell:openExternal', href);
+  if (!/^https?:\/\//i.test(href)) return;
+  invoke('clipboard:write', href).then(
+    () => notify(`Copied ${href}`),
+    () => undefined,
+  );
 }

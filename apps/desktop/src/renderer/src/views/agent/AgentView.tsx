@@ -2,7 +2,7 @@ import { ChevronRight } from 'lucide-react';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { DEFAULT_ANTHROPIC_MODEL, type AgentItem } from '@shared/agent';
 import { invoke } from '../../lib/bridge';
-import { openLinks } from '../../lib/links';
+import { holdLinks } from '../../lib/links';
 import { relativeTo } from '../../lib/paths';
 import { useEditors } from '../../state/editors';
 import { notifyError } from '../../state/notifications';
@@ -37,7 +37,7 @@ const AssistantMessage = memo(function AssistantMessage({
       {html ? (
         <div
           className={styles.markdown}
-          onClick={openLinks}
+          onClick={holdLinks}
           // The HTML is sanitized by renderMarkdown.
           dangerouslySetInnerHTML={{ __html: html }}
         />
