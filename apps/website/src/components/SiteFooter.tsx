@@ -45,7 +45,7 @@ export function SiteFooter() {
         <div className="foot-grid">
           <div className="foot-brand">
             <Wordmark />
-            <p>The desktop workbench for machine learning workloads.</p>
+            <p>The workbench for machine learning workloads.</p>
           </div>
           {COLUMNS.map((column) => (
             <div key={column.title}>

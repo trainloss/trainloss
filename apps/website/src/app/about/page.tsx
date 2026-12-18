@@ -5,15 +5,14 @@ import { SITE } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: 'About',
-  description:
-    'TrainLoss is the open-source desktop workbench for your machine learning workloads.',
+  description: 'TrainLoss is the open-source workbench for your machine learning workloads.',
 };
 
 export default function AboutPage() {
   return (
     <div className="wrap narrow page">
       <PageHead title="About TrainLoss">
-        TrainLoss is the desktop workbench for your machine learning workloads.
+        TrainLoss is the workbench for your machine learning workloads.
       </PageHead>
       <div className="prose">
         <p>

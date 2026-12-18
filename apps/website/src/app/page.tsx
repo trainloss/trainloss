@@ -90,7 +90,7 @@ export default function Home() {
     <>
       <section className="hero">
         <div className="wrap">
-          <h1>TrainLoss is the desktop workbench for your machine learning workloads.</h1>
+          <h1>TrainLoss is the workbench for your machine learning workloads.</h1>
           <p className="hero-lede">
             Write the training code, follow every run and inspect the models it produces, from quick
             experiments on your own computer to long training runs on cloud GPUs and clusters.
