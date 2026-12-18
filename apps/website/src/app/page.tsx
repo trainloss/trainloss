@@ -2,7 +2,6 @@ import Link from 'next/link';
 import type { ReactNode } from 'react';
 import {
   IconArrowRight,
-  IconChevronRight,
   IconDownload,
   IconFolderPlus,
   IconLayers,
@@ -10,51 +9,75 @@ import {
 } from '@/components/Icons';
 import { Window } from '@/components/Window';
 
-const STEPS: { icon: ReactNode; title: string; text: string }[] = [
+const TARGETS_EXAMPLE = `{
+  "targets": [
+    {
+      "name": "gpu",
+      "run": "ssh gpu \\"cd ~/{name} && python {file}\\"",
+      "fetch": "scp -r gpu:~/{name}/runs ."
+    }
+  ]
+}`;
+
+const WORKFLOW: { icon: ReactNode; title: string; text: string }[] = [
   {
     icon: <IconFolderPlus />,
-    title: 'Start a project',
-    text: 'New project sets up a Llama-style pretraining run or a Hugging Face fine-tune, with the script that prepares the data.',
+    title: 'Start from a template',
+    text: 'New project sets up a Llama-style pretraining run or a Hugging Face fine-tune, with a script that prepares the data.',
   },
   {
     icon: <IconLossChart />,
-    title: 'Train and watch',
-    text: 'Run train.py in the built-in terminal or on a cloud machine. The Runs view charts the loss as training writes it.',
+    title: 'Train and track runs',
+    text: 'Run the training script in the built-in terminal or on another machine. The Runs view charts each metric as it is written.',
   },
   {
     icon: <IconLayers />,
-    title: 'Look inside',
-    text: 'Open the checkpoint to see its layers in 3D, color its weights by head and run a prompt through it layer by layer.',
+    title: 'Inspect the model',
+    text: 'Open the checkpoint to see its architecture, compare the weights of its heads and trace a prompt through every layer.',
   },
 ];
 
-const WORKS_WITH = [
-  'Hugging Face Hub',
-  'PyTorch',
-  'Transformers',
-  'safetensors',
-  'Jupyter',
-  'Lightning',
-  'Anthropic',
-  'OpenAI',
-  'Gemini',
+const COMPATIBILITY: { title: string; text: string }[] = [
+  {
+    title: 'Models',
+    text: 'Hugging Face Hub repositories and local folders with a config.json and safetensors weights.',
+  },
+  {
+    title: 'Training logs',
+    text: 'metrics.jsonl files, PyTorch Lightning CSV logs and Hugging Face Trainer output folders.',
+  },
+  {
+    title: 'Notebooks',
+    text: 'Jupyter notebooks, run on a local kernel with the Python interpreter you choose.',
+  },
+  {
+    title: 'Agent providers',
+    text: 'Anthropic, OpenAI, Google Gemini and OpenAI-compatible endpoints, with your own API key.',
+  },
+  {
+    title: 'Remote machines',
+    text: 'Any computer you can reach with a command-line tool such as ssh, from cloud GPUs to cluster login nodes.',
+  },
 ];
 
 function Feature({
   id,
+  label,
   title,
   children,
   media,
 }: {
   id?: string;
+  label: string;
   title: string;
   children: ReactNode;
   media: ReactNode;
 }) {
   return (
-    <section className="feature" id={id} aria-labelledby={id ? `${id}-title` : undefined}>
+    <section className="feature" id={id}>
       <div>
-        <h3 id={id ? `${id}-title` : undefined}>{title}</h3>
+        <p className="eyebrow">{label}</p>
+        <h3>{title}</h3>
         {children}
       </div>
       {media}
@@ -67,13 +90,11 @@ export default function Home() {
     <>
       <section className="hero">
         <div className="wrap">
-          <h1 className="display">
-            Watch the <span className="accent">loss</span> fall.
-          </h1>
+          <h1>TrainLoss is the desktop IDE for training and studying small language models.</h1>
           <p className="hero-lede">
-            TrainLoss is a desktop IDE for building, training and studying language models of 100 to
-            350 million parameters. It draws every layer in 3D, runs your notebooks and charts each
-            run as it trains.
+            Write the training code, follow each run as it trains, and inspect the model it
+            produces: architecture, weights, tokenizer and predictions. Built for models of 100 to
+            350 million parameters.
           </p>
           <div className="hero-ctas">
             <Link href="/download/" className="btn btn-big">
@@ -88,17 +109,6 @@ export default function Home() {
         </div>
         <div className="wrap wide">
           <div className="stage">
-            <div className="hand-note" aria-hidden="true">
-              <svg className="hand-arrow" viewBox="0 0 120 330" fill="none">
-                <path d="M112 10C66 16 26 80 24 310" />
-                <path d="M10 292l14 22 14-20" />
-              </svg>
-              <p>
-                Every layer of SmolLM2-135M,
-                <br />
-                drawn from its config
-              </p>
-            </div>
             <Window
               src="/shots/inference.webp"
               alt="The Inference view running SmolLM2-135M on the prompt The capital of France is, with the next-token probabilities beside a 3D model of its 30 layers"
@@ -106,48 +116,46 @@ export default function Home() {
             />
           </div>
           <p className="note">
-            <IconChevronRight />
-            TrainLoss is open source under the Apache License 2.0. It runs on Windows and Linux.
+            Open source under the Apache License 2.0. Available for Windows and Linux.
           </p>
         </div>
       </section>
 
-      <section className="section" aria-labelledby="steps-title">
+      <section className="section" aria-labelledby="workflow-title">
         <div className="wrap">
-          <h2 className="display-2" id="steps-title">
-            Build. Train. <span className="accent">Look inside.</span>
-          </h2>
-          <p className="section-lede">
-            From an empty folder to a model you understand, in one app.
-          </p>
-          <ol className="steps">
-            {STEPS.map((step, index) => (
-              <li className="card" key={step.title}>
-                <div className="card-top">
-                  <span className="tile">{step.icon}</span>
-                  <span className="step-label">Step {index + 1}</span>
-                </div>
-                <h3>{step.title}</h3>
-                <p>{step.text}</p>
+          <div className="section-head">
+            <h2 id="workflow-title">How it works</h2>
+            <p>
+              One project holds the training code, the runs it produces and the resulting model.
+            </p>
+          </div>
+          <ul className="workflow">
+            {WORKFLOW.map((item) => (
+              <li className="card" key={item.title}>
+                <span className="tile">{item.icon}</span>
+                <h3>{item.title}</h3>
+                <p>{item.text}</p>
               </li>
             ))}
-          </ol>
+          </ul>
         </div>
       </section>
 
       <section className="section" id="features" aria-labelledby="features-title">
         <div className="wrap">
-          <h2 className="display-2" id="features-title">
-            Every part of a model, in <span className="accent">one window.</span>
-          </h2>
-          <p className="section-lede">
-            Architecture, weights, tokens, inference, notebooks and runs, side by side.
-          </p>
+          <div className="section-head">
+            <h2 id="features-title">Features</h2>
+            <p>
+              Four views of the model, the tools to train it, and an agent that works inside the
+              project.
+            </p>
+          </div>
         </div>
         <div className="wrap features">
           <Feature
             id="architecture"
-            title="Architecture in 3D"
+            label="Architecture"
+            title="The model's structure, drawn in 3D"
             media={
               <Window
                 src="/shots/architecture.webp"
@@ -161,13 +169,14 @@ export default function Home() {
               on the Hugging Face Hub.
             </p>
             <p>
-              Beside the drawing, the inspector lists the parameter count by component, the
-              attention layout, the activation, the normalization and the position encoding.
+              The inspector lists the parameter count by component, the attention layout, the
+              activation, the normalization and the position encoding.
             </p>
           </Feature>
 
           <Feature
-            title="Weights by head and unit"
+            label="Weights"
+            title="Weight norms by head and unit"
             media={
               <Window
                 src="/shots/weights.webp"
@@ -177,12 +186,13 @@ export default function Home() {
           >
             <p>
               The Weights view colors every attention head and MLP unit by the norm of its weights.
-              Pick a layer to bring it forward and compare its heads.
+              Select a layer to bring it forward and compare its heads.
             </p>
           </Feature>
 
           <Feature
-            title="Tokenization, token by token"
+            label="Tokenizer"
+            title="How text becomes tokens"
             media={
               <Window
                 src="/shots/tokenizer.webp"
@@ -191,14 +201,15 @@ export default function Home() {
             }
           >
             <p>
-              The Tokenizer view splits your text with the model&apos;s tokenizer. For each token it
+              The Tokenizer view splits text with the model&apos;s tokenizer. For each token it
               shows the ID, the UTF-8 bytes, the merges that produced it and its row in the
               embedding matrix.
             </p>
           </Feature>
 
           <Feature
-            title="Inference, layer by layer"
+            label="Inference"
+            title="Predictions and attention, layer by layer"
             media={
               <Window
                 src="/shots/attention.webp"
@@ -214,7 +225,8 @@ export default function Home() {
           </Feature>
 
           <Feature
-            title="Notebooks and scripts"
+            label="Notebooks"
+            title="Notebooks, scripts and a terminal"
             media={
               <Window
                 src="/shots/notebook.webp"
@@ -229,7 +241,8 @@ export default function Home() {
           </Feature>
 
           <Feature
-            title="Training runs"
+            label="Runs"
+            title="Training metrics as they are written"
             media={
               <Window
                 src="/shots/runs.webp"
@@ -239,16 +252,33 @@ export default function Home() {
           >
             <p>
               The Runs view charts metrics.jsonl files, Lightning CSV logs and Hugging Face Trainer
-              folders. Charts update while training writes to them.
+              folders, and updates while training writes to them.
             </p>
             <p>
-              New project offers two templates. One pretrains a Llama-style model with 134.5 million
-              parameters by default. The other fine-tunes a model with the Hugging Face Trainer.
+              Two project templates are included. One pretrains a Llama-style model with 134.5
+              million parameters by default. The other fine-tunes a model with the Hugging Face
+              Trainer.
             </p>
           </Feature>
 
           <Feature
-            title="An agent with your API key"
+            label="Run targets"
+            title="Training on other machines"
+            media={<pre className="code-card">{TARGETS_EXAMPLE}</pre>}
+          >
+            <p>
+              A project lists cloud machines and clusters in .trainloss/targets.json. TrainLoss runs
+              a file there with the command you give it, such as ssh, and fetches the logs back to
+              the Runs view.
+            </p>
+            <Link href="/docs/run-targets/" className="more">
+              Run targets documentation
+            </Link>
+          </Feature>
+
+          <Feature
+            label="Agent"
+            title="An agent that works in your project"
             media={
               <Window
                 src="/shots/agent.webp"
@@ -258,59 +288,45 @@ export default function Home() {
           >
             <p>
               The agent reads and edits project files, runs commands, and summarizes models and
-              training runs. It works with Anthropic, OpenAI, Google Gemini and OpenAI-compatible
-              endpoints through a key you add in Settings.
+              training runs. It uses Anthropic, OpenAI, Google Gemini or an OpenAI-compatible
+              endpoint through an API key you add in Settings.
             </p>
             <p>Every file change and command waits for your approval.</p>
           </Feature>
         </div>
       </section>
 
-      <section className="section works" aria-labelledby="works-title">
+      <section className="section" aria-labelledby="compat-title">
         <div className="wrap">
-          <h2 className="works-title" id="works-title">
-            Works with the tools you already use
-          </h2>
-          <ul className="works-list">
-            {WORKS_WITH.map((name) => (
-              <li key={name}>{name}</li>
-            ))}
-          </ul>
-        </div>
-      </section>
-
-      <section className="section" aria-label="Run targets">
-        <div className="wrap">
-          <div className="banner">
-            <div>
-              <h2>Train on a cloud GPU from the same window.</h2>
-              <p>
-                List a machine in .trainloss/targets.json and TrainLoss runs your file there with a
-                command such as ssh, then fetches the logs back to the Runs view.
-              </p>
-            </div>
-            <Link href="/docs/run-targets/" className="btn btn-big">
-              Set up run targets
-            </Link>
+          <div className="section-head">
+            <h2 id="compat-title">Compatibility</h2>
+            <p>TrainLoss reads the formats your models, runs and notebooks already use.</p>
           </div>
+          <dl className="def-list">
+            {COMPATIBILITY.map((item) => (
+              <div key={item.title}>
+                <dt>{item.title}</dt>
+                <dd>{item.text}</dd>
+              </div>
+            ))}
+          </dl>
         </div>
       </section>
 
-      <section className="section cta-section" aria-labelledby="cta-title">
+      <section className="section" aria-labelledby="cta-title">
         <div className="wrap">
           <div className="cta">
-            <h2 id="cta-title">Start your first run.</h2>
-            <p>
-              Download TrainLoss, open the pretraining template and train a Llama-style model with
-              134.5 million parameters.
-            </p>
+            <div>
+              <h2 id="cta-title">Download TrainLoss</h2>
+              <p>Available for Windows and Linux. Open source under the Apache License 2.0.</p>
+            </div>
             <div className="cta-actions">
               <Link href="/download/" className="btn btn-big btn-light">
                 Download
                 <IconDownload />
               </Link>
               <Link href="/docs/" className="btn btn-big btn-outline-light">
-                Read the docs
+                Documentation
               </Link>
             </div>
           </div>

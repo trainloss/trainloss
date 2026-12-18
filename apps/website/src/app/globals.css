@@ -1,5 +1,5 @@
-/* Inter (variable, with the optical-size axis that gives its display cut) and Kalam Bold for
-   handwritten notes. Both under the SIL Open Font License; see public/fonts. */
+/* Inter, variable, with the optical-size axis that gives its display cut. Under the SIL Open
+   Font License; see public/fonts. */
 @font-face {
   font-family: 'Inter';
   src: url('/fonts/InterVariable.woff2') format('woff2');
@@ -8,17 +8,8 @@
   font-display: swap;
 }
 
-@font-face {
-  font-family: 'Kalam';
-  src: url('/fonts/Kalam-Bold.woff2') format('woff2');
-  font-weight: 700;
-  font-style: normal;
-  font-display: swap;
-}
-
 :root {
   --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
-  --font-hand: 'Kalam', 'Segoe Print', 'Bradley Hand', cursive;
   --font-mono:
     ui-monospace, 'Cascadia Code', 'SF Mono', 'JetBrains Mono', Menlo, Consolas, 'Liberation Mono',
     monospace;
@@ -160,10 +151,6 @@ pre {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-
-.accent {
-  color: var(--accent);
 }
 
 .wrap {
@@ -343,44 +330,40 @@ pre {
 /* Hero */
 
 .hero {
-  padding: 104px 0 24px;
-  text-align: center;
+  padding: 96px 0 24px;
 }
 
-.display {
-  max-width: 16ch;
-  margin: 0 auto 24px;
-  font-size: clamp(48px, 8.4vw, 104px);
-  font-weight: 760;
-  line-height: 0.98;
-  letter-spacing: -0.052em;
+.hero h1 {
+  max-width: 30ch;
+  margin: 0 0 22px;
+  font-size: clamp(36px, 4.6vw, 56px);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.032em;
   text-wrap: balance;
 }
 
 .hero-lede {
-  max-width: 60ch;
-  margin: 0 auto 32px;
+  max-width: 62ch;
+  margin: 0 0 32px;
   color: var(--ink-2);
-  font-size: 19px;
-  line-height: 1.55;
-  letter-spacing: -0.012em;
+  font-size: 18px;
+  line-height: 1.6;
   text-wrap: pretty;
 }
 
 .hero-ctas {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
   gap: 10px;
 }
 
 .stage {
-  position: relative;
-  margin-top: 64px;
-  padding: 128px 72px 0;
+  margin-top: 56px;
+  padding: 64px 64px 0;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 22px;
+  border-radius: 20px;
   background: var(--stage);
 }
 
@@ -391,43 +374,10 @@ pre {
   border-bottom-right-radius: 0;
 }
 
-.hand-note {
-  position: absolute;
-  top: 26px;
-  left: calc(50% + 70px);
-  color: var(--ink);
-  text-align: left;
-}
-
-.hand-note p {
-  margin: 0;
-  font-family: var(--font-hand);
-  font-size: 24px;
-  font-weight: 700;
-  line-height: 1.15;
-  transform: rotate(-2deg);
-}
-
-.hand-arrow {
-  position: absolute;
-  top: 14px;
-  left: -128px;
-  width: 120px;
-  height: 330px;
-  stroke: var(--ink);
-  stroke-width: 2.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
 .note {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   margin: 16px 0 0;
   color: var(--ink-3);
   font-size: 13.5px;
-  text-align: left;
 }
 
 /* App window frame around screenshots */
@@ -442,41 +392,50 @@ pre {
 /* Sections */
 
 .section {
-  padding: 112px 0 0;
+  padding: 120px 0 0;
 }
 
-.display-2 {
-  max-width: 22ch;
-  margin: 0 auto 16px;
-  font-size: clamp(36px, 5.2vw, 60px);
-  font-weight: 750;
-  line-height: 1.02;
-  letter-spacing: -0.045em;
-  text-align: center;
-  text-wrap: balance;
+.section-head {
+  max-width: 640px;
+  margin: 0 0 40px;
 }
 
-.section-lede {
-  max-width: 56ch;
-  margin: 0 auto 48px;
+.section-head h2 {
+  margin: 0 0 10px;
+  font-size: clamp(28px, 3.2vw, 36px);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.028em;
+}
+
+.section-head p {
+  margin: 0;
   color: var(--ink-2);
-  font-size: 18px;
-  text-align: center;
+  font-size: 17px;
+}
+
+.eyebrow {
+  margin: 0 0 10px;
+  color: var(--accent-text);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .card {
   padding: 28px;
   border: 1px solid var(--line);
-  border-radius: 18px;
+  border-radius: 16px;
   background: var(--card);
   box-shadow: var(--shadow-card);
 }
 
 .card h3 {
-  margin: 22px 0 8px;
-  font-size: 20px;
-  font-weight: 650;
-  letter-spacing: -0.02em;
+  margin: 20px 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
 }
 
 .card p {
@@ -485,18 +444,12 @@ pre {
   font-size: 15px;
 }
 
-.card-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
 .tile {
   display: inline-grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
   background: var(--accent-soft);
   color: var(--accent-text);
 }
@@ -506,13 +459,7 @@ pre {
   height: 20px;
 }
 
-.step-label {
-  color: var(--ink-3);
-  font-size: 13px;
-  font-weight: 550;
-}
-
-.steps {
+.workflow {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
@@ -523,16 +470,12 @@ pre {
 
 /* Feature sections */
 
-.features {
-  padding-top: 8px;
-}
-
 .feature {
   display: grid;
   grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
   align-items: center;
   gap: 64px;
-  padding: 44px 0;
+  padding: 40px 0;
 }
 
 .feature:nth-child(even) {
@@ -545,10 +488,10 @@ pre {
 
 .feature h3 {
   margin: 0 0 12px;
-  font-size: 30px;
-  font-weight: 700;
-  line-height: 1.12;
-  letter-spacing: -0.032em;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
 }
 
 .feature p {
@@ -557,92 +500,50 @@ pre {
   font-size: 16px;
 }
 
-/* Works with */
-
-.works-title {
-  margin: 0 0 20px;
-  color: var(--ink-2);
+.feature .more {
+  color: var(--accent-text);
   font-size: 15px;
   font-weight: 550;
-  text-align: center;
+  text-underline-offset: 3px;
 }
 
-.works-list {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 10px;
+.code-card {
   margin: 0;
-  padding: 0;
-  list-style: none;
+  padding: 20px 22px;
+  overflow-x: auto;
+  border-radius: 12px;
+  background: var(--window-bg);
+  color: #e6e5e0;
+  font-size: 13px;
+  line-height: 1.6;
+  box-shadow: var(--shadow-window);
 }
 
-.works-list li {
-  padding: 8px 16px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--card);
-  font-size: 15px;
-  font-weight: 550;
-  letter-spacing: -0.01em;
-}
+/* Closing call to action */
 
-/* Banner and closing call to action */
-
-.banner {
+.cta {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 32px;
-  padding: 36px 40px;
-  border: 1px solid var(--line);
-  border-radius: 22px;
-  background: var(--card);
-  box-shadow: var(--shadow-card);
-}
-
-.banner h2 {
-  margin: 0 0 8px;
-  font-size: 30px;
-  font-weight: 750;
-  line-height: 1.1;
-  letter-spacing: -0.035em;
-}
-
-.banner p {
-  max-width: 62ch;
-  margin: 0;
-  color: var(--ink-2);
-  font-size: 16px;
-}
-
-.cta-section {
-  padding-top: 48px;
-}
-
-.cta {
-  padding: 56px 48px;
-  border-radius: 22px;
+  padding: 44px 48px;
+  border-radius: 20px;
   background: var(--cta-bg);
   color: var(--cta-ink);
-  background-image:
-    radial-gradient(60% 120% at 100% 0%, rgba(98, 210, 216, 0.18), transparent 60%),
-    radial-gradient(40% 90% at 85% 100%, rgba(214, 140, 84, 0.14), transparent 70%);
 }
 
 .cta h2 {
-  margin: 0 0 10px;
-  font-size: clamp(32px, 4vw, 44px);
-  font-weight: 750;
-  line-height: 1.05;
-  letter-spacing: -0.04em;
+  margin: 0 0 8px;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
 }
 
 .cta p {
-  max-width: 54ch;
-  margin: 0 0 28px;
+  margin: 0;
   color: var(--cta-ink-2);
-  font-size: 17px;
+  font-size: 16px;
 }
 
 .cta-actions {
@@ -660,9 +561,9 @@ pre {
 .page h1 {
   margin: 0 0 18px;
   font-size: 48px;
-  font-weight: 750;
+  font-weight: 600;
   line-height: 1.05;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.03em;
 }
 
 .page .lede {
@@ -713,7 +614,7 @@ pre {
 .prose h2 {
   margin: 44px 0 12px;
   font-size: 24px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.025em;
   scroll-margin-top: 84px;
 }
@@ -809,10 +710,10 @@ pre {
 
 .page .page-head h1 {
   margin: 0 0 16px;
-  font-size: clamp(40px, 5.6vw, 64px);
-  font-weight: 760;
-  line-height: 1.02;
-  letter-spacing: -0.045em;
+  font-size: clamp(34px, 4.2vw, 48px);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.032em;
   text-wrap: balance;
 }
 
@@ -982,10 +883,10 @@ pre {
 
 .docs-title {
   margin: 0 0 16px;
-  font-size: clamp(36px, 4.4vw, 48px);
-  font-weight: 760;
-  line-height: 1.05;
-  letter-spacing: -0.04em;
+  font-size: clamp(32px, 3.8vw, 42px);
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
 }
 
 .docs-lede {
@@ -1044,7 +945,7 @@ pre {
 .doc-group h2 {
   margin: 0 0 16px;
   font-size: 20px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.02em;
 }
 
@@ -1164,7 +1065,7 @@ pre {
 .release h2 {
   margin: 14px 0 10px;
   font-size: 26px;
-  font-weight: 720;
+  font-weight: 600;
   letter-spacing: -0.03em;
 }
 
@@ -1242,7 +1143,7 @@ pre {
 .platform h2 {
   margin: 20px 0 6px;
   font-size: 24px;
-  font-weight: 720;
+  font-weight: 600;
   letter-spacing: -0.03em;
 }
 
@@ -1261,8 +1162,8 @@ pre {
 .build > h2 {
   margin: 0 0 20px;
   font-size: 30px;
-  font-weight: 740;
-  letter-spacing: -0.035em;
+  font-weight: 600;
+  letter-spacing: -0.028em;
 }
 
 .def-list {
@@ -1391,10 +1292,6 @@ pre {
 }
 
 @media (max-width: 1000px) {
-  .hand-note {
-    display: none;
-  }
-
   .stage {
     padding: 40px 24px 0;
   }
@@ -1435,7 +1332,7 @@ pre {
     padding-top: 80px;
   }
 
-  .steps {
+  .workflow {
     grid-template-columns: minmax(0, 1fr);
   }
 
@@ -1450,14 +1347,10 @@ pre {
     order: 0;
   }
 
-  .banner {
+  .cta {
     flex-direction: column;
     align-items: flex-start;
-    padding: 28px;
-  }
-
-  .cta {
-    padding: 40px 28px;
+    padding: 36px 28px;
   }
 
   .page h1 {
