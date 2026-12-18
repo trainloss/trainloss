@@ -110,7 +110,7 @@ export default function Home() {
           <div className="stage">
             <Window
               src="/shots/pass.webp"
-              alt="The Pass view running SmolLM2-135M on the prompt The capital of France is, at layer 6: the steps down the left, how far the layer moved each token on the right, and the model in 3D between them"
+              alt="The Pass view running SmolLM2-135M on the prompt The capital of France is, at layer 6: the steps down the left and, above the model in 3D, each token with its vector, how far the layer moved it and the token the model would predict"
               priority
             />
           </div>
@@ -224,19 +224,22 @@ export default function Home() {
             media={
               <Window
                 src="/shots/attention.webp"
-                alt="Inside layer 6 of SmolLM2-135M: the attention pattern of each of its nine heads, with head 3 selected"
+                alt="Layer 6 of SmolLM2-135M in the Pass view: the calculation for France, from the layer's input to what attention and the MLP add, with the attention each token pays averaged over the nine heads"
               />
             }
           >
             <p>
               The Pass view sends an input through the model on your computer, drawn over the 3D
               view. The step it is at lights up, the camera follows it, and the text you type
-              appears as tokens where the model reads them. Step through with the arrows, and open
-              any step to see its calculation.
+              appears as tokens where the model reads them. Step through with the arrows: what each
+              step does is written in the view above it, and a click on any number opens its
+              calculation, one step to a line with the numbers put in.
             </p>
             <p>
-              For a language model, each layer shows the attention of every head, how far it moves
-              each token and the token the model would predict if it stopped there.
+              For a language model, each token shows its vector after every layer, how far the layer
+              moved it and the token the model would predict if it stopped there. Its calculation
+              follows it through attention, the MLP and the output, with the attention it pays to
+              every token.
             </p>
           </Feature>
 
@@ -246,7 +249,7 @@ export default function Home() {
             media={
               <Window
                 src="/shots/network.webp"
-                alt="Inside layer C3 of LeNet-5 for a drawn 3: the window filter 1 reads in each of three input maps, and its 5 by 5 weights for each map"
+                alt="LeNet-5 at layer C3 for a drawn 3: its maps written above the layer, and the calculation for one value, from the filter's largest products to its bias and activation"
               />
             }
           >
@@ -257,9 +260,9 @@ export default function Home() {
               type your own.
             </p>
             <p>
-              Each step draws its output on its layer in 3D. Inside a step, pick any unit to see the
-              products that make up its sum, the bias and the activation. The model panel lists the
-              paper that introduced each model and the work it built on.
+              Each step draws its output on its layer in 3D. Click any value to see the products
+              that make up its sum, the bias and the activation. The model panel lists the paper
+              that introduced each model and the work it built on.
             </p>
           </Feature>
 
