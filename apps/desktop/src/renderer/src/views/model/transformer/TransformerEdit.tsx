@@ -7,6 +7,7 @@ import {
 import { ChevronDown, ChevronRight, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import type { TransformerAblations } from '../../../state/model-edits';
+import { NumberInput } from '../../../ui/NumberInput';
 import { count } from '../describe';
 import inspector from '../ModelEditor.module.css';
 import own from './Transformer.module.css';
@@ -247,20 +248,14 @@ export function ArchitectureSettings({
                   ))}
                 </select>
               ) : (
-                <input
-                  type="number"
+                <NumberInput
                   min={1}
                   max={LIMITS[key]}
                   placeholder={field.fallback}
-                  value={typeof value === 'number' ? value : ''}
-                  onChange={(event) => {
-                    const text = event.target.value;
-                    if (text === '') set(key, config[key] ?? null);
-                    else
-                      set(
-                        key,
-                        Math.min(LIMITS[key] ?? Infinity, Math.max(1, Math.round(Number(text)))),
-                      );
+                  value={typeof value === 'number' ? value : null}
+                  onCommit={(next) => {
+                    if (next === null) set(key, config[key] ?? null);
+                    else set(key, Math.min(LIMITS[key] ?? Infinity, Math.max(1, Math.round(next))));
                   }}
                 />
               )}
@@ -275,7 +270,7 @@ export function ArchitectureSettings({
       ))}
       <p className={inspector.note}>
         {changes.length
-          ? `A changed model runs untrained: the checkpoint’s weights only fit its own shapes. Parameters: ${count(before)} → ${after === null ? '—' : count(after)}.`
+          ? `The changed model starts from the checkpoint’s trained weights. Added layers, heads and feed-forward units copy trained ones with their output at zero, so the model still predicts what the checkpoint does; a changed width keeps what fits and predicts differently. Parameters: ${count(before)} → ${after === null ? '—' : count(after)}.`
           : 'Change a value to rebuild the model. The pass and the exported code follow.'}
       </p>
       {changes.length || ablationLines.length ? (

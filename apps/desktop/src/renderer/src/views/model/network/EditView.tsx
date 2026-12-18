@@ -16,6 +16,7 @@ import {
 import { Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useDraft } from '../../../lib/useDraft';
+import { NumberInput } from '../../../ui/NumberInput';
 import styles from './Network.module.css';
 
 const ACTIVATIONS = [
@@ -120,17 +121,16 @@ export function Field({
     return (
       <span className={styles.shapeFields}>
         {layer.shape.map((size, axis) => (
-          <input
+          <NumberInput
             key={axis}
-            type="number"
             min={1}
             max={4096}
             className={styles.numberField}
             aria-label={['Channels', 'Height', 'Width'][axis] ?? `Axis ${axis + 1}`}
             value={size}
-            onChange={(event) => {
+            onCommit={(typed) => {
               const next = layer.shape.slice();
-              next[axis] = Math.max(1, Math.round(Number(event.target.value) || 1));
+              next[axis] = Math.max(1, Math.round(typed ?? 1));
               // Square images stay square.
               if (layer.shape.length === 3 && axis > 0) next[axis === 1 ? 2 : 1] = next[axis]!;
               onPatch({ shape: next });
@@ -184,19 +184,15 @@ export function Field({
   }
   const fallback = field.key === 'stride' ? (layer.kind === 'pool' ? layer.size : 1) : 0;
   return (
-    <input
-      type="number"
+    <NumberInput
       min={field.key === 'padding' ? 0 : 1}
       max={200_000}
       className={styles.numberField}
       aria-label={field.label}
       value={typeof value === 'number' ? value : fallback}
-      onChange={(event) =>
+      onCommit={(typed) =>
         onPatch({
-          [field.key]: Math.max(
-            field.key === 'padding' ? 0 : 1,
-            Math.round(Number(event.target.value) || 0),
-          ),
+          [field.key]: Math.max(field.key === 'padding' ? 0 : 1, Math.round(typed ?? 0)),
         })
       }
     />
