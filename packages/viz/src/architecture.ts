@@ -533,7 +533,8 @@ export class ArchitectureModel {
     const radius = (layout.blocks[0]?.mlp.outerRadius ?? 2) + 0.35;
     for (const block of layout.blocks) {
       if (block.layer % step !== 0) continue;
-      const tag = label(String(block.layer), 'trainloss-viz-layer');
+      // Labels count from 1, like the rest of the app; data-layer keeps the index.
+      const tag = label(String(block.layer + 1), 'trainloss-viz-layer');
       tag.element.dataset['layer'] = String(block.layer);
       if (onLayerLabel) {
         tag.element.style.pointerEvents = 'auto';

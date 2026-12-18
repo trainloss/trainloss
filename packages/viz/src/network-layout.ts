@@ -82,8 +82,8 @@ export interface NetworkLayout {
   centers: number[];
 }
 
-const GAP = 0.7;
-const GROUP_GAP = 1.3;
+const GAP = 1.0;
+const GROUP_GAP = 1.8;
 const SHEET = 0.016;
 const MAX_SHEETS = 16;
 const MAX_POINTS = 1024;
@@ -884,7 +884,7 @@ export function checkpointLayout(network: CheckpointNetwork): NetworkLayout {
   columns.forEach((column, columnIndex) => {
     const sizes = column.modules.map((index) => glyphSize(network.modules[index]!));
     const depth = Math.max(0.3, ...sizes.map((size) => size.depth));
-    const gap = 0.16;
+    const gap = 0.22;
     const height = sizes.reduce((sum, size) => sum + size.height, 0) + gap * (sizes.length - 1);
     let top = height / 2;
     column.modules.forEach((index, row) => {
@@ -928,7 +928,7 @@ export function checkpointLayout(network: CheckpointNetwork): NetworkLayout {
     }
     lastLabel = center;
     const nextColumn = columns[columnIndex + 1];
-    const between = column.block && nextColumn?.block ? 0.55 : 0.85;
+    const between = column.block && nextColumn?.block ? 0.75 : 1.1;
     cursor += depth + between;
   });
   b.layout.centers.push(...centers);

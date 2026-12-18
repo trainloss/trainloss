@@ -108,7 +108,7 @@ export function mlpOuterRadius(spec: ArchitectureSpec): number {
 }
 
 export function towerLayout(spec: ArchitectureSpec, options: LayoutOptions = {}): TowerLayout {
-  const spacing = options.spacing ?? 0.8;
+  const spacing = options.spacing ?? 1.0;
   const counts = layerCounts(spec);
   const embeddingY = 0;
   const firstBlock = 0.6;
