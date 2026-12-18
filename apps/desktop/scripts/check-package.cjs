@@ -142,9 +142,16 @@ const CHECKS = `(async () => {
   });
   await check('terminal', async () => {
     let text = '';
-    const stop = api.on('terminal:data', (payload) => { text += payload.data; });
+    let last = Date.now();
+    const stop = api.on('terminal:data', (payload) => {
+      text += payload.data;
+      last = Date.now();
+    });
     const { id, shell } = await api.invoke('terminal:create', 100, 30);
-    await wait(1500);
+    // A shell can drop keys typed before its prompt is ready, so wait for the prompt to
+    // appear and the output to settle.
+    const opened = Date.now();
+    while (Date.now() - opened < 20000 && (!text || Date.now() - last < 800)) await wait(100);
     await api.invoke('terminal:write', id, 'echo trainloss-$((6 * 7))\\r');
     const started = Date.now();
     while (Date.now() - started < 15000 && !text.includes('trainloss-42')) await wait(200);
