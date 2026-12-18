@@ -1,60 +1,135 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import { IconDownload } from '@/components/Icons';
+import { MoreLinks, PageHead } from '@/components/PageHead';
 import { SITE } from '@/lib/site';
 
-export const metadata: Metadata = { title: 'Download' };
+export const metadata: Metadata = {
+  title: 'Download',
+  description: 'TrainLoss runs on Windows and Linux. Install it, or build it from source.',
+};
+
+const PLATFORMS = [
+  {
+    name: 'Windows',
+    file: 'An NSIS installer',
+    detail: 'For 64-bit Windows 10 and 11.',
+  },
+  {
+    name: 'Linux',
+    file: 'An AppImage',
+    detail: 'For 64-bit distributions.',
+  },
+];
+
+const NEEDS = [
+  {
+    title: 'Python 3.10 or later',
+    text: 'The model views, notebooks and inference run in a Python engine. TrainLoss does not include Python; it uses an interpreter on your computer and installs the packages a feature needs when you choose Install.',
+  },
+  {
+    title: 'A GPU, for training',
+    text: 'The model views work without a GPU, and inference uses an NVIDIA GPU when PyTorch finds one. Training a model of 100 to 350 million parameters needs a GPU that PyTorch supports, on this computer or on a run target.',
+  },
+  {
+    title: 'An API key, for the agent',
+    text: 'The agent works with Anthropic, OpenAI, Google Gemini or an OpenAI-compatible endpoint, through a key you add in Settings. Everything else works without one.',
+  },
+];
+
+function IconWindowFrame() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="20"
+      height="20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <rect x="3" y="4.5" width="18" height="15" rx="2.5" />
+      <path d="M3 9h18" />
+    </svg>
+  );
+}
 
 export default function DownloadPage() {
   return (
-    <article className="wrap narrow page">
-      <h1>Download</h1>
-      <div className="prose">
-        <p>
-          TrainLoss runs on Windows and Linux. The model views, notebooks and inference need Python
-          3.10 or later, which TrainLoss does not include.
-        </p>
-        {SITE.releases ? (
-          <>
-            <h2>Installers</h2>
+    <div className="wrap page download">
+      <PageHead title="Download TrainLoss">
+        TrainLoss runs on Windows and Linux.{' '}
+        {SITE.releases
+          ? 'Installers for each release are below.'
+          : 'Build an installer from the source code with two commands.'}
+      </PageHead>
+
+      <ul className="platforms">
+        {PLATFORMS.map((platform) => (
+          <li key={platform.name} className="card platform">
+            <span className="tile">
+              <IconWindowFrame />
+            </span>
+            <h2>{platform.name}</h2>
             <p>
-              Installers are on the <a href={SITE.releases}>releases page</a>.
+              {platform.file}. {platform.detail}
             </p>
-          </>
-        ) : null}
+            {SITE.releases ? (
+              <a href={SITE.releases} className="btn">
+                Download for {platform.name}
+                <IconDownload />
+              </a>
+            ) : (
+              <a href="#build" className="btn btn-soft">
+                Build the installer
+              </a>
+            )}
+          </li>
+        ))}
+      </ul>
 
-        <h2>Build from source</h2>
-        <p>Building TrainLoss needs these programs:</p>
-        <ul>
-          <li>Node.js 22.12 or later</li>
-          <li>pnpm 10</li>
-          <li>Python 3.10 or later, for the model views, notebooks and inference</li>
-        </ul>
-        <p>
-          {SITE.repository ? (
-            <>
-              Clone the <a href={SITE.repository}>repository</a>, then run these commands in its
-              folder:
-            </>
-          ) : (
-            'In a copy of the source code, run these commands:'
-          )}
-        </p>
-        <pre>
-          <code>{'pnpm install\npnpm dev'}</code>
-        </pre>
-        <p>
-          <code>pnpm dev</code> builds the app and opens it with live reloading.
-        </p>
+      <section className="needs" aria-labelledby="needs-title">
+        <h2 id="needs-title">What TrainLoss needs</h2>
+        <dl className="def-list">
+          {NEEDS.map((need) => (
+            <div key={need.title}>
+              <dt>{need.title}</dt>
+              <dd>{need.text}</dd>
+            </div>
+          ))}
+        </dl>
+      </section>
 
-        <h2>Build an installer</h2>
-        <p>
-          <code>pnpm dist</code> builds the app and an installer for the operating system it runs
-          on, in the <code>apps/desktop/release</code> folder:
-        </p>
-        <ul>
-          <li>Windows: an NSIS installer</li>
-          <li>Linux: an AppImage</li>
-        </ul>
-      </div>
-    </article>
+      <section className="build" id="build" aria-labelledby="build-title">
+        <h2 id="build-title">Build from source</h2>
+        <div className="prose">
+          <p>Building TrainLoss needs Node.js 22.12 or later and pnpm 10.</p>
+          <p>
+            {SITE.repository ? (
+              <>
+                Clone the <a href={SITE.repository}>repository</a>, then run these commands in its
+                folder to open the app with live reloading:
+              </>
+            ) : (
+              'In a copy of the source code, run these commands to open the app with live reloading:'
+            )}
+          </p>
+          <pre>
+            <code>{'pnpm install\npnpm dev'}</code>
+          </pre>
+          <p>
+            <code>pnpm dist</code> builds the app and an installer for the operating system it runs
+            on, in the <code>apps/desktop/release</code> folder: an NSIS installer on Windows and an
+            AppImage on Linux.
+          </p>
+          <p>
+            Next, <Link href="/docs/getting-started/">Getting started</Link> covers opening a
+            project, setting up Python and looking inside a model.
+          </p>
+        </div>
+      </section>
+      <MoreLinks />
+    </div>
   );
 }

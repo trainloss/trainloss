@@ -1,17 +1,16 @@
 import type { Metadata } from 'next';
+import { MoreLinks, PageHead } from '@/components/PageHead';
 
 export const metadata: Metadata = { title: 'Privacy' };
 
 export default function PrivacyPage() {
   return (
     <article className="wrap narrow page">
-      <h1>Privacy</h1>
+      <PageHead title="Privacy">
+        This policy covers the TrainLoss desktop application (the &ldquo;App&rdquo;) and this
+        website (the &ldquo;Site&rdquo;).
+      </PageHead>
       <div className="prose">
-        <p>
-          This policy covers the TrainLoss desktop application (the &ldquo;App&rdquo;) and this
-          website (the &ldquo;Site&rdquo;).
-        </p>
-
         <h2>The App</h2>
         <p>
           The App does not collect usage data, analytics or crash reports. It sends no data to the
@@ -54,6 +53,7 @@ export default function PrivacyPage() {
           addresses and requested pages, under its own policy.
         </p>
       </div>
+      <MoreLinks current="/privacy/" />
     </article>
   );
 }

@@ -1,0 +1,72 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { MoreLinks, PageHead } from '@/components/PageHead';
+
+export const metadata: Metadata = {
+  title: 'Changelog',
+  description: 'New features, improvements and fixes in TrainLoss, newest first.',
+};
+
+interface Release {
+  version: string;
+  title: string;
+  intro: string;
+  tags: string[];
+  changes: string[];
+}
+
+const RELEASES: Release[] = [
+  {
+    version: '0.1.0',
+    title: 'Introducing TrainLoss',
+    intro:
+      'TrainLoss is a desktop IDE for building, training and studying language models of 100 to 350 million parameters.',
+    tags: ['Model views', 'Notebooks', 'Runs', 'Templates', 'Agent', 'Run targets'],
+    changes: [
+      'Model views: the architecture in 3D from config.json and safetensors headers, weights colored by head and unit, the tokenizer token by token, and inference layer by layer with next-token probabilities and attention maps.',
+      'Landmark models from BERT base to OLMo 2 1B, and any model folder or Hugging Face Hub repository.',
+      'Projects: a code editor, Jupyter notebooks on a local kernel and a built-in terminal.',
+      'Runs: charts of metrics.jsonl files, Lightning CSV logs and Hugging Face Trainer folders that update while training writes to them.',
+      'Templates: pretrain a Llama-style model with 134.5 million parameters by default, or fine-tune a model with the Hugging Face Trainer.',
+      'Agent: reads and edits project files and runs commands with Anthropic, OpenAI, Google Gemini or OpenAI-compatible endpoints, with your approval for every change.',
+      'Run targets: run a file on another computer through a command such as ssh and fetch its logs back to the Runs view.',
+    ],
+  },
+];
+
+export default function ChangelogPage() {
+  return (
+    <div className="wrap changelog-wrap page">
+      <PageHead title="Changelog">
+        New features, improvements and fixes in TrainLoss, newest first.
+      </PageHead>
+      <ol className="releases">
+        {RELEASES.map((release) => (
+          <li key={release.version} className="release">
+            <p className="release-version">Version {release.version}</p>
+            <div>
+              <ul className="chips" aria-label="Areas">
+                {release.tags.map((tag) => (
+                  <li key={tag} className="chip">
+                    {tag}
+                  </li>
+                ))}
+              </ul>
+              <h2>{release.title}</h2>
+              <p className="release-intro">{release.intro}</p>
+              <ul className="release-changes">
+                {release.changes.map((change) => (
+                  <li key={change}>{change}</li>
+                ))}
+              </ul>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <p className="changelog-foot">
+        How to use each feature is in the <Link href="/docs/">docs</Link>.
+      </p>
+      <MoreLinks current="/changelog/" />
+    </div>
+  );
+}

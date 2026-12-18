@@ -3,6 +3,41 @@ import { SITE } from '@/lib/site';
 import { Wordmark } from './Logo';
 import { ThemeToggle } from './ThemeToggle';
 
+const COLUMNS: { title: string; links: { href: string; label: string }[] }[] = [
+  {
+    title: 'Product',
+    links: [
+      { href: '/#features', label: 'Features' },
+      { href: '/download/', label: 'Download' },
+      { href: '/changelog/', label: 'Changelog' },
+    ],
+  },
+  {
+    title: 'Resources',
+    links: [
+      { href: '/docs/', label: 'Docs' },
+      { href: '/docs/getting-started/', label: 'Getting started' },
+      { href: '/docs/run-targets/', label: 'Run targets' },
+      { href: '/docs/extending/', label: 'Extending' },
+    ],
+  },
+  {
+    title: 'Project',
+    links: [
+      { href: '/about/', label: 'About' },
+      { href: '/security/', label: 'Security' },
+      ...(SITE.repository ? [{ href: SITE.repository, label: 'Source code' }] : []),
+    ],
+  },
+  {
+    title: 'Legal',
+    links: [
+      { href: '/privacy/', label: 'Privacy' },
+      { href: '/license/', label: 'License' },
+    ],
+  },
+];
+
 export function SiteFooter() {
   return (
     <footer className="site-foot">
@@ -10,54 +45,30 @@ export function SiteFooter() {
         <div className="foot-grid">
           <div className="foot-brand">
             <Wordmark />
+            <p>A desktop IDE for building, training and studying small language models.</p>
           </div>
-          <div>
-            <h4>Product</h4>
-            <ul>
-              <li>
-                <Link href="/#features">Features</Link>
-              </li>
-              <li>
-                <Link href="/download/">Download</Link>
-              </li>
-            </ul>
-          </div>
-          <div>
-            <h4>Resources</h4>
-            <ul>
-              <li>
-                <Link href="/docs/">Docs</Link>
-              </li>
-              <li>
-                <Link href="/docs/getting-started/">Getting started</Link>
-              </li>
-              <li>
-                <Link href="/docs/run-targets/">Run targets</Link>
-              </li>
-              <li>
-                <Link href="/docs/extending/">Extending</Link>
-              </li>
-              {SITE.repository ? (
-                <li>
-                  <a href={SITE.repository}>Source code</a>
-                </li>
-              ) : null}
-            </ul>
-          </div>
-          <div>
-            <h4>Legal</h4>
-            <ul>
-              <li>
-                <Link href="/privacy/">Privacy</Link>
-              </li>
-              <li>
-                <Link href="/license/">License</Link>
-              </li>
-            </ul>
-          </div>
+          {COLUMNS.map((column) => (
+            <div key={column.title}>
+              <h4>{column.title}</h4>
+              <ul>
+                {column.links.map((link) => (
+                  <li key={link.href}>
+                    {link.href.startsWith('http') ? (
+                      <a href={link.href}>{link.label}</a>
+                    ) : (
+                      <Link href={link.href}>{link.label}</Link>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
         </div>
         <div className="foot-base">
-          <p>{SITE.copyright}</p>
+          <p>
+            {SITE.copyright}. Open source under the <Link href="/license/">Apache License 2.0</Link>
+            .
+          </p>
           <ThemeToggle />
         </div>
       </div>
