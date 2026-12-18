@@ -25,9 +25,9 @@ When a feature needs a package that the interpreter lacks, such as `torch` or `t
 
 ## Look inside a model
 
-The Models view lists landmark models, model folders in the project and models in the Hugging Face cache. Enter a repository name, such as `HuggingFaceTB/SmolLM2-135M`, to open a model from the Hub.
+The Models view lists landmark models from the 1958 Mark I Perceptron to OLMo 2 1B, model folders in the project and models in the Hugging Face cache. Enter a repository name, such as `HuggingFaceTB/SmolLM2-135M`, to open a model from the Hub.
 
-A model opens in up to four views:
+A transformer language model opens in up to four views:
 
 | View         | Needs                       | Shows                                                                 |
 | ------------ | --------------------------- | --------------------------------------------------------------------- |
@@ -35,6 +35,11 @@ A model opens in up to four views:
 | Weights      | Safetensors files           | The weight norm of every attention head and MLP unit.                 |
 | Tokenizer    | Tokenizer files             | How text splits into tokens, with each token's ID, bytes and merges.  |
 | Inference    | Safetensors and a tokenizer | Next-token probabilities, attention and the prediction at each layer. |
+
+Other architectures open in the Architecture view:
+
+- **Landmark networks from before transformer language models**, such as LeNet-5, AlexNet, ResNet-50 and the 2017 Transformer, are drawn from the layer sizes their papers give. Selecting a layer shows its shapes, kernel, parameters and connections.
+- **Any other model with safetensors weights**, such as a ResNet or a vision transformer from the Hub, is drawn from its tensor names and shapes. Each repeated block becomes a column, and modules appear in the order their names suggest.
 
 ## Track training runs
 

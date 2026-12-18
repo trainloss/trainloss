@@ -23,8 +23,8 @@ const RELEASES: Release[] = [
       'TrainLoss is the workbench for machine learning workloads: training code, notebooks, training runs and views of the models they produce, in one app.',
     tags: ['Model views', 'Notebooks', 'Runs', 'Templates', 'Agent', 'Run targets'],
     changes: [
-      'Model views: the architecture in 3D from config.json and safetensors headers, weights colored by head and unit, the tokenizer token by token, and inference layer by layer with next-token probabilities and attention maps.',
-      'Landmark models from BERT base to OLMo 2 1B, and any model folder or Hugging Face Hub repository.',
+      'Model views: the architecture in 3D from config.json and safetensors headers, or from tensor names and shapes for other architectures, weights colored by head and unit, the tokenizer token by token, and inference layer by layer with next-token probabilities and attention maps.',
+      'Landmark models from the 1958 Mark I Perceptron to OLMo 2 1B, and any model folder or Hugging Face Hub repository with a transformer config.json or safetensors weights.',
       'Projects: a code editor, Jupyter notebooks on a local kernel and a built-in terminal.',
       'Runs: charts of metrics.jsonl files, Lightning CSV logs and Hugging Face Trainer folders that update while training writes to them.',
       'Templates: pretrain a Llama-style model with 134.5 million parameters by default, or fine-tune a model with the Hugging Face Trainer.',

@@ -40,7 +40,7 @@ const WORKFLOW: { icon: ReactNode; title: string; text: string }[] = [
 const COMPATIBILITY: { title: string; text: string }[] = [
   {
     title: 'Models',
-    text: 'Hugging Face Hub repositories and local folders with a config.json and safetensors weights.',
+    text: 'Hugging Face Hub repositories and local folders with a transformer config.json or safetensors weights. Transformer language models can use all four model views; other architectures open in the Architecture view.',
   },
   {
     title: 'Training logs',
@@ -163,13 +163,18 @@ export default function Home() {
             }
           >
             <p>
-              TrainLoss draws a model&apos;s layers from its config.json and safetensors headers,
-              without loading the weights. It opens model folders on your computer and repositories
-              on the Hugging Face Hub.
+              TrainLoss draws a transformer&apos;s layers from its config.json and safetensors
+              headers, without loading the weights. Convolutional, recurrent and other networks are
+              drawn from the names and shapes of their tensors. It opens model folders on your
+              computer and repositories on the Hugging Face Hub.
             </p>
             <p>
               The inspector lists the parameter count by component, the attention layout, the
               activation, the normalization and the position encoding.
+            </p>
+            <p>
+              The landmark list runs from the 1958 Mark I Perceptron through LeNet-5, AlexNet,
+              ResNet-50 and the 2017 Transformer to current small language models.
             </p>
           </Feature>
 
