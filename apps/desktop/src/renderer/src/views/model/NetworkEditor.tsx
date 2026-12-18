@@ -1,9 +1,8 @@
 import {
-  analyzeNetwork,
   moduleComponent,
   networkFromTensors,
+  type NetworkAnalysis,
   type NetworkComponent,
-  type NetworkLandmark,
 } from '@trainloss/models';
 import { checkpointLayout, sequenceLayout, type NetworkTarget } from '@trainloss/viz';
 import { useMemo, useState } from 'react';
@@ -68,20 +67,29 @@ function Parameters({ total, components }: { total: number; components: Componen
   );
 }
 
-/** A built-in network from before transformer language models, drawn from its paper. */
-function LandmarkNetwork({ landmark }: { landmark: NetworkLandmark }) {
-  const analysis = useMemo(() => analyzeNetwork(landmark.network), [landmark]);
+/**
+ * A network drawn in 3D from its layer list, with the selected layer's details and the
+ * facts about the model beside it.
+ */
+export function NetworkStructure({
+  analysis,
+  facts,
+  note,
+  about,
+}: {
+  analysis: NetworkAnalysis;
+  /** Rows about the model, such as its input and output. */
+  facts: DetailRow[];
+  note: string | null;
+  /** Where the model came from, in rows. */
+  about: DetailRow[];
+}) {
   const layout = useMemo(() => sequenceLayout(analysis), [analysis]);
   const [selected, setSelected] = useState<NetworkTarget | null>(null);
   const entry = selected ? analysis.layers[selected.layer] : undefined;
 
-  const architecture: DetailRow[] = [
-    ['Input', landmark.input],
-    ['Output', landmark.output],
-    ...layerCountRows(analysis),
-  ];
+  const architecture: DetailRow[] = [...facts, ...layerCountRows(analysis)];
   if (analysis.connections) architecture.push(['Connections', count(analysis.connections)]);
-  if (landmark.reported) architecture.push(['Reported', landmark.reported]);
 
   return (
     <div className={styles.editor}>
@@ -108,26 +116,15 @@ function LandmarkNetwork({ landmark }: { landmark: NetworkLandmark }) {
         <section className={styles.section}>
           <h3 className={styles.heading}>Architecture</h3>
           <Rows rows={architecture} />
-          {landmark.note ? <p className={styles.note}>{landmark.note}</p> : null}
+          {note ? <p className={styles.note}>{note}</p> : null}
         </section>
 
-        <section className={styles.section}>
-          <h3 className={styles.heading}>Source</h3>
-          <Rows
-            rows={[
-              ['Organization', landmark.organization],
-              ['Released', String(landmark.released)],
-              ['Training data', landmark.trainingData],
-            ]}
-          />
-          <ul className={styles.links}>
-            <li>
-              <a href={landmark.source.url} target="_blank" rel="noreferrer">
-                {landmark.source.title}
-              </a>
-            </li>
-          </ul>
-        </section>
+        {about.length ? (
+          <section className={styles.section}>
+            <h3 className={styles.heading}>Source</h3>
+            <Rows rows={about} />
+          </section>
+        ) : null}
       </aside>
     </div>
   );
@@ -224,9 +221,6 @@ function CheckpointNetworkView({ info, reason }: { info: ModelInfo; reason: stri
   );
 }
 
-export function NetworkEditor(
-  props: { landmark: NetworkLandmark } | { info: ModelInfo; reason: string | null },
-) {
-  if ('landmark' in props) return <LandmarkNetwork landmark={props.landmark} />;
-  return <CheckpointNetworkView info={props.info} reason={props.reason} />;
+export function NetworkEditor({ info, reason }: { info: ModelInfo; reason: string | null }) {
+  return <CheckpointNetworkView info={info} reason={reason} />;
 }

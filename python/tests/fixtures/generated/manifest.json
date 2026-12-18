@@ -1,0 +1,134 @@
+{
+  "lenet_5": {
+    "className": "LeNet5",
+    "parameters": 60840,
+    "batchNorm": false,
+    "activation": "rbf",
+    "tokens": null,
+    "ablationCode": null
+  },
+  "lenet_1989": {
+    "className": "LeNet1989",
+    "parameters": 9760,
+    "batchNorm": false,
+    "activation": "scaled-tanh",
+    "tokens": null,
+    "ablationCode": null
+  },
+  "nettalk": {
+    "className": "NETtalk",
+    "parameters": 18426,
+    "batchNorm": false,
+    "activation": "sigmoid",
+    "tokens": null,
+    "ablationCode": null
+  },
+  "lenet_5_ablated": {
+    "className": "LeNet5Ablated",
+    "parameters": 60840,
+    "batchNorm": false,
+    "activation": "rbf",
+    "tokens": null,
+    "ablationCode": null
+  },
+  "mini_perceptron": {
+    "className": "MiniPerceptron",
+    "parameters": 60,
+    "batchNorm": false,
+    "activation": "threshold",
+    "tokens": null,
+    "ablationCode": null
+  },
+  "mini_alexnet": {
+    "className": "MiniAlexNet",
+    "parameters": 14362,
+    "batchNorm": false,
+    "activation": "softmax",
+    "tokens": null,
+    "ablationCode": null
+  },
+  "mini_resnet": {
+    "className": "MiniResNet",
+    "parameters": 3250,
+    "batchNorm": true,
+    "activation": "softmax",
+    "tokens": null,
+    "ablationCode": null
+  },
+  "mini_seq2seq": {
+    "className": "MiniSequenceToSequence",
+    "parameters": 9952,
+    "batchNorm": false,
+    "activation": "softmax",
+    "tokens": [
+      [
+        5,
+        9,
+        3,
+        17,
+        8
+      ],
+      [
+        1,
+        7,
+        12,
+        4
+      ]
+    ],
+    "ablationCode": null
+  },
+  "mini_gru": {
+    "className": "MiniGRUTagger",
+    "parameters": 733,
+    "batchNorm": false,
+    "activation": "softmax",
+    "tokens": [
+      [
+        5,
+        9,
+        3,
+        17,
+        8
+      ]
+    ],
+    "ablationCode": null
+  },
+  "mini_transformer": {
+    "className": "MiniTransformer",
+    "parameters": 12096,
+    "batchNorm": false,
+    "activation": "softmax",
+    "tokens": [
+      [
+        5,
+        9,
+        3,
+        17,
+        8
+      ],
+      [
+        1,
+        7,
+        12,
+        4
+      ]
+    ],
+    "ablationCode": "with torch.no_grad():\n    model.encoder.layers[0].self_attn.out_proj.weight[:, 4:8] = 0  # Encoder layer 1, head 2\n    model.encoder.layers[0].self_attn.out_proj.weight[:, 8:12] = 0  # Encoder layer 1, head 3"
+  },
+  "mini_decoder": {
+    "className": "MiniDecoderOnlyModel",
+    "parameters": 7528,
+    "batchNorm": false,
+    "activation": "softmax",
+    "tokens": [
+      [
+        5,
+        9,
+        3,
+        17,
+        8
+      ]
+    ],
+    "ablationCode": null
+  }
+}

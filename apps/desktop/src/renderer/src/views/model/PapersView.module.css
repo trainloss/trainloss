@@ -1,0 +1,130 @@
+.page {
+  height: 100%;
+  overflow: auto;
+  padding: 24px 28px 48px;
+}
+
+.page > * {
+  max-width: 900px;
+}
+
+.header h2 {
+  margin: 0 0 6px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.header p {
+  margin: 0 0 22px;
+  color: var(--ink-3);
+  line-height: 1.5;
+}
+
+.section {
+  margin-bottom: 26px;
+}
+
+.section h3 {
+  margin: 0 0 10px;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.card {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+}
+
+.card[data-lead] {
+  border-color: color-mix(in srgb, var(--holo) 45%, transparent);
+  background: color-mix(in srgb, var(--holo) 6%, var(--bg-panel));
+}
+
+.card + .card {
+  margin-top: 10px;
+}
+
+.year {
+  color: var(--holo);
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+}
+
+.body h4 {
+  margin: 0 0 4px;
+  font-size: var(--text-md);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.authors,
+.venue {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+.identifier {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  user-select: text;
+}
+
+.contribution {
+  margin: 8px 0 0;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+
+.timeline {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0 0 0 18px;
+  list-style: none;
+}
+
+.timeline::before {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 4px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--line-2);
+  content: '';
+}
+
+.timeline li {
+  position: relative;
+}
+
+.timeline li::before {
+  position: absolute;
+  top: 20px;
+  left: -18px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--bg);
+  border-radius: 5px;
+  background: var(--holo);
+  content: '';
+}
+
+.empty {
+  color: var(--ink-3);
+}

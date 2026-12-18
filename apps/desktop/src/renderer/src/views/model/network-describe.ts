@@ -132,8 +132,10 @@ export function networkLayerRows(entry: LayerAnalysis, part: number | null): Det
       rows.push(['Kernel', window.join(', ')]);
       rows.push(['Filters', count(layer.filters)]);
       const channels = entry.input?.[0] ?? 0;
-      if (Array.isArray(layer.inputsPerFilter)) {
-        const reads = layer.inputsPerFilter;
+      if (layer.table || Array.isArray(layer.inputsPerFilter)) {
+        const reads = layer.table
+          ? layer.table.map((maps) => maps.length)
+          : (layer.inputsPerFilter as number[]);
         rows.push(['Each filter reads', `${Math.min(...reads)} to ${Math.max(...reads)} maps`]);
       } else if (layer.inputsPerFilter) {
         rows.push(['Each filter reads', `${layer.inputsPerFilter} of ${channels} maps`]);

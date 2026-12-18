@@ -27,6 +27,7 @@ import {
   renameEntry,
   revealEntry,
   trashEntry,
+  writeFiles,
   writeTextFile,
 } from './workspace';
 
@@ -73,6 +74,7 @@ export function registerIpc(): void {
   handle('fs:list', (_context, dir) => listDirectory(dir));
   handle('fs:read', (_context, path) => readTextFile(path));
   handle('fs:write', (_context, path, text) => writeTextFile(path, text));
+  handle('fs:writeFiles', (_context, files) => writeFiles(files));
   handle('fs:create', (_context, path, kind) => createEntry(path, kind));
   handle('fs:rename', (_context, from, to) => renameEntry(from, to));
   handle('fs:trash', (_context, path) => trashEntry(path));

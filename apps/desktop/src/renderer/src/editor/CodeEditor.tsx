@@ -27,6 +27,7 @@ import {
   rectangularSelection,
 } from '@codemirror/view';
 import { useEffect, useRef, useState } from 'react';
+import { ModelBanner } from '../views/model/ModelBanner';
 import { errorMessage, invoke } from '../lib/bridge';
 import { editorId, useEditors } from '../state/editors';
 import { setting, useSettings } from '../state/settings';
@@ -93,6 +94,9 @@ function reportCursor(state: EditorState) {
 export function CodeEditor({ path }: { path: string }) {
   const host = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
+  // Python files are read for models to open in the model view.
+  const python = /\.py$/i.test(path);
+  const [pythonText, setPythonText] = useState<string | null>(null);
 
   useEffect(() => {
     const element = host.current;
@@ -101,6 +105,7 @@ export function CodeEditor({ path }: { path: string }) {
     let cancelled = false;
     const tabId = editorId({ kind: 'file', path });
     const language = languageFor(path);
+    let textTimer: ReturnType<typeof setTimeout> | null = null;
 
     const mount = async () => {
       let state = getDocument(path)?.state ?? null;
@@ -124,11 +129,16 @@ export function CodeEditor({ path }: { path: string }) {
           storeState(path, editorView.state);
           if (transaction.docChanged) {
             useEditors.getState().setDirty(tabId, isDirty(path));
+            if (python) {
+              if (textTimer) clearTimeout(textTimer);
+              textTimer = setTimeout(() => setPythonText(editorView.state.doc.toString()), 600);
+            }
           }
           if (transaction.docChanged || transaction.selection) reportCursor(editorView.state);
         },
       });
       attachView(path, view);
+      if (python) setPythonText(state.doc.toString());
       // The stored state may predate a change to the wrap setting.
       view.dispatch({ effects: wrapping.reconfigure(wrapExtension(setting('editor.wordWrap'))) });
       useStatus.setState({ language: language.name });
@@ -149,6 +159,7 @@ export function CodeEditor({ path }: { path: string }) {
 
     return () => {
       cancelled = true;
+      if (textTimer) clearTimeout(textTimer);
       unsubscribe();
       if (view) {
         storeState(path, view.state);
@@ -157,8 +168,16 @@ export function CodeEditor({ path }: { path: string }) {
       }
       useStatus.setState({ cursor: null, language: null });
     };
-  }, [path]);
+  }, [path, python]);
 
   if (error) return <EmptyState message={error} />;
-  return <div ref={host} className={styles.editor} />;
+  if (!python) return <div ref={host} className={styles.editor} />;
+  return (
+    <div className={styles.stack}>
+      {pythonText ? <ModelBanner path={path} code={pythonText} /> : null}
+      <div className={styles.below}>
+        <div ref={host} className={styles.editor} />
+      </div>
+    </div>
+  );
 }

@@ -59,6 +59,21 @@ export function preTokenIndex(trace: TokenizerTrace, token: TraceToken): number 
   return index === -1 ? null : index;
 }
 
+/**
+ * Each pre-token as the text it covers. Byte-level tokenizers name pre-tokens in their own
+ * alphabet (a space is Ġ, “ is âĢľ), so the readable text comes from the offsets, which count
+ * characters (code points) of the normalized text.
+ */
+export function preTokenTexts(trace: TokenizerTrace): string[] | null {
+  if (!trace.preTokens) return null;
+  const characters = trace.normalized === null ? null : Array.from(trace.normalized);
+  return trace.preTokens.map((entry) =>
+    characters && entry.end <= characters.length
+      ? characters.slice(entry.start, entry.end).join('')
+      : entry.text,
+  );
+}
+
 /** UTF-8 bytes of a string as hex pairs. */
 export function utf8Hex(text: string): string {
   return Array.from(new TextEncoder().encode(text), (byte) =>

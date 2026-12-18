@@ -32,6 +32,7 @@ const trace: InferenceTrace = {
   lens: {
     ids: [20, 20, 20, 21, 21, 22, 21, 21, 22],
     probs: new Float32Array([0.1, 0.1, 0.1, 0.2, 0.2, 0.2, 0.5, 0.6, 0.7]),
+    last: [],
   },
   next: [{ id: 22, prob: 0.7 }],
   texts: new Map([
@@ -40,6 +41,7 @@ const trace: InferenceTrace = {
     [22, ' down'],
   ]),
   elapsedMs: 5,
+  untrained: false,
 };
 
 describe('lensAt', () => {

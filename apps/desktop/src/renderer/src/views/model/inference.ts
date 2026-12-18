@@ -33,11 +33,16 @@ export interface InferenceTrace {
   /** How far each layer moved the residual stream, by layer and position. */
   updateNorms: Float32Array;
   heads: Record<HeadMetric, Float32Array>;
-  /** Top-1 token and probability by state and position; null for encoder models. */
-  lens: { ids: number[]; probs: Float32Array } | null;
+  /**
+   * Top-1 token and probability by state and position, and the top few at the last
+   * position for each state; null for encoder models.
+   */
+  lens: { ids: number[]; probs: Float32Array; last: Prediction[][] } | null;
   next: Prediction[] | null;
   texts: Map<number, string>;
   elapsedMs: number;
+  /** True when the trace ran an edited architecture with fresh weights. */
+  untrained: boolean;
 }
 
 interface RawTrace {
@@ -51,10 +56,11 @@ interface RawTrace {
   residualNorms: string;
   updateNorms: string;
   heads: Record<HeadMetric, string>;
-  lens: { ids: number[]; probs: string } | null;
+  lens: { ids: number[]; probs: string; last?: Prediction[][] } | null;
   next: Prediction[] | null;
   texts: Record<string, string>;
   elapsedMs: number;
+  untrained?: boolean;
 }
 
 export function decodeTrace(raw: RawTrace): InferenceTrace {
@@ -67,15 +73,46 @@ export function decodeTrace(raw: RawTrace): InferenceTrace {
       previous: decodeFloat32(raw.heads.previous),
       first: decodeFloat32(raw.heads.first),
     },
-    lens: raw.lens ? { ids: raw.lens.ids, probs: decodeFloat32(raw.lens.probs) } : null,
+    lens: raw.lens
+      ? { ids: raw.lens.ids, probs: decodeFloat32(raw.lens.probs), last: raw.lens.last ?? [] }
+      : null,
     texts: new Map(Object.entries(raw.texts).map(([id, text]) => [Number(id), text])),
+    untrained: raw.untrained ?? false,
   };
 }
 
-export async function runTrace(info: ModelInfo, text: string): Promise<InferenceTrace> {
+/** Layers to skip and heads to switch off, by layer index from 0. */
+export interface TraceAblations {
+  skip: number[];
+  heads: Record<string, number[]>;
+}
+
+export interface TraceOptions {
+  ablate?: TraceAblations | null;
+  /** Configuration values that differ from the checkpoint's; the model is then untrained. */
+  config?: Record<string, unknown> | null;
+}
+
+export async function runTrace(
+  info: ModelInfo,
+  text: string,
+  options: TraceOptions = {},
+): Promise<InferenceTrace> {
   const source = engineSource(info);
   if (!source) throw new Error('This model has no weights to run');
-  return decodeTrace(await callEngine<RawTrace>('inference.trace', { source, text }));
+  const ablate =
+    options.ablate && (options.ablate.skip.length || Object.keys(options.ablate.heads).length)
+      ? options.ablate
+      : null;
+  const config = options.config && Object.keys(options.config).length ? options.config : null;
+  return decodeTrace(
+    await callEngine<RawTrace>('inference.trace', {
+      source,
+      text,
+      ...(ablate ? { ablate } : {}),
+      ...(config ? { config } : {}),
+    }),
+  );
 }
 
 /** One head's attention from the latest trace, as rows of queries over keys. */

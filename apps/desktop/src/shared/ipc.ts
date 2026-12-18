@@ -13,6 +13,13 @@ import type { TargetsResult } from './targets';
 
 export type Platform = 'darwin' | 'win32' | 'linux';
 
+/** A file for `fs:writeFiles`: text, or raw bytes such as weights. */
+export interface WrittenFile {
+  path: string;
+  text?: string;
+  bytes?: Uint8Array;
+}
+
 export interface AppInfo {
   version: string;
   platform: Platform;
@@ -70,6 +77,8 @@ export interface IpcRequests {
   'fs:list': { args: [dir: string]; result: DirEntry[] };
   'fs:read': { args: [path: string]; result: FileContent };
   'fs:write': { args: [path: string, text: string]; result: { mtimeMs: number } };
+  /** Writes files inside the workspace, making folders as needed. Never overwrites. */
+  'fs:writeFiles': { args: [files: WrittenFile[]]; result: void };
   'fs:create': { args: [path: string, kind: 'file' | 'directory']; result: void };
   'fs:rename': { args: [from: string, to: string]; result: void };
   'fs:trash': { args: [path: string]; result: void };
@@ -149,6 +158,7 @@ const REQUESTS: Record<RequestChannel, true> = {
   'fs:list': true,
   'fs:read': true,
   'fs:write': true,
+  'fs:writeFiles': true,
   'fs:create': true,
   'fs:rename': true,
   'fs:trash': true,

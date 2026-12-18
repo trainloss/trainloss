@@ -40,8 +40,12 @@ export function editorTitle(input: EditorInput): string {
       return basename(input.path);
     case 'settings':
       return 'Settings';
-    case 'model':
+    case 'model': {
+      // Models from notebooks are named by their class: notebook:<path>#<class>.
+      if (input.source.startsWith('notebook:'))
+        return input.source.slice(input.source.lastIndexOf('#') + 1);
       return networkLandmarkFor(input.source)?.name ?? basename(input.source);
+    }
     case 'dataset':
       return documentedDataset(input.source)?.name ?? basename(input.source);
     case 'run':

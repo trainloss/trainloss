@@ -5,6 +5,7 @@ import {
   LANDMARK_MODELS,
   NETWORK_LANDMARKS,
   networkSource,
+  papersFor,
   specFromConfig,
 } from '@trainloss/models';
 import { FolderOpen, RefreshCw } from 'lucide-react';
@@ -26,7 +27,7 @@ const LANDMARKS = [
     key: model.id,
     name: model.name,
     released: model.released,
-    title: model.source.title,
+    title: papersFor(model.id)?.introduced[0]?.title ?? model.organization,
     source: networkSource(model.id),
     size: formatParameters(analyzeNetwork(model.network).total),
   })),

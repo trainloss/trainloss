@@ -107,7 +107,7 @@ function Heatmap({ matrix }: { matrix: BlockMatrix }) {
   );
 }
 
-function TensorDetails({
+export function TensorDetails({
   info,
   tensor,
   stats,
@@ -250,6 +250,11 @@ export function WeightsSection({
           <p className={styles.note}>{status.message}</p>
           <InstallButton packages={status.missingPackages} onInstalled={onRetry} />
         </div>
+      ) : null}
+      {status.state === 'done' && !shown.length ? (
+        <p className={styles.note}>
+          Norms read for {count(status.loaded)} {status.loaded === 1 ? 'layer' : 'layers'}.
+        </p>
       ) : null}
       {shown.length ? <TensorStatsList key={key} info={info} tensors={shown} /> : null}
       {tensors.length > MAX_TENSORS ? (

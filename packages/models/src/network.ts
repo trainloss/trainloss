@@ -47,6 +47,11 @@ export interface ConvLayer extends LayerBase {
   groups?: number;
   /** Input maps each filter reads, when filters read only some of them (LeNet-5's C3). */
   inputsPerFilter?: number | number[];
+  /**
+   * Which input maps each filter reads, when the source gives the table. Without it,
+   * filters that read only some maps read a run of neighbouring maps.
+   */
+  table?: number[][];
   /** One bias per filter (`map`, the default), one per output unit (`unit`) or none. */
   bias?: 'map' | 'unit' | 'none';
   activation?: Activation;
@@ -71,7 +76,12 @@ export interface GlobalPoolLayer extends LayerBase {
 export interface NormLayer extends LayerBase {
   kind: 'norm';
   op: 'batch' | 'layer' | 'local-response';
+  /** Applied after normalizing, as in convolution, batch norm, ReLU. */
+  activation?: Activation;
 }
+
+/** AlexNet's local response normalization: k, n, alpha and beta from the paper. */
+export const LOCAL_RESPONSE = { k: 2, size: 5, alpha: 1e-4, beta: 0.75 } as const;
 
 /** A lookup table from token IDs to vectors. It starts a new sequence. */
 export interface EmbeddingLayer extends LayerBase {
@@ -199,6 +209,7 @@ function widthOf(layer: NetworkLayer, input: number[] | null): number {
 /** Input maps read by each filter. */
 export function filterInputs(layer: ConvLayer, channels: number): number[] {
   const { filters, inputsPerFilter } = layer;
+  if (layer.table) return layer.table.map((maps) => maps.length);
   if (Array.isArray(inputsPerFilter)) {
     if (inputsPerFilter.length !== filters) {
       throw new Error(`${layer.name} lists inputs for ${inputsPerFilter.length} filters`);
@@ -207,6 +218,40 @@ export function filterInputs(layer: ConvLayer, channels: number): number[] {
   }
   const each = inputsPerFilter ?? channels / (layer.groups ?? 1);
   return Array.from({ length: filters }, () => each);
+}
+
+/**
+ * The input maps each filter reads: the layer's table, the filter's group, or a run of
+ * neighbouring maps starting at the filter's own position when filters read only some.
+ */
+export function inputMaps(layer: ConvLayer, channels: number): number[][] {
+  if (layer.table) {
+    if (layer.table.length !== layer.filters) {
+      throw new Error(`${layer.name} lists maps for ${layer.table.length} filters`);
+    }
+    for (const maps of layer.table) {
+      if (maps.some((map) => map < 0 || map >= channels || !Number.isInteger(map))) {
+        throw new Error(`${layer.name} reads a map its input does not have`);
+      }
+    }
+    return layer.table;
+  }
+  const groups = layer.groups ?? 1;
+  if (channels % groups !== 0 || layer.filters % groups !== 0) {
+    throw new Error(`${layer.name} cannot split ${channels} maps into ${groups} groups`);
+  }
+  if (layer.inputsPerFilter === undefined) {
+    const share = channels / groups;
+    const perGroup = layer.filters / groups;
+    return Array.from({ length: layer.filters }, (_, filter) => {
+      const start = Math.floor(filter / perGroup) * share;
+      return Array.from({ length: share }, (_, offset) => start + offset);
+    });
+  }
+  return filterInputs(layer, channels).map((count, filter) => {
+    if (count > channels) throw new Error(`${layer.name} reads more maps than its input has`);
+    return Array.from({ length: count }, (_, offset) => (filter + offset) % channels);
+  });
 }
 
 /** Parameters of one bottleneck block, split into convolutions and batch norms. */
@@ -285,7 +330,7 @@ function analyzeLayer(
       const outHeight = windowOutput(height, layer.kernel, stride, padding);
       const outWidth = windowOutput(width, layer.kernel, stride, padding);
       if (outHeight < 1 || outWidth < 1) throw new Error(`${layer.name} has no output units`);
-      const reads = filterInputs(layer, channels);
+      const reads = inputMaps(layer, channels).map((maps) => maps.length);
       const area = layer.kernel * layer.kernel;
       const weights = reads.reduce((sum, maps) => sum + maps * area, 0);
       const bias = layer.bias ?? 'map';

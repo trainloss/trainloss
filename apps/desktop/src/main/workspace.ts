@@ -8,9 +8,9 @@ import {
   stat,
   writeFile,
 } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { BrowserWindow, dialog, shell } from 'electron';
-import type { DirEntry, FileContent, WorkspaceInfo } from '@shared/ipc';
+import type { DirEntry, FileContent, WorkspaceInfo, WrittenFile } from '@shared/ipc';
 import { broadcast } from './broadcast';
 import { JsonStore } from './json-store';
 import { resolveInside } from './paths';
@@ -146,6 +146,33 @@ export async function writeTextFile(path: string, text: string): Promise<{ mtime
   const resolved = await workspacePath(path);
   await writeFile(resolved, text, 'utf8');
   return { mtimeMs: (await stat(resolved)).mtimeMs };
+}
+
+/** Writes new files inside the workspace, refusing to replace any that exist. */
+export async function writeFiles(files: WrittenFile[]): Promise<void> {
+  if (!Array.isArray(files) || files.length > 64) throw new Error('Expected a list of files');
+  for (const file of files) {
+    const valid =
+      typeof file?.path === 'string' &&
+      (file.bytes === undefined || file.bytes instanceof Uint8Array) &&
+      (file.text === undefined || typeof file.text === 'string');
+    if (!valid) throw new Error('Each file needs a path and text or bytes');
+  }
+  const resolved = await Promise.all(files.map((file) => workspacePath(file.path)));
+  for (const path of resolved) {
+    try {
+      await stat(path);
+      throw new Error(`${basename(path)} already exists`);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+  }
+  for (const [index, file] of files.entries()) {
+    const path = resolved[index]!;
+    await mkdir(dirname(path), { recursive: true });
+    if (file.bytes) await writeFile(path, file.bytes, { flag: 'wx' });
+    else await writeFile(path, file.text ?? '', { encoding: 'utf8', flag: 'wx' });
+  }
 }
 
 export async function createEntry(path: string, kind: 'file' | 'directory'): Promise<void> {

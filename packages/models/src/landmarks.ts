@@ -4,7 +4,7 @@ import type { ModelConfig } from './spec';
  * Published models that mark a step in small language models. Configurations are
  * copied from each repository's `config.json` on the Hugging Face Hub, keeping only the
  * keys that describe the architecture. Training facts come from the model card or the
- * paper linked in `source`.
+ * paper listed for it in `papers.ts`.
  */
 export interface LandmarkModel {
   /** Hugging Face repository. */
@@ -12,7 +12,6 @@ export interface LandmarkModel {
   name: string;
   organization: string;
   released: number;
-  source: { title: string; url: string } | null;
   /** Pretraining tokens as published, or null when the source gives no single number. */
   trainingTokens: number | null;
   trainingData: string;
@@ -26,10 +25,6 @@ export const LANDMARK_MODELS: readonly LandmarkModel[] = [
     name: 'GPT-1',
     organization: 'OpenAI',
     released: 2018,
-    source: {
-      title: 'Improving Language Understanding by Generative Pre-Training',
-      url: 'https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf',
-    },
     trainingTokens: null,
     trainingData: 'BooksCorpus, over 7,000 unpublished books',
     license: 'MIT',
@@ -48,10 +43,6 @@ export const LANDMARK_MODELS: readonly LandmarkModel[] = [
     name: 'BERT base',
     organization: 'Google',
     released: 2018,
-    source: {
-      title: 'BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding',
-      url: 'https://arxiv.org/abs/1810.04805',
-    },
     trainingTokens: null,
     trainingData: 'BookCorpus and English Wikipedia',
     license: 'Apache-2.0',
@@ -72,10 +63,6 @@ export const LANDMARK_MODELS: readonly LandmarkModel[] = [
     name: 'GPT-2',
     organization: 'OpenAI',
     released: 2019,
-    source: {
-      title: 'Language Models are Unsupervised Multitask Learners',
-      url: 'https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf',
-    },
     trainingTokens: null,
     trainingData: 'WebText, 40 GB of web pages linked from Reddit',
     license: 'MIT',
@@ -94,10 +81,6 @@ export const LANDMARK_MODELS: readonly LandmarkModel[] = [
     name: 'GPT-2 Medium',
     organization: 'OpenAI',
     released: 2019,
-    source: {
-      title: 'Language Models are Unsupervised Multitask Learners',
-      url: 'https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf',
-    },
     trainingTokens: null,
     trainingData: 'WebText, 40 GB of web pages linked from Reddit',
     license: 'MIT',
@@ -116,7 +99,6 @@ export const LANDMARK_MODELS: readonly LandmarkModel[] = [
     name: 'GPT-Neo 125M',
     organization: 'EleutherAI',
     released: 2021,
-    source: null,
     trainingTokens: 300e9,
     trainingData: 'The Pile',
     license: 'MIT',
@@ -137,10 +119,6 @@ export const LANDMARK_MODELS: readonly LandmarkModel[] = [
     name: 'OPT-125M',
     organization: 'Meta AI',
     released: 2022,
-    source: {
-      title: 'OPT: Open Pre-trained Transformer Language Models',
-      url: 'https://arxiv.org/abs/2205.01068',
-    },
     trainingTokens: 180e9,
     trainingData: 'BookCorpus, CC-Stories, parts of the Pile, Pushshift.io Reddit and CCNewsV2',
     license: null,
@@ -162,10 +140,6 @@ export const LANDMARK_MODELS: readonly LandmarkModel[] = [
     name: 'OPT-350M',
     organization: 'Meta AI',
     released: 2022,
-    source: {
-      title: 'OPT: Open Pre-trained Transformer Language Models',
-      url: 'https://arxiv.org/abs/2205.01068',
-    },
     trainingTokens: 180e9,
     trainingData: 'BookCorpus, CC-Stories, parts of the Pile, Pushshift.io Reddit and CCNewsV2',
     license: null,
@@ -187,10 +161,6 @@ export const LANDMARK_MODELS: readonly LandmarkModel[] = [
     name: 'Pythia-160M',
     organization: 'EleutherAI',
     released: 2023,
-    source: {
-      title: 'Pythia: A Suite for Analyzing Large Language Models Across Training and Scaling',
-      url: 'https://arxiv.org/abs/2304.01373',
-    },
     trainingTokens: 299_892_736_000,
     trainingData: 'The Pile',
     license: 'Apache-2.0',
@@ -214,10 +184,6 @@ export const LANDMARK_MODELS: readonly LandmarkModel[] = [
     name: 'Pythia-410M',
     organization: 'EleutherAI',
     released: 2023,
-    source: {
-      title: 'Pythia: A Suite for Analyzing Large Language Models Across Training and Scaling',
-      url: 'https://arxiv.org/abs/2304.01373',
-    },
     trainingTokens: 299_892_736_000,
     trainingData: 'The Pile',
     license: 'Apache-2.0',
@@ -241,10 +207,6 @@ export const LANDMARK_MODELS: readonly LandmarkModel[] = [
     name: 'TinyLlama 1.1B v1.1',
     organization: 'TinyLlama',
     released: 2024,
-    source: {
-      title: 'TinyLlama: An Open-Source Small Language Model',
-      url: 'https://arxiv.org/abs/2401.02385',
-    },
     trainingTokens: 2e12,
     trainingData: 'SlimPajama, then domain-specific continual pretraining and a cooldown stage',
     license: 'Apache-2.0',
@@ -266,10 +228,6 @@ export const LANDMARK_MODELS: readonly LandmarkModel[] = [
     name: 'SmolLM-135M',
     organization: 'Hugging Face',
     released: 2024,
-    source: {
-      title: 'SmolLM - blazingly fast and remarkably powerful',
-      url: 'https://huggingface.co/blog/smollm',
-    },
     trainingTokens: 600e9,
     trainingData: 'SmolLM-Corpus: Cosmopedia v2, Python-Edu and FineWeb-Edu',
     license: 'Apache-2.0',
@@ -294,10 +252,6 @@ export const LANDMARK_MODELS: readonly LandmarkModel[] = [
     name: 'SmolLM2-135M',
     organization: 'Hugging Face',
     released: 2024,
-    source: {
-      title: 'SmolLM2: When Smol Goes Big -- Data-Centric Training of a Small Language Model',
-      url: 'https://arxiv.org/abs/2502.02737',
-    },
     trainingTokens: 2e12,
     trainingData: 'FineWeb-Edu, DCLM, The Stack and curated math and code datasets',
     license: 'Apache-2.0',
@@ -321,10 +275,6 @@ export const LANDMARK_MODELS: readonly LandmarkModel[] = [
     name: 'SmolLM2-360M',
     organization: 'Hugging Face',
     released: 2024,
-    source: {
-      title: 'SmolLM2: When Smol Goes Big -- Data-Centric Training of a Small Language Model',
-      url: 'https://arxiv.org/abs/2502.02737',
-    },
     trainingTokens: 4e12,
     trainingData: 'FineWeb-Edu, DCLM, The Stack and curated math and code datasets',
     license: 'Apache-2.0',
@@ -348,7 +298,6 @@ export const LANDMARK_MODELS: readonly LandmarkModel[] = [
     name: 'Qwen2.5-0.5B',
     organization: 'Alibaba Cloud',
     released: 2024,
-    source: { title: 'Qwen2.5 Technical Report', url: 'https://arxiv.org/abs/2412.15115' },
     trainingTokens: null,
     trainingData: 'Qwen2.5 pretraining data, up to 18 trillion tokens across the series',
     license: 'Apache-2.0',
@@ -373,7 +322,6 @@ export const LANDMARK_MODELS: readonly LandmarkModel[] = [
     name: 'Qwen3-0.6B',
     organization: 'Alibaba Cloud',
     released: 2025,
-    source: { title: 'Qwen3 Technical Report', url: 'https://arxiv.org/abs/2505.09388' },
     trainingTokens: null,
     trainingData: 'About 36 trillion tokens in 119 languages and dialects across the series',
     license: 'Apache-2.0',
@@ -399,7 +347,6 @@ export const LANDMARK_MODELS: readonly LandmarkModel[] = [
     name: 'OLMo 2 1B',
     organization: 'Allen Institute for AI',
     released: 2025,
-    source: { title: '2 OLMo 2 Furious', url: 'https://arxiv.org/abs/2501.00656' },
     trainingTokens: 4e12,
     trainingData: 'OLMo-mix-1124, then Dolmino-mix-1124 for mid-training',
     license: 'Apache-2.0',

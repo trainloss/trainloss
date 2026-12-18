@@ -18,6 +18,7 @@ import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
 import { IconButton } from '../../ui/IconButton';
 import { InstallButton } from '../model/InstallButton';
+import { cellsCode, ModelBanner } from '../model/ModelBanner';
 import { CellEditor, focusCell, type CellKeys } from './CellEditor';
 import type { Cell, CellType } from './nbformat';
 import styles from './NotebookEditor.module.css';
@@ -245,6 +246,8 @@ export function NotebookEditor({ path }: { path: string }) {
     useStatus.setState({ language: 'Notebook' });
     return () => useStatus.setState({ language: null });
   }, [path]);
+  const notebookCells = open?.notebook.cells;
+  const modelCode = useMemo(() => (notebookCells ? cellsCode(notebookCells) : ''), [notebookCells]);
 
   if (error) return <EmptyState message={error} />;
   if (!open) return null;
@@ -287,6 +290,7 @@ export function NotebookEditor({ path }: { path: string }) {
           </span>
         </span>
       </div>
+      <ModelBanner path={path} code={modelCode} />
       {kernel.error ? (
         <div className={styles.kernelError}>
           <p>{kernel.error.message}</p>

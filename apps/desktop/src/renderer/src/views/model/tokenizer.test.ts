@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { preTokenIndex, utf8Hex, type TokenizerTrace, type TraceToken } from './tokenizer';
+import {
+  preTokenIndex,
+  preTokenTexts,
+  utf8Hex,
+  type TokenizerTrace,
+  type TraceToken,
+} from './tokenizer';
 
 const token = (start: number | null, end: number | null): TraceToken => ({
   id: 0,
@@ -32,6 +38,37 @@ describe('preTokenIndex', () => {
     expect(preTokenIndex(trace, token(null, null))).toBeNull();
     expect(preTokenIndex({ ...trace, preTokens: null }, token(0, 1))).toBeNull();
     expect(preTokenIndex(trace, token(9, 10))).toBeNull();
+  });
+});
+
+describe('preTokenTexts', () => {
+  it('reads byte-level pre-tokens back as text, counting characters by code point', () => {
+    const trace: TokenizerTrace = {
+      model: 'BPE',
+      vocabSize: 10,
+      normalized: '🙂 “b”',
+      preTokens: [
+        { text: 'ðŁĻĤ', start: 0, end: 1 },
+        { text: 'ĠâĢľb', start: 1, end: 4 },
+        { text: 'âĢĿ', start: 4, end: 5 },
+      ],
+      tokens: [],
+      merges: null,
+    };
+    expect(preTokenTexts(trace)).toEqual(['🙂', ' “b', '”']);
+  });
+
+  it('keeps the pre-token names without normalized text', () => {
+    const trace: TokenizerTrace = {
+      model: 'BPE',
+      vocabSize: 10,
+      normalized: null,
+      preTokens: [{ text: 'Ġcd', start: 2, end: 5 }],
+      tokens: [],
+      merges: null,
+    };
+    expect(preTokenTexts(trace)).toEqual(['Ġcd']);
+    expect(preTokenTexts({ ...trace, preTokens: null })).toBeNull();
   });
 });
 

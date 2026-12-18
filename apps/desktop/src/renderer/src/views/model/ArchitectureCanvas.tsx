@@ -46,6 +46,8 @@ interface Props {
   tokenVector: Float32Array | null;
   onSelectToken(index: number | null): void;
   inference: InferenceView | null;
+  /** False hides the view switcher, for pages that show one view only. */
+  showModes?: boolean;
 }
 
 const CLICK_TOLERANCE = 4;
@@ -94,6 +96,7 @@ export function ArchitectureCanvas({
   tokenVector,
   onSelectToken,
   inference,
+  showModes = true,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const hologram = useRef<Hologram | null>(null);
@@ -340,25 +343,27 @@ export function ArchitectureCanvas({
           {targetName(hover.target, spec)}
         </div>
       ) : null}
-      <div className={styles.modes} role="tablist" aria-label="View">
-        {MODES.map(({ id, label }) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            aria-selected={mode === id}
-            className={styles.mode}
-            disabled={
-              (id === 'weights' && !info?.tensors.length) ||
-              (id === 'tokenizer' && !info?.hasTokenizer) ||
-              (id === 'inference' && !(info?.tensors.length && info.hasTokenizer))
-            }
-            onClick={() => onModeChange(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {showModes ? (
+        <div className={styles.modes} role="tablist" aria-label="View">
+          {MODES.map(({ id, label }) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={mode === id}
+              className={styles.mode}
+              disabled={
+                (id === 'weights' && !info?.tensors.length) ||
+                (id === 'tokenizer' && !info?.hasTokenizer) ||
+                (id === 'inference' && !(info?.tensors.length && info.hasTokenizer))
+              }
+              onClick={() => onModeChange(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
       <div className={styles.toolbar}>
         {mode === 'tokenizer' && tokens && tokens.length > MAX_TOKEN_TILES ? (
           <span className={styles.progress}>
@@ -372,7 +377,7 @@ export function ArchitectureCanvas({
         ) : null}
         {focusLayer !== null && mode !== 'tokenizer' ? (
           <span className={styles.focus}>
-            Layer {focusLayer}
+            Layer {focusLayer + 1}
             <IconButton
               label="Show all layers"
               size="sm"
