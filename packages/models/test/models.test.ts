@@ -42,6 +42,7 @@ const FIXTURES = [
   'qwen2.5-0.5b',
   'qwen3-0.6b',
   'olmo-2-0425-1b',
+  'openai-gpt',
 ];
 
 describe('specFromConfig', () => {
@@ -192,5 +193,23 @@ describe('LANDMARK_MODELS', () => {
       expect(spec.recognized, model.id).toBe(true);
       expect(Number.isInteger(spec.headDim), model.id).toBe(true);
     }
+  });
+});
+
+describe('GPT-1', () => {
+  it('has a post-norm transformer specification', () => {
+    const model = LANDMARK_MODELS.find((entry) => entry.id === 'openai-community/openai-gpt')!;
+    const spec = specFromConfig(model.config);
+    expect(spec).toMatchObject({
+      recognized: true,
+      normPlacement: 'post',
+      finalNorm: false,
+      tiedEmbeddings: true,
+      contextLength: 512,
+    });
+    expect(countParameters(spec).total).toBe(116_534_784);
+    const summary = summarizeTensors(fixture('openai-gpt').tensors, spec);
+    expect(summary.total).toBe(116_534_784);
+    expect(summary.components.other).toBe(0);
   });
 });

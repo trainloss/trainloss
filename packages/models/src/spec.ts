@@ -162,6 +162,16 @@ const FAMILIES: Record<string, (config: ModelConfig, spec: ArchitectureSpec) => 
   {
     gpt2: (_config, spec) => ({ ...spec, recognized: true, tiedEmbeddings: true }),
 
+    // GPT-1 normalizes after each residual add and has no final norm.
+    'openai-gpt': (config, spec) => ({
+      ...spec,
+      recognized: true,
+      activation: str(config, 'afn') ?? spec.activation,
+      normPlacement: 'post',
+      finalNorm: false,
+      tiedEmbeddings: true,
+    }),
+
     gpt_neo: (config, spec) => {
       const window = num(config, 'window_size') ?? 256;
       const types = Array.isArray(config['attention_layers']) ? config['attention_layers'] : [];

@@ -132,10 +132,10 @@ export function classifyTensor(name: string, spec?: ArchitectureSpec): TensorRol
   }
   if (/(?:lm_head|embed_out|output\.weight$)/.test(name)) return role('head', 'lm_head');
   if (/pooler/.test(name)) return role('head', 'pooler');
-  if (/(?:wpe|embed_positions|position_embeddings)/.test(name))
+  if (/(?:wpe|embed_positions|position_embeddings|positions_embed)/.test(name))
     return role('embedding', 'position');
   if (/token_type_embeddings/.test(name)) return role('embedding', 'segment');
-  if (/(?:wte|embed_tokens|embed_in|word_embeddings|tok_embeddings)/.test(name)) {
+  if (/(?:wte|embed_tokens|embed_in|word_embeddings|tok_embeddings|tokens_embed)/.test(name)) {
     return role('embedding', 'token');
   }
   if (/(?:project_in|project_out)/.test(name)) return role('embedding', 'projection');
@@ -207,9 +207,12 @@ export function summarizeTensors(
 }
 
 /**
- * GPT-2 style checkpoints store linear weights as [in, out] (Conv1D) instead of
+ * GPT-1 and GPT-2 checkpoints store linear weights as [in, out] (Conv1D) instead of
  * PyTorch's [out, in]. Views that draw rows as output units need to know.
  */
 export function storesInputFirst(spec: ArchitectureSpec, role: TensorRole): boolean {
-  return spec.modelType === 'gpt2' && (role.component === 'attention' || role.component === 'mlp');
+  return (
+    (spec.modelType === 'gpt2' || spec.modelType === 'openai-gpt') &&
+    (role.component === 'attention' || role.component === 'mlp')
+  );
 }

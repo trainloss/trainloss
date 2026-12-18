@@ -22,6 +22,28 @@ export interface LandmarkModel {
 
 export const LANDMARK_MODELS: readonly LandmarkModel[] = [
   {
+    id: 'openai-community/openai-gpt',
+    name: 'GPT-1',
+    organization: 'OpenAI',
+    released: 2018,
+    source: {
+      title: 'Improving Language Understanding by Generative Pre-Training',
+      url: 'https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf',
+    },
+    trainingTokens: null,
+    trainingData: 'BooksCorpus, over 7,000 unpublished books',
+    license: 'MIT',
+    config: {
+      model_type: 'openai-gpt',
+      vocab_size: 40478,
+      n_embd: 768,
+      n_layer: 12,
+      n_head: 12,
+      afn: 'gelu',
+      n_positions: 512,
+    },
+  },
+  {
     id: 'google-bert/bert-base-uncased',
     name: 'BERT base',
     organization: 'Google',
