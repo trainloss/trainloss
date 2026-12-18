@@ -4,7 +4,7 @@ import {
   describeAblations,
   describeChanges,
   fitAblations,
-  isPerceptron,
+  fitTrainedTensors,
   networkParameters,
   NetworkWeights,
   NO_ABLATIONS,
@@ -107,11 +107,9 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
   );
   const demo = useMemo(() => demoFor(model.id, spec), [model.id, spec]);
   const shipped = useShippedWeights(demo.weights);
-  const perceptron = isPerceptron(spec);
 
-  // The pass runs once it is wanted: in the pass view, or for weights trained in the app,
-  // which the weights view and the exported code use.
-  const [passWanted, setPassWanted] = useState(() => mode === 'pass' || perceptron);
+  // The pass runs once the pass view is opened.
+  const [passWanted, setPassWanted] = useState(() => mode === 'pass');
 
   // An input made for one input shape is dropped when an edit changes the shape.
   const shapeKey = JSON.stringify(inputShape(spec));
@@ -120,6 +118,20 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
   const value = chosen && chosen.shape === shapeKey ? chosen.value : fallback;
   const prepared = usePreparedInput(demo, spec, value);
 
+  // Shipped weights fitted to the network as edited: a resized layer keeps its trained
+  // weights, and what an edit added copies trained units with their outputs unread.
+  const parameters = useMemo(() => networkParameters(spec, analysis), [spec, analysis]);
+  const fitted = useMemo(() => {
+    if (!shipped) return null;
+    const trained = new Map(
+      [...shipped.tensors].map(([key, values]) => [
+        key,
+        { shape: shipped.shapes.get(key) ?? [values.length], values },
+      ]),
+    );
+    return fitTrainedTensors(trained, parameters);
+  }, [shipped, parameters]);
+
   const runKey = `${JSON.stringify(spec)}|${JSON.stringify(ablations)}|${valueKey(value)}|${shipped ? 'trained' : ''}`;
   const run = useMemo((): PassRun | null => {
     if (!passWanted || !prepared.result || (demo.weights && !shipped)) return null;
@@ -127,11 +139,10 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
       input: prepared.result.input,
       spec,
       ablations,
-      trained: shipped?.tensors ?? new Map(),
-      perceptron,
+      trained: fitted?.tensors ?? new Map(),
       key: runKey,
     };
-  }, [passWanted, prepared, demo.weights, shipped, spec, ablations, perceptron, runKey]);
+  }, [passWanted, prepared, demo.weights, shipped, fitted, spec, ablations, runKey]);
   const pass = usePass(run);
   const onValue = useMemo(
     () => (next: InputValue) => setChosen({ shape: shapeKey, value: next }),
@@ -147,10 +158,8 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
   });
 
   const weights = useMemo(() => {
-    const trained = new Map(shipped?.tensors ?? []);
-    for (const [key, values] of pass.trained?.tensors ?? []) trained.set(key, values);
-    return new NetworkWeights(networkParameters(spec, analysis), trained);
-  }, [spec, analysis, shipped, pass.trained]);
+    return new NetworkWeights(parameters, fitted?.tensors ?? new Map(), null, fitted?.carried);
+  }, [parameters, fitted]);
 
   const changes = useMemo(() => describeChanges(model.spec, spec), [model.spec, spec]);
   const headSteps = useMemo(
@@ -168,18 +177,15 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
   );
 
   const loadingWeights = Boolean(demo.weights) && !shipped;
-  const resized =
+  const resized = Boolean(fitted?.carried.size);
+  const added =
     changes.length > 0 &&
-    weights.parameters.some((tensor) => weights.origin(tensor.key) !== 'trained');
+    weights.parameters.some((tensor) => weights.origin(tensor.key) === 'seeded');
   const weightsNote = loadingWeights
     ? 'Loading the trained weights.'
     : shipped
-      ? `${shipped.note}${resized ? ' Layers whose size you changed start untrained.' : ''}`
-      : pass.trained
-        ? pass.trained.note
-        : perceptron
-          ? 'The response layer is trained in the app with the perceptron rule when the pass first runs; the wiring before it is random and fixed, as on the machine.'
-          : UNTRAINED;
+      ? `${shipped.note}${resized ? ' Layers you resized keep their trained weights: added maps and units copy trained ones, and the weights that read them start at zero.' : ''}${added ? ' Layers you added start untrained.' : ''}`
+      : UNTRAINED;
 
   const toggleUnit = (stepId: string, unit: number) => {
     const current = ablations.silenced[stepId] ?? [];
@@ -205,8 +211,8 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
     }
     return [...paints.values()];
   }, [mode, player.index, pass.steps, runKey]);
-  // Weights change with the design and with training, not with the input.
-  const weightsKey = `${JSON.stringify(spec)}|${shipped ? 'shipped' : ''}|${pass.trained ? 'trained' : ''}`;
+  // Weights change with the design and with the shipped weights, not with the input.
+  const weightsKey = `${JSON.stringify(spec)}|${shipped ? 'shipped' : ''}`;
   const weightsPaint = useMemo(
     () => (mode === 'weights' ? weightPaint(weights, weightsKey) : NO_PAINT),
     [mode, weights, weightsKey],
@@ -233,7 +239,7 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
         onModeChange={(next) => {
           setMode(next);
           rememberMode(model.source, next);
-          if (next === 'pass' || next === 'weights') setPassWanted(true);
+          if (next === 'pass') setPassWanted(true);
         }}
         active={active}
         paint={mode === 'pass' ? passPaint : weightsPaint}

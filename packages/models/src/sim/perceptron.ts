@@ -17,6 +17,8 @@ export interface PerceptronTraining {
   accuracy: number;
   epochs: number;
   examples: number;
+  /** Held-out letters the accuracy is measured on. */
+  tested: number;
   note: string;
 }
 
@@ -125,6 +127,7 @@ export function trainPerceptron(spec: NetworkSpec): PerceptronTraining {
     accuracy,
     epochs,
     examples: train.length,
-    note: `Trained in TrainLoss with the perceptron rule on ${train.length} generated letters (${LETTER_STROKES.length} letters, shifted, scaled and tilted) for ${epochs} passes. It picks the right letter for ${Math.round(accuracy * 100)}% of ${test.length} letters it did not train on.`,
+    tested: test.length,
+    note: `Trained by TrainLoss with the perceptron rule on ${train.length} generated letters (${LETTER_STROKES.length} letters, shifted, scaled and tilted) for ${epochs} passes. It picks the right letter for ${Math.round(accuracy * 100)}% of ${test.length} letters it did not train on.`,
   };
 }

@@ -8,12 +8,9 @@ export interface PassRequest {
   ablations: Ablations;
   /** Trained values by state-dict key; everything else is untrained. */
   trained: [string, Float32Array][];
-  /** Train the response layer with the perceptron rule before the pass. */
-  perceptron: boolean;
 }
 
 export type PassMessage =
-  | { id: number; kind: 'trained'; tensors: [string, Float32Array][]; note: string }
   | {
       id: number;
       kind: 'step';

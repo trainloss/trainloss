@@ -1,5 +1,6 @@
 import {
   generateModel,
+  isTrained,
   notebookJson,
   npyBytes,
   safetensorsBytes,
@@ -58,7 +59,7 @@ function weightsToSave(
   const all = total <= FULL_WEIGHTS_LIMIT;
   const tensors = new Map<string, NamedTensor>();
   for (const tensor of weights.parameters) {
-    if (!all && weights.origin(tensor.key) !== 'trained') continue;
+    if (!all && !isTrained(weights.origin(tensor.key))) continue;
     tensors.set(tensor.key, { shape: tensor.shape, values: weights.values(tensor.key) });
   }
   return { tensors, all };
@@ -109,8 +110,8 @@ export function NetworkExport({
     }
   }, [spec, title, ablations, analysis]);
   const full = analysis.total <= FULL_WEIGHTS_LIMIT;
-  const trainedCount = weights.parameters.filter(
-    (tensor) => weights.origin(tensor.key) === 'trained',
+  const trainedCount = weights.parameters.filter((tensor) =>
+    isTrained(weights.origin(tensor.key)),
   ).length;
 
   const createNotebook = async () => {

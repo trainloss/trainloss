@@ -7,7 +7,6 @@ export interface PassRun {
   spec: NetworkSpec;
   ablations: Ablations;
   trained: ReadonlyMap<string, Float32Array>;
-  perceptron: boolean;
   /** Changes whenever anything above changes; the pass reruns when it does. */
   key: string;
 }
@@ -18,8 +17,6 @@ export interface PassState {
   running: boolean;
   error: string | null;
   elapsedMs: number | null;
-  /** Weights trained in the worker, such as the perceptron's response layer. */
-  trained: { tensors: Map<string, Float32Array>; note: string } | null;
 }
 
 /** What the worker has sent back for one run. */
@@ -46,7 +43,6 @@ export function usePass(run: PassRun | null): PassState {
   const requestId = useRef(0);
   const frame = useRef<number | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
-  const [trained, setTrained] = useState<PassState['trained']>(null);
 
   useEffect(
     () => () => {
@@ -102,9 +98,6 @@ export function usePass(run: PassRun | null): PassState {
       const message = event.data;
       if (message.id !== id) return;
       switch (message.kind) {
-        case 'trained':
-          setTrained({ tensors: new Map(message.tensors), note: message.note });
-          return;
         case 'step': {
           const previous = steps[message.index - 1];
           const input = message.readsPrevious && previous ? previous.output : null;
@@ -131,7 +124,6 @@ export function usePass(run: PassRun | null): PassState {
       input: run.input,
       ablations: run.ablations,
       trained: [...run.trained],
-      perceptron: run.perceptron,
     };
     current.postMessage(request);
     return () => {
@@ -150,6 +142,5 @@ export function usePass(run: PassRun | null): PassState {
     running: key !== null && !shown?.done,
     error: shown?.error ?? null,
     elapsedMs: shown?.elapsedMs ?? null,
-    trained,
   };
 }

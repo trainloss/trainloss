@@ -26,8 +26,12 @@ export interface NamedTensor {
 }
 
 /** A safetensors file holding float32 tensors, in key order. */
-export function safetensorsBytes(tensors: ReadonlyMap<string, NamedTensor>): Uint8Array {
-  const header: Record<string, unknown> = {};
+export function safetensorsBytes(
+  tensors: ReadonlyMap<string, NamedTensor>,
+  /** Text stored in the header, such as how the weights were trained. */
+  metadata?: Record<string, string>,
+): Uint8Array {
+  const header: Record<string, unknown> = metadata ? { __metadata__: metadata } : {};
   let offset = 0;
   const keys = [...tensors.keys()].sort();
   for (const key of keys) {

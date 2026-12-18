@@ -1,19 +1,11 @@
 /// <reference lib="webworker" />
-import {
-  analyzeNetwork,
-  networkParameters,
-  NetworkWeights,
-  runNetwork,
-  trainPerceptron,
-} from '@trainloss/models';
+import { analyzeNetwork, networkParameters, NetworkWeights, runNetwork } from '@trainloss/models';
 import type { PassMessage, PassRequest } from './pass-protocol';
 
 /**
  * Runs passes off the main thread, so a large network does not freeze the window. Each
  * step is posted as soon as it is done; the next one starts from it.
  */
-
-let perceptron: { key: string; tensors: [string, Float32Array][]; note: string } | null = null;
 
 const scope = self as unknown as DedicatedWorkerGlobalScope;
 
@@ -24,17 +16,6 @@ scope.onmessage = (event: MessageEvent<PassRequest>) => {
   try {
     const analysis = analyzeNetwork(request.spec);
     const trained = new Map(request.trained);
-    let note: string | null = null;
-    if (request.perceptron) {
-      const key = JSON.stringify(request.spec);
-      if (perceptron?.key !== key) {
-        const result = trainPerceptron(request.spec);
-        perceptron = { key, tensors: [...result.trained], note: result.note };
-      }
-      for (const [name, values] of perceptron.tensors) trained.set(name, values);
-      note = perceptron.note;
-      post({ id: request.id, kind: 'trained', tensors: perceptron.tensors, note });
-    }
     const weights = new NetworkWeights(networkParameters(request.spec, analysis), trained);
     runNetwork(
       request.spec,

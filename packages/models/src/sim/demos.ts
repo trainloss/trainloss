@@ -74,7 +74,7 @@ const DEMOS: Record<string, NetworkDemo> = {
   'mark-i-perceptron': {
     input: { kind: 'photocells' },
     labels: [...PERCEPTRON_LETTERS],
-    weights: null,
+    weights: 'mark-i-perceptron.safetensors',
     training: { kind: 'custom' },
     presets: LETTER_STROKES.map((strokes, index) => ({
       kind: 'strokes',

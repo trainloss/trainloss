@@ -1,8 +1,11 @@
 import type { Init, ParameterTensor } from './parameters';
 import { fillSpread, seedOf, unit } from './random';
 
-/** Where a tensor's values came from. */
-export type WeightOrigin = 'trained' | 'seeded' | 'designed' | 'fixed';
+/**
+ * Where a tensor's values came from. `carried` is trained values fitted to a size an edit
+ * changed.
+ */
+export type WeightOrigin = 'trained' | 'carried' | 'seeded' | 'designed' | 'fixed';
 
 /** Tensors up to this many values are kept once made; larger ones are made on request. */
 const CACHE_LIMIT = 4_000_000;
@@ -104,6 +107,82 @@ function generate(
   }
 }
 
+/** Whether values came from training, as trained or fitted to an edited size. */
+export function isTrained(origin: WeightOrigin): boolean {
+  return origin === 'trained' || origin === 'carried';
+}
+
+/** A trained tensor with the shape it was trained at. */
+export interface TrainedTensor {
+  shape: readonly number[];
+  values: Float32Array;
+}
+
+/**
+ * A trained tensor fitted to the shape an edit gave it, or null when the edit changed its
+ * number of axes. Along the first axis, a layer's units or filters, added entries copy
+ * trained ones and removed ones are dropped. Along the second, the values each unit
+ * reads, added entries start at zero, so a unit reading a map or unit an edit added
+ * computes what it did. Other axes, such as a kernel's rows and columns, keep what fits
+ * and repeat it.
+ */
+export function fitTrained(source: TrainedTensor, shape: readonly number[]): Float32Array | null {
+  const rank = shape.length;
+  if (source.shape.length !== rank) return null;
+  const out = new Float32Array(sizeOf(shape));
+  const strides = new Array<number>(rank);
+  let stride = 1;
+  for (let axis = rank - 1; axis >= 0; axis -= 1) {
+    strides[axis] = stride;
+    stride *= source.shape[axis]!;
+  }
+  for (let flat = 0; flat < out.length; flat += 1) {
+    let rest = flat;
+    let from = 0;
+    let added = false;
+    for (let axis = rank - 1; axis >= 0; axis -= 1) {
+      const size = shape[axis]!;
+      const index = rest % size;
+      rest = (rest - index) / size;
+      const old = source.shape[axis]!;
+      if (axis === 1 && index >= old) added = true;
+      from += (index % old) * strides[axis]!;
+    }
+    out[flat] = added ? 0 : source.values[from]!;
+  }
+  return out;
+}
+
+/**
+ * Trained tensors for an edited network: unchanged tensors as they are, and resized ones
+ * fitted by `fitTrained`, whose keys come back in `carried`.
+ */
+export function fitTrainedTensors(
+  trained: ReadonlyMap<string, TrainedTensor>,
+  parameters: readonly ParameterTensor[],
+): { tensors: Map<string, Float32Array>; carried: Set<string> } {
+  const tensors = new Map<string, Float32Array>();
+  const carried = new Set<string>();
+  for (const tensor of parameters) {
+    const source = trained.get(tensor.key);
+    if (!source) continue;
+    if (sizeOf(tensor.shape) === source.values.length && sameShape(tensor.shape, source.shape)) {
+      tensors.set(tensor.key, source.values);
+      continue;
+    }
+    const fitted = fitTrained(source, tensor.shape);
+    if (fitted) {
+      tensors.set(tensor.key, fitted);
+      carried.add(tensor.key);
+    }
+  }
+  return { tensors, carried };
+}
+
+function sameShape(a: readonly number[], b: readonly number[]): boolean {
+  return a.length === b.length && a.every((size, axis) => size === b[axis]);
+}
+
 /**
  * The values of every tensor in a network: trained values where they fit the tensor, and
  * deterministic untrained values everywhere else.
@@ -119,6 +198,8 @@ export class NetworkWeights {
     trained: ReadonlyMap<string, Float32Array> = new Map(),
     /** Says how the trained values were made, for the Weights view. */
     readonly trainedNote: string | null = null,
+    /** Trained tensors fitted to a size an edit changed. */
+    private readonly carried: ReadonlySet<string> = new Set(),
   ) {
     this.byKey = new Map(parameters.map((tensor) => [tensor.key, tensor]));
     for (const [key, values] of trained) {
@@ -139,7 +220,7 @@ export class NetworkWeights {
   }
 
   origin(key: string): WeightOrigin {
-    if (this.trained.has(key)) return 'trained';
+    if (this.trained.has(key)) return this.carried.has(key) ? 'carried' : 'trained';
     const init = this.tensor(key).init;
     if (init.kind === 'wiring') return 'fixed';
     if (init.kind === 'edges') return 'designed';

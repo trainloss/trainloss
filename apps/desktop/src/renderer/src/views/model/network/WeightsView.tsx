@@ -13,6 +13,7 @@ import { MapCanvas, ScaleKey, VectorView } from './viz';
 
 const ORIGIN_TEXT: Record<WeightOrigin, string> = {
   trained: 'Trained',
+  carried: 'Trained, resized',
   seeded: 'Untrained',
   designed: 'Hand-set edges',
   fixed: 'Fixed wiring',
