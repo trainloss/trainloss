@@ -12,7 +12,6 @@ import {
   type OutputKind,
   type PassInput,
 } from '@trainloss/models';
-import { Copy, FileCode2, FolderOpen } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { WrittenFile } from '@shared/ipc';
 import { errorMessage, invoke } from '../../../lib/bridge';
@@ -20,7 +19,7 @@ import { count, formatBytes } from '../../../lib/format';
 import { useEditors } from '../../../state/editors';
 import { notify } from '../../../state/notifications';
 import { useWorkspace } from '../../../state/workspace';
-import styles from './Code.module.css';
+import { ExportActions } from '../ExportActions';
 
 /** Models up to this many parameters save every tensor, so the notebook matches the app. */
 const FULL_WEIGHTS_LIMIT = 10_000_000;
@@ -88,7 +87,7 @@ interface Props {
 }
 
 /** The model as PyTorch code, and a notebook to train or test it outside the app. */
-export function CodeView({
+export function NetworkExport({
   id,
   title,
   spec,
@@ -180,133 +179,36 @@ export function CodeView({
   };
 
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <div>
-          <h2>Code</h2>
-          <p>
-            PyTorch code for the model as it stands, with every edit and ablation from the Edit tab.
-            Layer names match the app, so the weights load by name.
-          </p>
-        </div>
-        <div className={styles.actions}>
-          <button
-            type="button"
-            className={styles.secondary}
-            disabled={!generated.model}
-            onClick={() => {
-              if (!generated.model) return;
-              invoke('clipboard:write', generated.model.code).then(
-                () => notify('Copied the model code'),
-                (error: unknown) => notify(errorMessage(error), 'error'),
-              );
-            }}
-          >
-            <Copy size={14} strokeWidth={1.8} />
-            Copy code
-          </button>
-          {workspace ? (
-            <button
-              type="button"
-              className={styles.primary}
-              disabled={!generated.model || writing}
-              onClick={() => void createNotebook()}
-            >
-              <FileCode2 size={14} strokeWidth={1.8} />
-              {writing ? 'Creating…' : 'Create notebook'}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={styles.primary}
-              onClick={() =>
-                useWorkspace
-                  .getState()
-                  .open()
-                  .catch((error: unknown) => notify(errorMessage(error), 'error'))
-              }
-            >
-              <FolderOpen size={14} strokeWidth={1.8} />
-              Open a folder for notebooks
-            </button>
-          )}
-        </div>
-      </header>
-
-      {generated.error ? <p className={styles.error}>{generated.error}</p> : null}
-
-      <section className={styles.facts}>
-        <div>
-          <span>Class</span>
-          <strong>{generated.model?.className ?? '—'}</strong>
-        </div>
-        <div>
-          <span>PyTorch parameters</span>
-          <strong>{generated.model ? count(generated.model.parameters) : '—'}</strong>
-        </div>
-        <div>
-          <span>Changes</span>
-          <strong>{changes.length}</strong>
-        </div>
-        <div>
-          <span>Ablations</span>
-          <strong>{ablationLines.length}</strong>
-        </div>
-      </section>
-
-      <section className={styles.notebook}>
-        <h3>The notebook</h3>
-        <ol>
-          <li>The model code below, and a check that PyTorch counts the same parameters.</li>
-          <li>
-            {full
-              ? `Every weight the app ran with (${formatBytes(analysis.total * 4)}), ${trainedCount ? 'trained and untrained, ' : ''}so the notebook’s output matches the Pass tab.`
-              : trainedCount
-                ? 'The trained weights. The model is too large to save its untrained values, so the rest start from PyTorch’s initialization.'
-                : `No weights file: at ${count(analysis.total)} parameters the untrained values would take ${formatBytes(analysis.total * 4)}, so the model starts from PyTorch’s initialization.`}
-          </li>
-          <li>
-            {input?.kind === 'tensor'
-              ? 'The input from the Pass tab as a NumPy file, run through the model.'
-              : input?.kind === 'tokens'
-                ? 'The sentence from the Pass tab as word IDs, run through the model.'
-                : 'The input from the Pass tab, once it has one.'}
-          </li>
-          <li>
-            {demo.training.kind === 'mnist'
-              ? 'A training loop on MNIST, which torchvision downloads, prepared the way the paper did.'
-              : demo.training.kind === 'image-folder'
-                ? 'A training loop over a folder of images with one subfolder per class, such as ImageNet.'
-                : demo.training.kind === 'sentence-pairs'
-                  ? 'A training loop over sentence pairs you supply.'
-                  : 'A training loop over examples you supply.'}
-          </li>
-        </ol>
-        {workspace ? (
-          <p className={styles.where}>
-            Saved to notebooks/{slugOf(id)} in {workspace.name}, and opened in a tab.
-          </p>
-        ) : null}
-      </section>
-
-      {changes.length || ablationLines.length ? (
-        <ul className={styles.changes}>
-          {changes.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-          {ablationLines.map((line) => (
-            <li key={line} data-ablation>
-              {line}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      {generated.model ? (
-        <pre className={styles.code}>
-          <code>{generated.model.code}</code>
-        </pre>
-      ) : null}
-    </div>
+    <ExportActions
+      code={generated.model?.code ?? null}
+      error={generated.error}
+      writing={writing}
+      onNotebook={() => void createNotebook()}
+      rows={[
+        ['Class', generated.model?.className ?? '—'],
+        ['PyTorch parameters', generated.model ? count(generated.model.parameters) : '—'],
+      ]}
+      notebook={[
+        'The model code, and a check that PyTorch counts the same parameters.',
+        full
+          ? `Every weight the app ran with (${formatBytes(analysis.total * 4)}), ${trainedCount ? 'trained and untrained, ' : ''}so its output matches the pass.`
+          : trainedCount
+            ? 'The trained weights. The model is too large to save its untrained values, so the rest start from PyTorch’s initialization.'
+            : `No weights file: at ${count(analysis.total)} parameters the untrained values would take ${formatBytes(analysis.total * 4)}, so the model starts from PyTorch’s initialization.`,
+        input?.kind === 'tensor'
+          ? 'The pass’s input as a NumPy file, run through the model.'
+          : input?.kind === 'tokens'
+            ? 'The pass’s sentence as word IDs, run through the model.'
+            : 'The pass’s input, once it has one.',
+        demo.training.kind === 'mnist'
+          ? 'A training loop on MNIST, which torchvision downloads, prepared the way the paper did.'
+          : demo.training.kind === 'image-folder'
+            ? 'A training loop over a folder of images with one subfolder per class, such as ImageNet.'
+            : demo.training.kind === 'sentence-pairs'
+              ? 'A training loop over sentence pairs you supply.'
+              : 'A training loop over examples you supply.',
+      ]}
+      where={workspace ? `notebooks/${slugOf(id)} in ${workspace.name}` : null}
+    />
   );
 }

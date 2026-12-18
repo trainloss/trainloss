@@ -16,7 +16,7 @@ export interface TransformerCodePlan {
   overrides: Record<string, unknown>;
   /** Layers to skip and heads to switch off, by layer index from 0. */
   ablations: { skip: number[]; heads: Record<string, number[]> };
-  /** The text the Pass tab ran. */
+  /** The text the pass ran. */
   text: string;
   /** Decoder models predict the next token; encoder models give hidden states. */
   causal: boolean;

@@ -224,8 +224,8 @@ const PASS_CHECK = `(async () => {
   );
   if (!item) return { ok: false, detail: 'LeNet-5 is not under Landmarks' };
   item.click();
-  // Until LeNet-5's tab is the active editor, the Model views tabs belong to the model
-  // that was open before.
+  // Until LeNet-5's tab is the active editor, the view switcher belongs to the model that
+  // was open before.
   const active = await until(
     () =>
       document
@@ -236,12 +236,12 @@ const PASS_CHECK = `(async () => {
   if (!active) return { ok: false, detail: 'LeNet-5 did not open' };
   const tab = await until(
     () =>
-      [...document.querySelectorAll('[role="tablist"][aria-label="Model views"] [role="tab"]')].find(
-        (element) => element.textContent.startsWith('Pass'),
+      [...document.querySelectorAll('[role="tablist"][aria-label="View"] [role="tab"]')].find(
+        (element) => element.textContent === 'Pass',
       ),
     10000,
   );
-  if (!tab) return { ok: false, detail: 'The Pass tab did not appear' };
+  if (!tab) return { ok: false, detail: 'The Pass view did not appear' };
   tab.click();
   const steps = await until(() => {
     const buttons = [...document.querySelectorAll('[aria-label="Steps"] button')];

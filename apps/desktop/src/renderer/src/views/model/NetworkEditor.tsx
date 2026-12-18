@@ -57,7 +57,7 @@ function Breakdown({ components, total }: { components: Components; total: numbe
   );
 }
 
-function Parameters({ total, components }: { total: number; components: Components }) {
+export function Parameters({ total, components }: { total: number; components: Components }) {
   return (
     <section className={styles.section}>
       <h3 className={styles.heading}>Parameters</h3>

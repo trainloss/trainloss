@@ -1,6 +1,5 @@
 import {
   formatShape,
-  type NetworkAnalysis,
   type NetworkSpec,
   type NetworkWeights,
   type ParameterTensor,
@@ -8,7 +7,6 @@ import {
 } from '@trainloss/models';
 import { useMemo, useState } from 'react';
 import { count } from '../../../lib/format';
-import { layerKind } from '../network-describe';
 import { absMax, cssColor, diverging, formatValue } from './colors';
 import styles from './Network.module.css';
 import { MapCanvas, ScaleKey, VectorView } from './viz';
@@ -396,109 +394,36 @@ function TensorCard({
 
 interface Props {
   spec: NetworkSpec;
-  analysis: NetworkAnalysis;
   weights: NetworkWeights;
-  /** How the weights were made, in a sentence. */
-  note: string;
+  /** The layer whose weights to show. */
+  layer: number;
+  /** For layers drawn in parts, the block or stacked layer to show. */
+  part: number | null;
 }
 
-/** The weights of each layer: kernels, matrices and their distributions. */
-export function WeightsView({ spec, analysis, weights, note }: Props) {
-  const layers = useMemo(() => {
-    const byLayer = new Map<number, ParameterTensor[]>();
-    for (const tensor of weights.parameters) {
-      const list = byLayer.get(tensor.layer) ?? [];
-      list.push(tensor);
-      byLayer.set(tensor.layer, list);
-    }
-    return [...byLayer.entries()];
-  }, [weights]);
-  const [selected, setSelected] = useState<number | null>(null);
-  const current = layers.find(([layer]) => layer === selected) ?? layers[0];
-  const mapConv = current?.[1].some((tensor) => tensor.key.includes('.filters.')) ?? false;
-  const [part, setPart] = useState<number | null>(null);
-  const parts = current
-    ? [...new Set(current[1].map((tensor) => tensor.part).filter((value) => value !== null))]
-    : [];
-  const shownTensors = current
-    ? current[1].filter(
-        (tensor) =>
-          mapConv ||
-          parts.length <= 1 ||
-          tensor.part === null ||
-          tensor.part === (part ?? parts[0]),
-      )
-    : [];
-
+/** One layer's weights: kernels, matrices and how their values are spread. */
+export function LayerWeights({ spec, weights, layer, part }: Props) {
+  const tensors = useMemo(
+    () => weights.parameters.filter((tensor) => tensor.layer === layer),
+    [weights, layer],
+  );
+  if (!tensors.length) return <p className={styles.muted}>This layer has no weights.</p>;
+  const mapConv = tensors.some((tensor) => tensor.key.includes('.filters.'));
+  const parts = [
+    ...new Set(tensors.map((tensor) => tensor.part).filter((value) => value !== null)),
+  ];
+  const shown = tensors.filter(
+    (tensor) =>
+      mapConv || parts.length <= 1 || tensor.part === null || tensor.part === (part ?? parts[0]),
+  );
   return (
-    <div className={styles.weightsLayout}>
-      <nav className={styles.layerList} aria-label="Layers with weights">
-        {layers.map(([layer, tensors]) => {
-          const entry = analysis.layers[layer]!;
-          const origins = new Set(tensors.map((tensor) => weights.origin(tensor.key)));
-          return (
-            <button
-              key={layer}
-              type="button"
-              className={styles.layerButton}
-              aria-current={current?.[0] === layer || undefined}
-              onClick={() => {
-                setSelected(layer);
-                setPart(null);
-              }}
-            >
-              <span className={styles.mono}>{entry.layer.name}</span>
-              <span className={styles.muted}>
-                {layerKind(entry)} · {count(entry.parameters)}
-              </span>
-              {origins.has('trained') ? (
-                <span className={styles.dot} data-origin="trained" title="Trained" />
-              ) : null}
-            </button>
-          );
-        })}
-      </nav>
-      <section className={styles.weightsMain}>
-        <header className={styles.pageHeader}>
-          <div>
-            <h2>Weights</h2>
-            <p className={styles.muted}>{note}</p>
-          </div>
-        </header>
-        {current ? (
-          <>
-            <h3 className={styles.layerHeading}>
-              {analysis.layers[current[0]]!.layer.name}
-              <span className={styles.muted}> · {layerKind(analysis.layers[current[0]]!)}</span>
-            </h3>
-            {parts.length > 1 && !mapConv ? (
-              <div className={styles.segmented} role="tablist" aria-label="Part">
-                {parts.map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    role="tab"
-                    aria-selected={(part ?? parts[0]) === value}
-                    onClick={() => setPart(value)}
-                  >
-                    {analysis.layers[current[0]]!.layer.kind === 'residual'
-                      ? `Block ${value! + 1}`
-                      : `Layer ${value! + 1}`}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            {mapConv ? <MapKernels weights={weights} tensors={current[1]} /> : null}
-            {shownTensors
-              .filter((tensor) => !(mapConv && tensor.key.includes('.filters.')))
-              .map((tensor) => (
-                <TensorCard key={tensor.key} weights={weights} tensor={tensor} spec={spec} />
-              ))}
-          </>
-        ) : (
-          <p className={styles.muted}>This network has no weights.</p>
-        )}
-      </section>
+    <div className={styles.panelTensors}>
+      {mapConv ? <MapKernels weights={weights} tensors={tensors} /> : null}
+      {shown
+        .filter((tensor) => !(mapConv && tensor.key.includes('.filters.')))
+        .map((tensor) => (
+          <TensorCard key={tensor.key} weights={weights} tensor={tensor} spec={spec} />
+        ))}
     </div>
   );
 }

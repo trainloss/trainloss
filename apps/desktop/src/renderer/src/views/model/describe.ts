@@ -26,7 +26,7 @@ const MATRIX_NAMES: Record<string, string> = {
 };
 
 export function targetName(target: ElementTarget, spec: ArchitectureSpec): string {
-  // Counted from 1, as in the Pass and Edit tabs; tensor names keep their own index from 0.
+  // Counted from 1, as in the pass and the model panel; tensor names keep their own index from 0.
   const layer = `Layer ${(target.layer ?? 0) + 1}`;
   switch (target.kind) {
     case 'embedding':

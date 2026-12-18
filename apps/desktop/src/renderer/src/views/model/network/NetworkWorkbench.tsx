@@ -9,21 +9,34 @@ import {
   NetworkWeights,
   NO_ABLATIONS,
   planPass,
+  type Ablations,
+  type NetworkAnalysis,
   type NetworkSpec,
+  type PassInput,
 } from '@trainloss/models';
+import { sequenceLayout, type NetworkTarget } from '@trainloss/viz';
+import { RotateCcw } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useModelEdits } from '../../../state/model-edits';
+import { rememberedMode, rememberMode, type ViewMode } from '../CanvasOverlay';
 import type { DetailRow } from '../describe';
-import { ModelShell, rememberedTab, rememberTab, type ModelTab } from '../ModelShell';
-import { NetworkStructure } from '../NetworkEditor';
-import { PapersView } from '../PapersView';
-import { CodeView } from './CodeView';
-import { EditView, silenceable } from './EditView';
+import { Rows } from '../InspectorParts';
+import canvas from '../ArchitectureCanvas.module.css';
+import inspector from '../ModelEditor.module.css';
+import { NetworkCanvas } from '../NetworkCanvas';
+import { Parameters } from '../NetworkEditor';
+import { layerCountRows, networkLayerRows, networkTargetName } from '../network-describe';
+import { PapersSection } from '../PapersView';
+import { SidePanel } from '../SidePanel';
+import { count } from '../../../lib/format';
+import { NetworkExport } from './CodeView';
+import { LayerSettings, silenceable } from './EditView';
 import { firstValue, inputShape, prepareInput, valueKey, type InputValue } from './input';
-import { PassView } from './PassView';
+import { stepPaint, weightPaint, type NetworkPaint } from './paint';
+import { NetworkPassOverlay, useNetworkPlayer } from './PassView';
 import { useShippedWeights } from './shipped-weights';
 import { usePass, type PassRun } from './usePass';
-import { WeightsView } from './WeightsView';
+import { LayerWeights } from './WeightsView';
 
 /** A network the workbench can show: built in, or read from a notebook. */
 export interface WorkbenchModel {
@@ -43,12 +56,34 @@ export interface WorkbenchModel {
 const UNTRAINED =
   'Untrained. Each weight is a fixed value drawn the way PyTorch initializes that layer, seeded by the tensor’s name, so every pass gives the same numbers.';
 
-/** A network's views: structure, a pass with an input, weights, edits, code and papers. */
+const NO_PAINT: NetworkPaint[] = [];
+
+function Legend({ mode }: { mode: ViewMode }) {
+  return (
+    <div className={canvas.rampRow}>
+      <span>
+        {mode === 'weights' ? 'Filter weights and unit weight sizes' : 'Values at each step'}
+      </span>
+      <span className={canvas.ramp} data-tone="diverging" />
+      <span className={canvas.rampLabels}>
+        <span>Below 0</span>
+        <span>0</span>
+        <span>Above 0</span>
+      </span>
+    </div>
+  );
+}
+
+/**
+ * A network in 3D, with its structure, its weights, or an input passing through it step
+ * by step; and beside it, the model's details, its settings to edit and its code.
+ */
 export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
   const edits = useModelEdits((state) => state.bySource[model.source]);
   const update = useModelEdits((state) => state.update);
   const reset = useModelEdits((state) => state.reset);
-  const [tab, setTab] = useState<ModelTab>(() => rememberedTab(model.source));
+  const [mode, setMode] = useState<ViewMode>(() => rememberedMode(model.source));
+  const [selected, setSelected] = useState<NetworkTarget | null>(null);
 
   const { spec, analysis } = useMemo(() => {
     const edited = edits?.spec;
@@ -62,6 +97,7 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
     return { spec: model.spec, analysis: analyzeNetwork(model.spec) };
   }, [edits?.spec, model.spec]);
 
+  const layout = useMemo(() => sequenceLayout(analysis), [analysis]);
   const plan = useMemo(() => planPass(spec), [spec]);
   const ablations = useMemo(
     () => fitAblations(edits?.ablations ?? NO_ABLATIONS, new Set(plan.map((step) => step.id))),
@@ -71,10 +107,9 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
   const shipped = useShippedWeights(demo.weights);
   const perceptron = isPerceptron(spec);
 
-  // The pass runs once it is wanted: on the Pass tab, or for weights trained in the app.
-  const wants = (view: ModelTab) =>
-    view === 'pass' || (perceptron && (view === 'weights' || view === 'code'));
-  const [passWanted, setPassWanted] = useState(() => wants(tab));
+  // The pass runs once it is wanted: in the pass view, or for weights trained in the app,
+  // which the weights view and the exported code use.
+  const [passWanted, setPassWanted] = useState(() => mode === 'pass' || perceptron);
 
   // An input made for one input shape is dropped when an edit changes the shape.
   const shapeKey = JSON.stringify(inputShape(spec));
@@ -89,6 +124,7 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
     }
   }, [demo, spec, value]);
 
+  const runKey = `${JSON.stringify(spec)}|${JSON.stringify(ablations)}|${valueKey(value)}|${shipped ? 'trained' : ''}`;
   const run = useMemo((): PassRun | null => {
     if (!passWanted || !prepared || (demo.weights && !shipped)) return null;
     return {
@@ -97,10 +133,22 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
       ablations,
       trained: shipped?.tensors ?? new Map(),
       perceptron,
-      key: `${JSON.stringify(spec)}|${JSON.stringify(ablations)}|${valueKey(value)}|${shipped ? 'trained' : ''}`,
+      key: runKey,
     };
-  }, [passWanted, prepared, demo.weights, shipped, spec, ablations, perceptron, value]);
+  }, [passWanted, prepared, demo.weights, shipped, spec, ablations, perceptron, runKey]);
   const pass = usePass(run);
+  const onValue = useMemo(
+    () => (next: InputValue) => setChosen({ shape: shapeKey, value: next }),
+    [shapeKey],
+  );
+  const player = useNetworkPlayer({
+    spec,
+    demo,
+    pass,
+    value,
+    onValue,
+    active: mode === 'pass',
+  });
 
   const weights = useMemo(() => {
     const trained = new Map(shipped?.tensors ?? []);
@@ -148,88 +196,239 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
     update(model.source, { ablations: { ...ablations, silenced } });
   };
 
-  const tabs: ModelTab[] = ['structure', 'pass', 'weights', 'edit', 'code'];
-  if (model.papers) tabs.push('papers');
+  // What the 3D view draws: each step's output up to where the pass is, or the weights.
+  const step = player.step;
+  const passPaint = useMemo((): NetworkPaint[] => {
+    if (mode !== 'pass') return NO_PAINT;
+    const paints = new Map<string, NetworkPaint>();
+    for (let at = 0; at <= player.index; at += 1) {
+      const done = pass.steps[at];
+      if (!done) break;
+      const paint = stepPaint(done, runKey);
+      paints.set(`${paint.layer}:${paint.part ?? ''}`, paint);
+    }
+    return [...paints.values()];
+  }, [mode, player.index, pass.steps, runKey]);
+  // Weights change with the design and with training, not with the input.
+  const weightsKey = `${JSON.stringify(spec)}|${shipped ? 'shipped' : ''}|${pass.trained ? 'trained' : ''}`;
+  const weightsPaint = useMemo(
+    () => (mode === 'weights' ? weightPaint(weights, weightsKey) : NO_PAINT),
+    [mode, weights, weightsKey],
+  );
+  const active = mode === 'pass' && step ? { layer: step.layer, part: step.part } : null;
 
   return (
-    <ModelShell
-      tabs={tabs}
-      active={tab}
-      onTab={(next) => {
-        setTab(next);
-        rememberTab(model.source, next);
-        if (wants(next)) setPassWanted(true);
-      }}
-      badges={{ edit: changes.length + ablationLines.length }}
-      status={
-        changes.length || ablationLines.length
-          ? 'Edited: every view shows the edited model'
-          : pass.running
-            ? `Running step ${pass.steps.length + 1} of ${plan.length}`
-            : null
-      }
-    >
-      {tab === 'structure' ? (
-        <NetworkStructure
-          analysis={analysis}
-          facts={model.facts}
-          note={model.note}
-          about={model.about}
-        />
-      ) : null}
-      {tab === 'pass' ? (
-        <PassView
+    <div className={inspector.editor}>
+      <NetworkCanvas
+        layout={layout}
+        selected={selected}
+        onSelect={setSelected}
+        nameOf={(target) => {
+          const item = analysis.layers[target.layer];
+          return item ? networkTargetName(item, target.part) : '';
+        }}
+        modes={[
+          { id: 'architecture', label: 'Architecture' },
+          { id: 'weights', label: 'Weights' },
+          { id: 'pass', label: 'Pass' },
+        ]}
+        mode={mode}
+        onModeChange={(next) => {
+          setMode(next);
+          rememberMode(model.source, next);
+          if (next === 'pass' || next === 'weights') setPassWanted(true);
+        }}
+        active={active}
+        paint={mode === 'pass' ? passPaint : weightsPaint}
+        legend={mode === 'architecture' ? null : <Legend mode={mode} />}
+      >
+        {mode === 'pass' ? (
+          <NetworkPassOverlay
+            spec={spec}
+            analysis={analysis}
+            demo={demo}
+            weights={weights}
+            pass={pass}
+            player={player}
+            onValue={onValue}
+            onToggleUnit={toggleUnit}
+            canSilence={(stepId) => {
+              const planned = plan.find((entry) => entry.id === stepId);
+              return Boolean(
+                planned && silenceable(spec, planned) && !analysis.layers[planned.layer]!.sequence,
+              );
+            }}
+            weightsNote={weightsNote}
+          />
+        ) : null}
+      </NetworkCanvas>
+      <SidePanel>
+        <NetworkPanel
+          model={model}
           spec={spec}
           analysis={analysis}
-          demo={demo}
+          mode={mode}
+          selected={selected}
+          onSelect={setSelected}
           weights={weights}
-          ablations={ablations}
-          pass={pass}
-          value={value}
-          onValue={(next) => setChosen({ shape: shapeKey, value: next })}
-          onToggleUnit={toggleUnit}
-          canSilence={(stepId) => {
-            const step = plan.find((entry) => entry.id === stepId);
-            return Boolean(
-              step && silenceable(spec, step) && !analysis.layers[step.layer]!.sequence,
-            );
-          }}
           weightsNote={weightsNote}
-        />
-      ) : null}
-      {tab === 'weights' ? (
-        <WeightsView spec={spec} analysis={analysis} weights={weights} note={weightsNote} />
-      ) : null}
-      {tab === 'edit' ? (
-        <EditView
-          original={model.spec}
-          spec={spec}
           ablations={ablations}
+          changes={changes}
+          ablationLines={ablationLines}
+          demo={demo}
+          input={prepared?.input ?? null}
           onSpec={(next) => update(model.source, { spec: next })}
           onAblations={(next) => update(model.source, { ablations: next })}
           onReset={() => reset(model.source)}
-          weightsNote={
-            shipped
-              ? 'Layers keep their trained weights while their sizes stay the same; a layer whose size changes starts untrained.'
-              : 'A layer whose size changes gets new untrained values.'
-          }
         />
+      </SidePanel>
+    </div>
+  );
+}
+
+interface PanelProps {
+  model: WorkbenchModel;
+  spec: NetworkSpec;
+  analysis: NetworkAnalysis;
+  mode: ViewMode;
+  selected: NetworkTarget | null;
+  onSelect(target: NetworkTarget | null): void;
+  weights: NetworkWeights;
+  weightsNote: string;
+  ablations: Ablations;
+  changes: string[];
+  ablationLines: string[];
+  demo: ReturnType<typeof demoFor>;
+  input: PassInput | null;
+  onSpec(spec: NetworkSpec): void;
+  onAblations(ablations: Ablations): void;
+  onReset(): void;
+}
+
+/** The model panel: the selected layer to edit, the parameters, export and the sources. */
+function NetworkPanel({
+  model,
+  spec,
+  analysis,
+  mode,
+  selected,
+  onSelect,
+  weights,
+  weightsNote,
+  ablations,
+  changes,
+  ablationLines,
+  demo,
+  input,
+  onSpec,
+  onAblations,
+  onReset,
+}: PanelProps) {
+  const entry = selected ? analysis.layers[selected.layer] : undefined;
+  const architecture: DetailRow[] = [...model.facts, ...layerCountRows(analysis)];
+  if (analysis.connections) architecture.push(['Connections', count(analysis.connections)]);
+
+  return (
+    <>
+      {entry && selected ? (
+        <section className={inspector.section} aria-label="Selected layer">
+          <h3 className={inspector.heading}>{entry.layer.name}</h3>
+          <Rows rows={networkLayerRows(entry, selected.part)} />
+          {entry.layer.note ? <p className={inspector.note}>{entry.layer.note}</p> : null}
+          {mode === 'weights' ? (
+            <>
+              <h4 className={inspector.subheading}>Weights</h4>
+              <LayerWeights
+                spec={spec}
+                weights={weights}
+                layer={selected.layer}
+                part={selected.part}
+              />
+            </>
+          ) : (
+            <LayerSettings
+              spec={spec}
+              analysis={analysis}
+              index={selected.layer}
+              ablations={ablations}
+              onSpec={onSpec}
+              onAblations={onAblations}
+              onRemoved={() => onSelect(null)}
+            />
+          )}
+        </section>
       ) : null}
-      {tab === 'code' ? (
-        <CodeView
-          id={model.id}
-          title={model.name}
-          spec={spec}
-          analysis={analysis}
-          demo={demo}
-          weights={weights}
-          input={prepared?.input ?? null}
-          changes={changes}
-          ablationLines={ablationLines}
-          ablations={ablations}
-        />
+
+      {mode === 'weights' ? (
+        <section className={inspector.section} aria-label="Weights">
+          <h3 className={inspector.heading}>Weights</h3>
+          <p className={inspector.note}>
+            {weightsNote} The view draws each convolution’s filters on its maps and colors each unit
+            by the size of its incoming weights.
+            {selected ? '' : ' Select a layer to see its values.'}
+          </p>
+        </section>
       ) : null}
-      {tab === 'papers' ? <PapersView modelId={model.id} name={model.name} /> : null}
-    </ModelShell>
+
+      <Parameters total={analysis.total} components={analysis.components} />
+
+      <section className={inspector.section} aria-label="Architecture">
+        <div className={inspector.headingRow}>
+          <h3 className={inspector.heading}>Architecture</h3>
+          <button
+            type="button"
+            className={inspector.secondary}
+            disabled={!changes.length && !ablationLines.length}
+            title="Back to the published design, with nothing switched off"
+            onClick={onReset}
+          >
+            <RotateCcw size={13} strokeWidth={1.8} />
+            Reset
+          </button>
+        </div>
+        <Rows rows={architecture} />
+        {model.note ? <p className={inspector.note}>{model.note}</p> : null}
+        <p className={inspector.note}>
+          {selected
+            ? 'Change the selected layer’s settings above; the view rebuilds as you type.'
+            : 'Select a layer in the view to change its settings, switch it off, or add a layer after it.'}{' '}
+          The pass and the exported code use your changes.
+        </p>
+        {changes.length || ablationLines.length ? (
+          <ul className={inspector.changeList}>
+            {changes.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+            {ablationLines.map((line) => (
+              <li key={line} data-ablation>
+                {line}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </section>
+
+      <NetworkExport
+        id={model.id}
+        title={model.name}
+        spec={spec}
+        analysis={analysis}
+        demo={demo}
+        weights={weights}
+        input={input}
+        changes={changes}
+        ablationLines={ablationLines}
+        ablations={ablations}
+      />
+
+      {model.about.length ? (
+        <section className={inspector.section}>
+          <h3 className={inspector.heading}>Source</h3>
+          <Rows rows={model.about} />
+        </section>
+      ) : null}
+
+      {model.papers ? <PapersSection modelId={model.id} /> : null}
+    </>
   );
 }

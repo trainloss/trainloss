@@ -20,37 +20,40 @@ import {
   type TransformerAblations,
 } from '../../state/model-edits';
 import { EmptyState } from '../../ui/EmptyState';
-import { ArchitectureCanvas } from './ArchitectureCanvas';
+import { ArchitectureCanvas, type WeightStatus } from './ArchitectureCanvas';
+import { rememberedMode, rememberMode, type ViewMode } from './CanvasOverlay';
 import {
   count,
   formatBytes,
   formatTokens,
-  specRows,
   targetDetails,
   targetName,
   tensorsFor,
   type DetailRow,
 } from './describe';
+import { Rows } from './InspectorParts';
 import styles from './ModelEditor.module.css';
-import { ModelShell, rememberedTab, rememberTab, type ModelTab } from './ModelShell';
 import { NetworkWorkbench, type WorkbenchModel } from './network/NetworkWorkbench';
 import { NetworkEditor } from './NetworkEditor';
 import { NOTEBOOK_MODEL_PREFIX } from './ModelBanner';
 import { NotebookModelEditor } from './NotebookModel';
-import { PapersView } from './PapersView';
-import { TokenizerPage } from './transformer/TokenizerPage';
-import { TransformerCode } from './transformer/TransformerCode';
+import { PapersSection } from './PapersView';
+import { SidePanel } from './SidePanel';
+import { TokenizerSection } from './TokenizerSection';
+import { TransformerExport } from './transformer/TransformerCode';
 import {
+  ArchitectureSettings,
   configProblems,
   describeConfigChanges,
   describeTransformerAblations,
   fitTransformerAblations,
-  TransformerEdit,
+  toggledHead,
+  toggledSkip,
 } from './transformer/TransformerEdit';
-import { PRESETS, TransformerPass } from './transformer/TransformerPass';
-import { TransformerWeights } from './transformer/TransformerWeights';
-import { WeightsTab } from './transformer/WeightsTab';
+import { passView } from './transformer/pass-view';
+import { PRESETS, TransformerPassOverlay, useTransformerPass } from './transformer/TransformerPass';
 import { useTokenizer } from './useTokenizer';
+import { WeightsSection } from './WeightsSection';
 
 const COMPONENT_LABELS: Record<Component | 'other', string> = {
   embedding: 'Embeddings',
@@ -60,19 +63,6 @@ const COMPONENT_LABELS: Record<Component | 'other', string> = {
   head: 'Heads',
   other: 'Other',
 };
-
-function Rows({ rows }: { rows: DetailRow[] }) {
-  return (
-    <dl className={styles.rows}>
-      {rows.map(([label, value]) => (
-        <div key={label} className={styles.row}>
-          <dt>{label}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
 
 function ParameterBreakdown({ counts, total }: { counts: Record<string, number>; total: number }) {
   const entries = Object.entries(counts).filter(([, value]) => value > 0);
@@ -122,22 +112,53 @@ function SourceSection({ landmark }: { landmark: LandmarkModel }) {
   );
 }
 
+interface InspectorProps {
+  spec: ArchitectureSpec;
+  info: ModelInfo | null;
+  infoError: string | null;
+  landmark: LandmarkModel | undefined;
+  name: string;
+  repo: string | null;
+  selected: ElementTarget | null;
+  mode: ViewMode;
+  weightStatus: WeightStatus;
+  onRetryWeights(): void;
+  tokenizer: ReturnType<typeof useTokenizer>;
+  config: Record<string, unknown>;
+  overrides: Record<string, unknown>;
+  /** True when the settings are edited, so the checkpoint's tensors no longer fit. */
+  edited: boolean;
+  ablations: TransformerAblations;
+  changes: string[];
+  ablationLines: string[];
+  onOverrides(overrides: Record<string, unknown>): void;
+  onAblations(ablations: TransformerAblations): void;
+  onReset(): void;
+}
+
+/** The model panel: what is selected, the editable settings, export, and the facts. */
 function Inspector({
   spec,
   info,
   infoError,
   landmark,
+  name,
+  repo,
   selected,
+  mode,
+  weightStatus,
+  onRetryWeights,
+  tokenizer,
+  config,
+  overrides,
   edited,
-}: {
-  spec: ArchitectureSpec;
-  info: ModelInfo | null;
-  infoError: string | null;
-  landmark: LandmarkModel | undefined;
-  selected: ElementTarget | null;
-  /** True when the spec has edited settings, so the checkpoint's tensors no longer fit it. */
-  edited: boolean;
-}) {
+  ablations,
+  changes,
+  ablationLines,
+  onOverrides,
+  onAblations,
+  onReset,
+}: InspectorProps) {
   const stored = useMemo(
     () => (info && info.tensors.length && !edited ? summarizeTensors(info.tensors, spec) : null),
     [info, spec, edited],
@@ -151,14 +172,26 @@ function Inspector({
     .filter((file) => file.name.endsWith('.safetensors'))
     .reduce((sum, file) => sum + file.size, 0);
   const dtypes = info ? [...new Set(info.tensors.map((tensor) => tensor.dtype))] : [];
+  const headOff =
+    selected?.kind === 'head' && selected.layer !== null && selected.index !== null
+      ? (ablations.heads[String(selected.layer)] ?? []).includes(selected.index)
+      : false;
 
   return (
-    <aside className={styles.inspector} aria-label="Model details">
-      {selected ? (
+    <>
+      {mode === 'tokenizer' ? (
+        <TokenizerSection
+          state={tokenizer.state}
+          onText={tokenizer.setText}
+          onSelect={tokenizer.select}
+          onRetry={tokenizer.retry}
+        />
+      ) : null}
+      {selected && mode !== 'tokenizer' ? (
         <section className={styles.section}>
           <h3 className={styles.heading}>{targetName(selected, spec)}</h3>
           <Rows rows={targetDetails(selected, spec)} />
-          {selectedTensors.length ? (
+          {selectedTensors.length && mode !== 'weights' ? (
             <ul className={styles.tensors}>
               {selectedTensors.map((tensor) => (
                 <li key={tensor.name}>
@@ -172,7 +205,42 @@ function Inspector({
               ))}
             </ul>
           ) : null}
+          {selected.layer !== null ? (
+            <div className={styles.toggles}>
+              {selected.kind === 'head' && selected.index !== null ? (
+                <button
+                  type="button"
+                  className={styles.toggle}
+                  aria-pressed={headOff}
+                  onClick={() =>
+                    onAblations(toggledHead(ablations, selected.layer!, selected.index!))
+                  }
+                >
+                  {headOff ? 'Switch this head back on' : 'Switch this head off'}
+                </button>
+              ) : null}
+              <button
+                type="button"
+                className={styles.toggle}
+                aria-pressed={ablations.skip.includes(selected.layer)}
+                onClick={() => onAblations(toggledSkip(ablations, selected.layer!))}
+              >
+                {ablations.skip.includes(selected.layer)
+                  ? `Run layer ${selected.layer + 1} again`
+                  : `Skip layer ${selected.layer + 1}`}
+              </button>
+            </div>
+          ) : null}
         </section>
+      ) : null}
+
+      {mode === 'weights' && info && !edited ? (
+        <WeightsSection
+          info={info}
+          tensors={selectedTensors}
+          status={weightStatus}
+          onRetry={onRetryWeights}
+        />
       ) : null}
 
       <section className={styles.section}>
@@ -181,11 +249,26 @@ function Inspector({
         <ParameterBreakdown counts={components} total={total} />
       </section>
 
-      <section className={styles.section}>
-        <h3 className={styles.heading}>Architecture</h3>
-        <Rows rows={specRows(spec)} />
-        {edited ? <p className={styles.note}>Edited in the Edit tab.</p> : null}
-      </section>
+      <ArchitectureSettings
+        config={config}
+        overrides={overrides}
+        ablations={ablations}
+        onOverrides={onOverrides}
+        onAblations={onAblations}
+        onReset={onReset}
+      />
+
+      <TransformerExport
+        info={info}
+        title={name}
+        repo={repo}
+        causal={spec.stack === 'decoder'}
+        overrides={edited ? overrides : NO_OVERRIDES}
+        ablations={ablations}
+        text={tokenizer.state.text}
+        changes={changes}
+        ablationLines={ablationLines}
+      />
 
       <section className={styles.section}>
         <h3 className={styles.heading}>Checkpoint</h3>
@@ -205,7 +288,8 @@ function Inspector({
       </section>
 
       {landmark ? <SourceSection landmark={landmark} /> : null}
-    </aside>
+      <PapersSection modelId={landmark?.id ?? repo ?? ''} />
+    </>
   );
 }
 
@@ -260,8 +344,9 @@ function TransformerEditor({ source }: { source: string }) {
   const [info, setInfo] = useState<ModelInfo | null>(null);
   const [infoError, setInfoError] = useState<string | null>(null);
   const [selected, setSelected] = useState<ElementTarget | null>(null);
-  const [tab, setTab] = useState<ModelTab>(() => rememberedTab(source));
-  const [text, setText] = useState(PRESETS[0]!.text);
+  const [mode, setMode] = useState<ViewMode>(() => rememberedMode(source));
+  const [weightStatus, setWeightStatus] = useState<WeightStatus>({ state: 'idle' });
+  const [weightAttempt, setWeightAttempt] = useState(0);
   const edits = useModelEdits((state) => state.bySource[source]);
   const update = useModelEdits((state) => state.update);
   const reset = useModelEdits((state) => state.reset);
@@ -314,7 +399,24 @@ function TransformerEditor({ source }: { source: string }) {
   );
   const ablationLines = useMemo(() => describeTransformerAblations(ablations), [ablations]);
 
+  // One text feeds the tokenizer, the pass and the exported code. Typing it shows the
+  // tokens where the model reads them.
   const tokenizer = useTokenizer(info, parsed.spec);
+  const text = tokenizer.state.text;
+  useEffect(() => {
+    if (!text) tokenizer.setText(PRESETS[0]!.text);
+    // Only when the model opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const pass = useTransformerPass({
+    info,
+    config: editedSpec ? overrides : null,
+    ablations,
+    text,
+    setText: tokenizer.setText,
+    active: mode === 'pass',
+  });
+  const shown = useMemo(() => passView(pass.trace, pass.step), [pass.trace, pass.step]);
 
   if (!parsed.spec || !spec || !config) {
     // Architectures without a transformer configuration are drawn from their tensors.
@@ -335,108 +437,68 @@ function TransformerEditor({ source }: { source: string }) {
   }
 
   const name = landmark?.name ?? repo ?? info?.source.split(/[\\/]/).pop() ?? 'Model';
-  const toggleHead = (layer: number, head: number) => {
-    const current = ablations.heads[String(layer)] ?? [];
-    const next = current.includes(head)
-      ? current.filter((entry) => entry !== head)
-      : [...current, head].sort((a, b) => a - b);
-    const heads = { ...ablations.heads };
-    if (next.length) heads[String(layer)] = next;
-    else delete heads[String(layer)];
-    update(source, { transformerAblations: { ...ablations, heads } });
-  };
-
-  const tabs: ModelTab[] = ['structure', 'pass', 'weights', 'tokenizer', 'edit', 'code', 'papers'];
+  const setAblations = (next: TransformerAblations) =>
+    update(source, { transformerAblations: next });
 
   return (
-    <ModelShell
-      tabs={tabs}
-      active={tab}
-      onTab={(next) => {
-        setTab(next);
-        rememberTab(source, next);
-      }}
-      badges={{ edit: changes.length + ablationLines.length }}
-      status={
-        changes.length
-          ? 'Edited settings: the model runs untrained'
-          : ablationLines.length
-            ? 'Ablations on'
-            : null
-      }
-    >
-      {tab === 'structure' ? (
-        <div className={styles.editor}>
-          <ArchitectureCanvas
-            spec={spec}
-            info={editedSpec ? null : info}
-            mode="architecture"
-            weightStatus={{ state: 'idle' }}
-            selected={selected}
-            onSelect={setSelected}
-            onModeChange={() => undefined}
-            onWeightStatus={() => undefined}
-            weightAttempt={0}
-            tokens={null}
-            selectedToken={null}
-            tokenVector={null}
-            onSelectToken={() => undefined}
-            inference={null}
-            showModes={false}
+    <div className={styles.editor}>
+      <ArchitectureCanvas
+        spec={spec}
+        info={info}
+        edited={Boolean(editedSpec)}
+        mode={mode}
+        onModeChange={(next) => {
+          setMode(next);
+          rememberMode(source, next);
+        }}
+        weightStatus={weightStatus}
+        onWeightStatus={setWeightStatus}
+        weightAttempt={weightAttempt}
+        selected={selected}
+        onSelect={setSelected}
+        tokens={
+          mode === 'tokenizer' || mode === 'pass' ? (tokenizer.state.trace?.tokens ?? null) : null
+        }
+        selectedToken={tokenizer.state.selected}
+        tokenVector={tokenizer.vector}
+        onSelectToken={tokenizer.select}
+        inference={shown.view}
+        progress={shown.progress}
+      >
+        {mode === 'pass' ? (
+          <TransformerPassOverlay
+            pass={pass}
+            layers={spec.layers}
+            headDim={spec.headDim}
+            ablations={ablations}
+            onToggleHead={(layer, head) => setAblations(toggledHead(ablations, layer, head))}
           />
-          <Inspector
-            spec={spec}
-            info={info}
-            infoError={infoError}
-            landmark={landmark}
-            selected={selected}
-            edited={Boolean(editedSpec)}
-          />
-        </div>
-      ) : null}
-      {tab === 'pass' ? (
-        <TransformerPass
-          info={info}
+        ) : null}
+      </ArchitectureCanvas>
+      <SidePanel>
+        <Inspector
           spec={spec}
-          config={editedSpec ? overrides : null}
-          ablations={ablations}
-          onToggleHead={toggleHead}
-          text={text}
-          onText={setText}
-        />
-      ) : null}
-      {tab === 'weights' ? (
-        parsed.spec ? (
-          <WeightsTab spec={parsed.spec} info={info} />
-        ) : (
-          <TransformerWeights info={info} />
-        )
-      ) : null}
-      {tab === 'tokenizer' ? <TokenizerPage tokenizer={tokenizer} /> : null}
-      {tab === 'edit' ? (
-        <TransformerEdit
+          info={info}
+          infoError={infoError}
+          landmark={landmark}
+          name={name}
+          repo={repo}
+          selected={selected}
+          mode={mode}
+          weightStatus={weightStatus}
+          onRetryWeights={() => setWeightAttempt((value) => value + 1)}
+          tokenizer={tokenizer}
           config={config}
           overrides={overrides}
+          edited={Boolean(editedSpec)}
           ablations={ablations}
-          onOverrides={(next) => update(source, { config: next })}
-          onAblations={(next) => update(source, { transformerAblations: next })}
-          onReset={() => reset(source)}
-        />
-      ) : null}
-      {tab === 'code' ? (
-        <TransformerCode
-          info={info}
-          title={name}
-          repo={repo}
-          causal={spec.stack === 'decoder'}
-          overrides={editedSpec ? overrides : NO_OVERRIDES}
-          ablations={ablations}
-          text={text}
           changes={changes}
           ablationLines={ablationLines}
+          onOverrides={(next) => update(source, { config: next })}
+          onAblations={setAblations}
+          onReset={() => reset(source)}
         />
-      ) : null}
-      {tab === 'papers' ? <PapersView modelId={landmark?.id ?? repo ?? ''} name={name} /> : null}
-    </ModelShell>
+      </SidePanel>
+    </div>
   );
 }

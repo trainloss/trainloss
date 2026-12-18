@@ -1,0 +1,160 @@
+/* Panels drawn over a 3D view. They use the app's panel colors, so what they hold reads the
+   same as everywhere else, and stay slightly see-through so the model shows behind them. */
+
+.modes {
+  position: absolute;
+  z-index: 4;
+  top: 10px;
+  left: 10px;
+  display: flex;
+  padding: 2px;
+  border: 1px solid rgba(111, 211, 255, 0.25);
+  border-radius: var(--radius-md);
+  background: rgba(11, 14, 19, 0.72);
+}
+
+.mode {
+  height: 24px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: rgba(185, 232, 255, 0.72);
+  font-size: var(--text-sm);
+}
+
+.mode:hover:not(:disabled) {
+  color: #ffffff;
+}
+
+.mode[aria-selected='true'] {
+  background: rgba(111, 211, 255, 0.2);
+  color: #ffffff;
+}
+
+.mode:disabled {
+  opacity: 0.4;
+}
+
+.layout {
+  position: absolute;
+  z-index: 3;
+  inset: 46px 10px 10px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: var(--left-width) minmax(0, 1fr) minmax(300px, 34%);
+  gap: 8px;
+  pointer-events: none;
+}
+
+.layout[data-wide] {
+  grid-template-columns: var(--left-width) minmax(0, 1fr) minmax(420px, 58%);
+}
+
+.top {
+  grid-column: 1 / -1;
+  min-width: 0;
+  pointer-events: auto;
+}
+
+.left,
+.right {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  pointer-events: auto;
+}
+
+.left {
+  grid-row: 2;
+  grid-column: 1;
+}
+
+.right {
+  grid-row: 2;
+  grid-column: 3;
+}
+
+.left:empty,
+.right:empty {
+  pointer-events: none;
+}
+
+/* A see-through card for anything placed in the layout. */
+.card {
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--bg-panel) 90%, transparent);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(10px);
+}
+
+.bar {
+  composes: card;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+}
+
+.transport {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+
+.play {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  margin: 0 2px;
+  border: 0;
+  border-radius: 15px;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.play:hover:not(:disabled) {
+  opacity: 0.9;
+}
+
+.play:disabled {
+  opacity: 0.4;
+}
+
+.speed select {
+  height: 24px;
+  margin-left: 4px;
+  padding: 0 4px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--ink);
+  font-size: var(--text-xs);
+}
+
+.counter {
+  min-width: 44px;
+  margin-left: 6px;
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  text-align: right;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

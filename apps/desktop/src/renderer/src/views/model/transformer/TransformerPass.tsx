@@ -1,17 +1,5 @@
-import type { ArchitectureSpec } from '@trainloss/models';
 import { visibleText } from '@trainloss/viz';
-import {
-  ChevronDown,
-  ChevronUp,
-  Microscope,
-  Pause,
-  Play,
-  PenLine,
-  Repeat,
-  Save,
-  SkipBack,
-  X,
-} from 'lucide-react';
+import { Microscope, PenLine, Play, Save, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ModelInfo } from '@shared/models';
 import { errorMessage } from '../../../lib/bridge';
@@ -20,6 +8,8 @@ import type { TransformerAblations } from '../../../state/model-edits';
 import { notify } from '../../../state/notifications';
 import { useSavedInputs } from '../../../state/saved-inputs';
 import { IconButton } from '../../../ui/IconButton';
+import { passKeys, PassLayout, Transport, type Speed } from '../CanvasOverlay';
+import overlay from '../CanvasOverlay.module.css';
 import { formatBytes } from '../describe';
 import {
   lensAt,
@@ -34,6 +24,7 @@ import { absMax, formatValue } from '../network/colors';
 import styles from '../network/Network.module.css';
 import { AttentionMatrix, MapCanvas, ScaleKey, ScoreBars, VectorView } from '../network/viz';
 import { engineSource } from '../weights';
+import { type Step } from './pass-view';
 import own from './Transformer.module.css';
 
 export const PRESETS = [
@@ -43,11 +34,7 @@ export const PRESETS = [
   { name: 'Code', text: 'def add(a, b):\n    return' },
 ];
 
-const SPEEDS = [0.5, 1, 2, 4] as const;
 const BASE_DELAY = 1500;
-
-type Step =
-  { kind: 'tokens' } | { kind: 'embed' } | { kind: 'layer'; layer: number } | { kind: 'output' };
 
 function stepTitle(step: Step): string {
   switch (step.kind) {
@@ -68,42 +55,28 @@ interface RunState {
   missingPackages: string[];
 }
 
-interface Props {
+interface Options {
   info: ModelInfo | null;
-  spec: ArchitectureSpec;
-  /** Configuration values changed in the Edit tab; the model is then untrained. */
+  /** Configuration values changed in the model panel; the model is then untrained. */
   config: Record<string, unknown> | null;
   ablations: TransformerAblations;
-  onToggleHead(layer: number, head: number): void;
-  /** The text in the input, kept by the editor so the Code tab can use it. */
+  /** The text in the input, shared with the tokenizer and the exported code. */
   text: string;
-  onText(text: string): void;
+  setText(text: string): void;
+  /** False while the view shows something else: playback and keys pause. */
+  active: boolean;
 }
 
-/** A sentence run through a transformer, shown one step at a time for as long as it plays. */
-export function TransformerPass({
-  info,
-  spec,
-  config,
-  ablations,
-  onToggleHead,
-  text,
-  onText: setText,
-}: Props) {
+/** A text run through a transformer, played one step at a time for as long as it plays. */
+export function useTransformerPass({ info, config, ablations, text, setText, active }: Options) {
   const [run, setRun] = useState<RunState>({ trace: null, error: null, missingPackages: [] });
   const [running, setRunning] = useState(false);
   const [current, setCurrent] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [loop, setLoop] = useState(true);
   const [writing, setWriting] = useState(false);
-  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>(1);
+  const [speed, setSpeed] = useState<Speed>(1);
   const [inside, setInside] = useState<{ open: boolean; head: number }>({ open: false, head: 0 });
-  const [name, setName] = useState('');
-  const items = useSavedInputs((state) => state.items);
-  const saved = useMemo(() => items.filter((item) => item.family === 'lm-text'), [items]);
-  const save = useSavedInputs((state) => state.save);
-  const remove = useSavedInputs((state) => state.remove);
-  const list = useRef<HTMLOListElement>(null);
   const lastText = useRef<string | null>(null);
   const loadedInfo = useRef<ModelInfo | null>(null);
 
@@ -169,7 +142,7 @@ export function TransformerPass({
   const step = steps[index];
 
   useEffect(() => {
-    if (!playing || inside.open || !trace || running) return;
+    if (!active || !playing || inside.open || !trace || running) return;
     const delay = BASE_DELAY / speed;
     const timer = setTimeout(
       () => {
@@ -195,6 +168,7 @@ export function TransformerPass({
     );
     return () => clearTimeout(timer);
   }, [
+    active,
     playing,
     inside.open,
     trace,
@@ -209,313 +183,394 @@ export function TransformerPass({
     setText,
   ]);
 
-  useEffect(() => {
-    list.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: 'nearest' });
-  }, [index]);
-
   const go = (next: number) => {
     setCurrent(Math.max(0, Math.min(last, next)));
     setInside((state) => ({ ...state, open: false }));
   };
+  const stepBy = (delta: number) => {
+    setPlaying(false);
+    go(index + delta);
+  };
+  const togglePlay = () => {
+    if (!playing && index === last) setCurrent(0);
+    setPlaying((value) => !value);
+    setInside((state) => ({ ...state, open: false }));
+  };
+  /** Runs a text and plays it from the first step. */
+  const play = (input: string) =>
+    void start(input).then((result) => {
+      if (!result) return;
+      setCurrent(0);
+      setPlaying(true);
+    });
 
+  const keys = useRef({ stepBy, togglePlay, ready: Boolean(trace) });
+  useEffect(() => {
+    keys.current = { stepBy, togglePlay, ready: Boolean(trace) };
+  });
+  useEffect(() => {
+    if (!active) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!keys.current.ready) return;
+      passKeys(event, {
+        previous: () => keys.current.stepBy(-1),
+        next: () => keys.current.stepBy(1),
+        toggle: () => keys.current.togglePlay(),
+      });
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [active]);
+
+  return {
+    info,
+    config,
+    text,
+    setText,
+    trace,
+    error: run.error,
+    missingPackages: run.missingPackages,
+    running,
+    canRun,
+    steps,
+    index,
+    step,
+    last,
+    playing,
+    loop,
+    setLoop,
+    writing,
+    setWriting,
+    speed,
+    setSpeed,
+    inside,
+    setInside,
+    setPlaying,
+    go,
+    stepBy,
+    togglePlay,
+    play,
+    start,
+  };
+}
+
+export type TransformerPassState = ReturnType<typeof useTransformerPass>;
+
+/** The input, the run button and the playback controls, along the top of the view. */
+function PassBar({ pass }: { pass: TransformerPassState }) {
+  const { text, setText, trace, running, canRun } = pass;
+  const items = useSavedInputs((state) => state.items);
+  const saved = useMemo(() => items.filter((item) => item.family === 'lm-text'), [items]);
+  const save = useSavedInputs((state) => state.save);
+  const remove = useSavedInputs((state) => state.remove);
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState('');
+  const savedHere = saved.find((item) => item.value.kind === 'text' && item.value.text === text);
+
+  return (
+    <div className={overlay.bar}>
+      <textarea
+        className={own.barText}
+        value={text}
+        rows={text.includes('\n') ? 2 : 1}
+        spellCheck={false}
+        aria-label="Text to run"
+        placeholder="Type a text for the model to read"
+        onChange={(event) => setText(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.shiftKey) {
+            event.preventDefault();
+            if (canRun && !running && text.trim()) pass.play(text);
+          }
+        }}
+      />
+      <select
+        className={own.barSelect}
+        aria-label="Example texts"
+        value=""
+        onChange={(event) => {
+          const value = event.target.value;
+          if (!value) return;
+          setText(value);
+          if (canRun) pass.play(value);
+        }}
+      >
+        <option value="">Examples</option>
+        {PRESETS.map((preset) => (
+          <option key={preset.name} value={preset.text}>
+            {preset.name}
+          </option>
+        ))}
+        {saved.length ? (
+          <optgroup label="Your inputs">
+            {saved.map((item) =>
+              item.value.kind === 'text' ? (
+                <option key={item.id} value={item.value.text}>
+                  {item.name}
+                </option>
+              ) : null,
+            )}
+          </optgroup>
+        ) : null}
+      </select>
+      {naming ? (
+        <form
+          className={own.barSave}
+          onSubmit={(event) => {
+            event.preventDefault();
+            const label = name.trim();
+            if (!label || !text.trim()) return;
+            save('lm-text', label, { kind: 'text', text });
+            notify(`Saved “${label}”`);
+            setName('');
+            setNaming(false);
+          }}
+        >
+          <input
+            className={styles.textField}
+            value={name}
+            placeholder="Name"
+            aria-label="Name for the saved input"
+            autoFocus
+            onChange={(event) => setName(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') setNaming(false);
+            }}
+          />
+          <IconButton label="Save" size="sm" type="submit" disabled={!name.trim()}>
+            <Save size={14} strokeWidth={1.8} />
+          </IconButton>
+          <IconButton label="Cancel" size="sm" onClick={() => setNaming(false)}>
+            <X size={13} strokeWidth={1.8} />
+          </IconButton>
+        </form>
+      ) : savedHere ? (
+        <IconButton
+          label={`Delete the saved input “${savedHere.name}”`}
+          size="sm"
+          onClick={() => remove(savedHere.id)}
+        >
+          <Trash2 size={14} strokeWidth={1.8} />
+        </IconButton>
+      ) : (
+        <IconButton
+          label="Save this input"
+          size="sm"
+          disabled={!text.trim()}
+          onClick={() => setNaming(true)}
+        >
+          <Save size={14} strokeWidth={1.8} />
+        </IconButton>
+      )}
+      <button
+        type="button"
+        className={styles.primary}
+        disabled={!canRun || running || !text.trim()}
+        title="Run the text through the model (Enter)"
+        onClick={() => pass.play(text)}
+      >
+        <Play size={13} strokeWidth={2} />
+        {running ? 'Running…' : 'Run'}
+      </button>
+      <span className={own.barSeparator} aria-hidden="true" />
+      <Transport
+        playing={pass.playing}
+        ready={Boolean(trace)}
+        index={pass.index}
+        total={pass.steps.length}
+        canNext={pass.index < pass.last}
+        loop={pass.loop}
+        speed={pass.speed}
+        onPlay={pass.togglePlay}
+        onGo={(next) => {
+          pass.setPlaying(false);
+          pass.go(next);
+        }}
+        onLoop={() => pass.setLoop(!pass.loop)}
+        onSpeed={pass.setSpeed}
+      >
+        {trace?.next ? (
+          <IconButton
+            label={
+              pass.writing
+                ? 'Stop writing'
+                : 'Keep writing: add the predicted token after each pass'
+            }
+            size="sm"
+            active={pass.writing}
+            onClick={() => {
+              pass.setWriting(!pass.writing);
+              pass.setLoop(true);
+              pass.setPlaying(true);
+            }}
+          >
+            <PenLine size={14} strokeWidth={1.8} />
+          </IconButton>
+        ) : null}
+      </Transport>
+    </div>
+  );
+}
+
+/** The steps of the pass, down the left side. */
+function StepRail({
+  pass,
+  ablations,
+}: {
+  pass: TransformerPassState;
+  ablations: TransformerAblations;
+}) {
+  const { trace, steps, index, playing } = pass;
+  const list = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    list.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: 'nearest' });
+  }, [index]);
+  if (!trace) return null;
+  return (
+    <div className={`${overlay.card} ${own.rail}`}>
+      <ol ref={list} className={styles.steps} aria-label="Steps">
+        {steps.map((entry, at) => (
+          <li key={at}>
+            <button
+              type="button"
+              className={styles.stepItem}
+              aria-current={at === index ? 'step' : undefined}
+              data-passed={at < index || undefined}
+              data-playing={(playing && at === index) || undefined}
+              onClick={() => {
+                pass.setPlaying(false);
+                if (at === index) pass.setInside({ ...pass.inside, open: !pass.inside.open });
+                else pass.go(at);
+              }}
+            >
+              <StepThumb trace={trace} step={entry} />
+              <span className={styles.stepText}>
+                <span className={styles.stepTitle}>{stepTitle(entry)}</span>
+                <span className={styles.stepShape}>{stepCaption(trace, entry, ablations)}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ol>
+      <p className={styles.weightsNote}>
+        {trace.untrained
+          ? 'Untrained: the edited settings run with fresh random weights, so the predictions are noise until it is trained.'
+          : `Trained weights, run in ${trace.dtype} on ${trace.device}.`}{' '}
+        The pass took {trace.elapsedMs.toLocaleString('en-US')} ms.
+      </p>
+    </div>
+  );
+}
+
+/** The step the pass is at, or a closer look inside it, down the right side. */
+function StepPanel({
+  pass,
+  layers,
+  headDim,
+  ablations,
+  onToggleHead,
+}: {
+  pass: TransformerPassState;
+  layers: number;
+  headDim: number;
+  ablations: TransformerAblations;
+  onToggleHead(layer: number, head: number): void;
+}) {
+  const { trace, step, index, steps, inside, info, config, running, canRun } = pass;
   const weightBytes = info?.files
     .filter((file) => file.name.endsWith('.safetensors'))
     .reduce((sum, file) => sum + file.size, 0);
-
   return (
-    <div
-      className={styles.pass}
-      tabIndex={-1}
-      onKeyDown={(event) => {
-        if ((event.target as HTMLElement).closest('input, textarea, select')) return;
-        if (event.key === 'ArrowDown') {
-          event.preventDefault();
-          setPlaying(false);
-          go(index + 1);
-        } else if (event.key === 'ArrowUp') {
-          event.preventDefault();
-          setPlaying(false);
-          go(index - 1);
-        } else if (event.key === ' ') {
-          event.preventDefault();
-          setPlaying((value) => !value);
-        }
-      }}
-    >
-      <aside className={styles.passSide}>
-        <section className={styles.inputPanel} aria-label="Input">
-          <header className={styles.panelHeader}>
-            <h3>Input</h3>
-            <p>
-              Text the model reads, split into tokens. It predicts the token that comes next. Type
-              your own or pick one.
-            </p>
-          </header>
-          <div className={styles.presets} role="list" aria-label="Examples">
-            {PRESETS.map((preset) => (
-              <button
-                key={preset.name}
-                type="button"
-                role="listitem"
-                className={styles.preset}
-                onClick={() => {
-                  setText(preset.text);
-                  void start(preset.text).then(() => {
-                    setCurrent(0);
-                    setPlaying(true);
-                  });
-                }}
-              >
-                <span>{preset.name}</span>
-              </button>
-            ))}
-          </div>
-          {saved.length ? (
-            <div className={styles.presets} role="list" aria-label="Your inputs">
-              {saved.map((item) => (
-                <span key={item.id} role="listitem" className={styles.saved}>
-                  <button
-                    type="button"
-                    className={styles.preset}
-                    onClick={() => {
-                      if (item.value.kind !== 'text') return;
-                      setText(item.value.text);
-                      void start(item.value.text).then(() => setCurrent(0));
-                    }}
-                  >
-                    <span>{item.name}</span>
-                  </button>
-                  <IconButton
-                    label={`Delete ${item.name}`}
-                    size="sm"
-                    onClick={() => remove(item.id)}
-                  >
-                    <X size={12} strokeWidth={2} />
-                  </IconButton>
-                </span>
-              ))}
-            </div>
-          ) : null}
-          <textarea
-            className={own.text}
-            value={text}
-            rows={3}
-            spellCheck={false}
-            aria-label="Text"
-            onChange={(event) => setText(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-                event.preventDefault();
-                void start(text).then(() => setCurrent(0));
-              }
-            }}
-          />
-          <div className={styles.inputActions}>
-            <button
-              type="button"
-              className={styles.primary}
-              disabled={!canRun || running || !text.trim()}
-              onClick={() =>
-                void start(text).then(() => {
-                  setCurrent(0);
-                  setPlaying(true);
-                })
-              }
-            >
-              <Play size={13} strokeWidth={2} />
-              {running ? 'Running…' : 'Run'}
-            </button>
-            <form
-              className={styles.saveForm}
-              onSubmit={(event) => {
-                event.preventDefault();
-                const label = name.trim();
-                if (!label || !text.trim()) return;
-                save('lm-text', label, { kind: 'text', text });
-                setName('');
-                notify(`Saved “${label}”`);
-              }}
-            >
-              <input
-                className={styles.textField}
-                value={name}
-                placeholder="Name this input"
-                aria-label="Name for the saved input"
-                onChange={(event) => setName(event.target.value)}
-              />
-              <IconButton label="Save this input" size="sm" type="submit" disabled={!name.trim()}>
-                <Save size={14} strokeWidth={1.8} />
-              </IconButton>
-            </form>
-          </div>
+    <div className={`${overlay.card} ${own.panel}`} aria-live="polite">
+      {!trace ? (
+        <div className={own.empty}>
+          <h3>Run a text through {layers} layers</h3>
+          <p className={styles.muted}>
+            The tokens appear where the model reads them. Run the text to follow it through the
+            model one step at a time: the embedding, every layer, and the token it predicts next.
+          </p>
           {!canRun ? (
             <p className={styles.muted}>
               {info ? 'This model has no weights or tokenizer to run.' : 'Reading the model…'}
             </p>
-          ) : !trace && !running ? (
+          ) : running ? (
+            <p className={styles.muted}>Running…</p>
+          ) : (
             <p className={styles.muted}>
               Running loads the model
               {weightBytes ? ` (${formatBytes(weightBytes)} of weights)` : ''} into memory
               {config ? ' as an untrained copy with your edited settings' : ''}.
             </p>
-          ) : null}
-          {run.error ? (
+          )}
+          {pass.error ? (
             <div className={own.problem}>
-              <p className={styles.muted}>{run.error}</p>
-              <InstallButton packages={run.missingPackages} onInstalled={() => void start(text)} />
+              <p className={styles.error}>{pass.error}</p>
+              <InstallButton
+                packages={pass.missingPackages}
+                onInstalled={() => void pass.start(pass.text)}
+              />
             </div>
           ) : null}
-        </section>
-
-        <div className={styles.player} role="toolbar" aria-label="Pass controls">
-          <IconButton label="Back to the tokens" size="sm" disabled={!trace} onClick={() => go(0)}>
-            <SkipBack size={14} strokeWidth={1.8} />
-          </IconButton>
-          <IconButton
-            label="Previous step (Up arrow)"
-            size="sm"
-            disabled={!trace || index === 0}
-            onClick={() => {
-              setPlaying(false);
-              go(index - 1);
-            }}
-          >
-            <ChevronUp size={16} strokeWidth={1.8} />
-          </IconButton>
-          <button
-            type="button"
-            className={styles.playButton}
-            disabled={!trace}
-            aria-label={playing ? 'Pause (Space)' : 'Play (Space)'}
-            title={playing ? 'Pause (Space)' : 'Play (Space)'}
-            onClick={() => {
-              if (!playing && index === last) setCurrent(0);
-              setPlaying((value) => !value);
-              setInside((state) => ({ ...state, open: false }));
-            }}
-          >
-            {playing ? <Pause size={16} strokeWidth={2} /> : <Play size={16} strokeWidth={2} />}
-          </button>
-          <IconButton
-            label="Next step (Down arrow)"
-            size="sm"
-            disabled={!trace || index === last}
-            onClick={() => {
-              setPlaying(false);
-              go(index + 1);
-            }}
-          >
-            <ChevronDown size={16} strokeWidth={1.8} />
-          </IconButton>
-          <IconButton
-            label={loop ? 'Stop after one pass' : 'Keep looping'}
-            size="sm"
-            active={loop}
-            onClick={() => setLoop((value) => !value)}
-          >
-            <Repeat size={14} strokeWidth={1.8} />
-          </IconButton>
-          {trace?.next ? (
-            <IconButton
-              label={
-                writing ? 'Stop writing' : 'Keep writing: add the predicted token after each pass'
-              }
-              size="sm"
-              active={writing}
-              onClick={() => {
-                setWriting((value) => !value);
-                setLoop(true);
-                setPlaying(true);
-              }}
-            >
-              <PenLine size={14} strokeWidth={1.8} />
-            </IconButton>
-          ) : null}
-          <label className={styles.speed}>
-            <span className={styles.visuallyHidden}>Speed</span>
-            <select
-              value={speed}
-              onChange={(event) => setSpeed(Number(event.target.value) as (typeof SPEEDS)[number])}
-            >
-              {SPEEDS.map((option) => (
-                <option key={option} value={option}>
-                  {option}×
-                </option>
-              ))}
-            </select>
-          </label>
-          <span className={styles.counter}>{trace ? `${index + 1} / ${steps.length}` : ''}</span>
         </div>
-
-        <ol ref={list} className={styles.steps} aria-label="Steps">
-          {steps.map((entry, at) => (
-            <li key={at}>
-              <button
-                type="button"
-                className={styles.stepItem}
-                aria-current={at === index ? 'step' : undefined}
-                data-passed={at < index || undefined}
-                data-playing={(playing && at === index) || undefined}
-                onClick={() => {
-                  setPlaying(false);
-                  if (at === index) setInside((state) => ({ ...state, open: !state.open }));
-                  else go(at);
-                }}
-              >
-                <StepThumb trace={trace!} step={entry} />
-                <span className={styles.stepText}>
-                  <span className={styles.stepTitle}>{stepTitle(entry)}</span>
-                  <span className={styles.stepShape}>{stepCaption(trace!, entry, ablations)}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ol>
-        {trace ? (
-          <p className={styles.weightsNote}>
-            {trace.untrained
-              ? 'Untrained: the edited settings run with fresh random weights, so the predictions are noise until it is trained.'
-              : `Trained weights from the checkpoint, run in ${trace.dtype} on ${trace.device}.`}{' '}
-            The pass took {trace.elapsedMs.toLocaleString('en-US')} ms.
-          </p>
-        ) : null}
-      </aside>
-
-      <section className={styles.passMain} aria-live="polite">
-        {!trace ? (
-          <div className={own.empty}>
-            <h3>Run a text to see it pass through {spec.layers} layers</h3>
-            <p className={styles.muted}>
-              Each step shows what one part of the model does to the text: the tokens it reads, the
-              vectors they become, how every layer changes them, and the token it predicts next.
-            </p>
-          </div>
-        ) : step && inside.open ? (
-          <StepInsideView
-            trace={trace}
-            step={step}
-            headDim={spec.headDim}
-            head={inside.head}
-            ablations={ablations}
-            onHead={(head) => setInside({ open: true, head })}
-            onToggleHead={onToggleHead}
-            onBack={() => setInside((state) => ({ ...state, open: false }))}
-          />
-        ) : step ? (
-          <StepOverview
-            trace={trace}
-            step={step}
-            index={index}
-            total={steps.length}
-            ablations={ablations}
-            onInside={(head) => {
-              setPlaying(false);
-              setInside({ open: true, head: head ?? 0 });
-            }}
-          />
-        ) : null}
-      </section>
+      ) : step && inside.open ? (
+        <StepInsideView
+          trace={trace}
+          step={step}
+          headDim={headDim}
+          head={inside.head}
+          ablations={ablations}
+          onHead={(head) => pass.setInside({ open: true, head })}
+          onToggleHead={onToggleHead}
+          onBack={() => pass.setInside({ ...inside, open: false })}
+        />
+      ) : step ? (
+        <StepOverview
+          trace={trace}
+          step={step}
+          index={index}
+          total={steps.length}
+          ablations={ablations}
+          onInside={(head) => {
+            pass.setPlaying(false);
+            pass.setInside({ open: true, head: head ?? 0 });
+          }}
+        />
+      ) : null}
+      {pass.error && trace ? <p className={styles.error}>{pass.error}</p> : null}
     </div>
+  );
+}
+
+/** The pass drawn over the 3D view: input and controls on top, steps left, the step right. */
+export function TransformerPassOverlay({
+  pass,
+  layers,
+  headDim,
+  ablations,
+  onToggleHead,
+}: {
+  pass: TransformerPassState;
+  layers: number;
+  headDim: number;
+  ablations: TransformerAblations;
+  onToggleHead(layer: number, head: number): void;
+}): ReactNode {
+  return (
+    <PassLayout
+      wide={pass.inside.open}
+      leftWidth={210}
+      top={<PassBar pass={pass} />}
+      left={<StepRail pass={pass} ablations={ablations} />}
+      right={
+        <StepPanel
+          pass={pass}
+          layers={layers}
+          headDim={headDim}
+          ablations={ablations}
+          onToggleHead={onToggleHead}
+        />
+      }
+    />
   );
 }
 

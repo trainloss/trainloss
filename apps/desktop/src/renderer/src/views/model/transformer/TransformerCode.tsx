@@ -3,7 +3,6 @@ import {
   transformerNotebookJson,
   type TransformerCodePlan,
 } from '@trainloss/models';
-import { Copy, FileCode2, FolderOpen } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ModelInfo } from '@shared/models';
 import { errorMessage, invoke } from '../../../lib/bridge';
@@ -11,7 +10,7 @@ import type { TransformerAblations } from '../../../state/model-edits';
 import { useEditors } from '../../../state/editors';
 import { notify } from '../../../state/notifications';
 import { useWorkspace } from '../../../state/workspace';
-import styles from '../network/Code.module.css';
+import { ExportActions } from '../ExportActions';
 import { engineSource } from '../weights';
 
 function slugOf(text: string): string {
@@ -36,8 +35,8 @@ interface Props {
   ablationLines: string[];
 }
 
-/** A transformer as Hugging Face code, with the edits and ablations from the Edit tab. */
-export function TransformerCode({
+/** A transformer as Hugging Face code, with the panel's changes and ablations. */
+export function TransformerExport({
   info,
   title,
   repo,
@@ -102,124 +101,33 @@ export function TransformerCode({
     }
   };
 
+  const edited = Object.keys(overrides).length > 0;
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <div>
-          <h2>Code</h2>
-          <p>
-            Hugging Face Transformers code for the model as the Edit tab has it: the checkpoint, or
-            an untrained copy with your settings, with the same skipped layers and silenced heads,
-            run on the text from the Pass tab.
-          </p>
-        </div>
-        <div className={styles.actions}>
-          <button
-            type="button"
-            className={styles.secondary}
-            disabled={!code}
-            onClick={() =>
-              invoke('clipboard:write', code).then(
-                () => notify('Copied the code'),
-                (error: unknown) => notify(errorMessage(error), 'error'),
-              )
-            }
-          >
-            <Copy size={14} strokeWidth={1.8} />
-            Copy code
-          </button>
-          {workspace ? (
-            <button
-              type="button"
-              className={styles.primary}
-              disabled={!plan || writing}
-              onClick={() => void createNotebook()}
-            >
-              <FileCode2 size={14} strokeWidth={1.8} />
-              {writing ? 'Creating…' : 'Create notebook'}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={styles.primary}
-              onClick={() =>
-                useWorkspace
-                  .getState()
-                  .open()
-                  .catch((error: unknown) => notify(errorMessage(error), 'error'))
-              }
-            >
-              <FolderOpen size={14} strokeWidth={1.8} />
-              Open a folder for notebooks
-            </button>
-          )}
-        </div>
-      </header>
-
-      <section className={styles.facts}>
-        <div>
-          <span>Loads</span>
-          <strong>{reference ?? 'Reading the model…'}</strong>
-        </div>
-        <div>
-          <span>Weights</span>
-          <strong>{Object.keys(overrides).length ? 'Untrained' : 'Checkpoint'}</strong>
-        </div>
-        <div>
-          <span>Changes</span>
-          <strong>{changes.length}</strong>
-        </div>
-        <div>
-          <span>Ablations</span>
-          <strong>{ablationLines.length}</strong>
-        </div>
-      </section>
-
-      <section className={styles.notebook}>
-        <h3>The notebook</h3>
-        <ol>
-          <li>
-            {Object.keys(overrides).length
-              ? 'Builds the model from the checkpoint’s configuration with your changed settings, untrained.'
-              : 'Loads the checkpoint and its tokenizer.'}
-          </li>
-          {ablationLines.length ? (
-            <li>Adds hooks that skip layers and switch off heads, as in the app.</li>
-          ) : null}
-          <li>Runs the text from the Pass tab and prints the most likely next tokens.</li>
-          {causal ? <li>Writes on from the text, one token at a time.</li> : null}
-          {causal ? (
-            <li>
-              A training loop over train.txt (saved next to it with the Pass text; put your own
-              lines in).
-            </li>
-          ) : null}
-        </ol>
-        {workspace ? (
-          <p className={styles.where}>
-            Saved to notebooks/{slugOf(title)} in {workspace.name}, and opened in a tab.
-          </p>
-        ) : null}
-      </section>
-
-      {changes.length || ablationLines.length ? (
-        <ul className={styles.changes}>
-          {changes.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-          {ablationLines.map((line) => (
-            <li key={line} data-ablation>
-              {line}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-
-      {code ? (
-        <pre className={styles.code}>
-          <code>{code}</code>
-        </pre>
-      ) : null}
-    </div>
+    <ExportActions
+      code={code || null}
+      error={null}
+      writing={writing}
+      onNotebook={() => void createNotebook()}
+      rows={[
+        ['Loads', reference ?? 'Reading the model…'],
+        ['Weights', edited ? 'Untrained' : 'Checkpoint'],
+      ]}
+      notebook={[
+        edited
+          ? 'Builds the model from the checkpoint’s configuration with your changed settings, untrained.'
+          : 'Loads the checkpoint and its tokenizer.',
+        ...(ablationLines.length
+          ? ['Adds hooks that skip layers and switch off heads, as in the app.']
+          : []),
+        'Runs the text from the pass and prints the most likely next tokens.',
+        ...(causal
+          ? [
+              'Writes on from the text, one token at a time.',
+              'A training loop over train.txt, saved next to it with the pass’s text; put your own lines in.',
+            ]
+          : []),
+      ]}
+      where={workspace ? `notebooks/${slugOf(title)} in ${workspace.name}` : null}
+    />
   );
 }

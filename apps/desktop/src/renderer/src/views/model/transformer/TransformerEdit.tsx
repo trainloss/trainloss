@@ -4,10 +4,11 @@ import {
   type ArchitectureSpec,
   type ModelConfig,
 } from '@trainloss/models';
-import { RotateCcw } from 'lucide-react';
+import { ChevronDown, ChevronRight, RotateCcw } from 'lucide-react';
+import { useState } from 'react';
 import type { TransformerAblations } from '../../../state/model-edits';
 import { count } from '../describe';
-import styles from '../network/Network.module.css';
+import inspector from '../ModelEditor.module.css';
 import own from './Transformer.module.css';
 
 interface Field {
@@ -136,6 +137,20 @@ export function configProblems(config: ModelConfig): {
   return { spec, problems };
 }
 
+/** Upper limits that keep a typo from building a model the view cannot draw. */
+const LIMITS: Record<string, number> = {
+  num_hidden_layers: 256,
+  n_layer: 256,
+  num_layers: 256,
+  num_attention_heads: 256,
+  n_head: 256,
+  encoder_attention_heads: 256,
+  num_key_value_heads: 256,
+  hidden_size: 16_384,
+  n_embd: 16_384,
+  d_model: 16_384,
+};
+
 interface Props {
   config: ModelConfig;
   overrides: Record<string, unknown>;
@@ -145,8 +160,12 @@ interface Props {
   onReset(): void;
 }
 
-/** A transformer's settings to change, and layers and heads to switch off. */
-export function TransformerEdit({
+/**
+ * A transformer's settings, each one editable: the 3D view rebuilds from them as they
+ * change, and the pass and the exported code use them. Below them, layers and heads to
+ * switch off.
+ */
+export function ArchitectureSettings({
   config,
   overrides,
   ablations,
@@ -154,10 +173,11 @@ export function TransformerEdit({
   onAblations,
   onReset,
 }: Props) {
+  const [showAblations, setShowAblations] = useState(false);
   const edited = { ...config, ...overrides };
   const original = specFromConfig(config);
   const { spec, problems } = configProblems(edited);
-  const shown = spec ?? original;
+  const shown = spec && !problems.length ? spec : original;
   const changes = describeConfigChanges(config, overrides);
   const ablationLines = describeTransformerAblations(ablations);
   const before = countParameters(original).total;
@@ -170,193 +190,192 @@ export function TransformerEdit({
     onOverrides(next);
   };
 
-  const toggleSkip = (layer: number) =>
-    onAblations({
-      ...ablations,
-      skip: ablations.skip.includes(layer)
-        ? ablations.skip.filter((entry) => entry !== layer)
-        : [...ablations.skip, layer],
-    });
+  const toggleSkip = (layer: number) => onAblations(toggledSkip(ablations, layer));
 
-  const toggleHead = (layer: number, head: number) => {
-    const current = ablations.heads[String(layer)] ?? [];
-    const next = current.includes(head)
-      ? current.filter((entry) => entry !== head)
-      : [...current, head].sort((a, b) => a - b);
-    const heads = { ...ablations.heads };
-    if (next.length) heads[String(layer)] = next;
-    else delete heads[String(layer)];
-    onAblations({ ...ablations, heads });
-  };
+  const toggleHead = (layer: number, head: number) =>
+    onAblations(toggledHead(ablations, layer, head));
 
   return (
-    <div className={styles.page}>
-      <header className={styles.pageHeader}>
-        <div>
-          <h2>Edit and ablate</h2>
-          <p className={styles.muted}>
-            Change a setting to build a variant: the Structure, Pass and Code tabs follow. The
-            checkpoint’s weights only fit its own shapes, so a changed model runs untrained.
-            Ablations switch parts of the model off, on the trained checkpoint while no setting is
-            changed.
-          </p>
-        </div>
+    <section className={inspector.section} aria-label="Architecture">
+      <div className={inspector.headingRow}>
+        <h3 className={inspector.heading}>Architecture</h3>
         <button
           type="button"
-          className={styles.toggle}
+          className={inspector.secondary}
           disabled={!changes.length && !ablationLines.length}
+          title="Back to the checkpoint’s settings, with nothing switched off"
           onClick={onReset}
         >
           <RotateCcw size={13} strokeWidth={1.8} />
-          Back to the checkpoint
+          Reset
         </button>
-      </header>
-
-      <section className={styles.summary}>
-        <dl className={styles.stats}>
-          <div>
-            <dt>Parameters</dt>
-            <dd>
-              {count(before)}
-              {after !== null && after !== before ? ` → ${count(after)}` : ''}
-            </dd>
-          </div>
-          <div>
-            <dt>Weights</dt>
-            <dd>{changes.length ? 'Untrained' : 'Trained checkpoint'}</dd>
-          </div>
-          <div>
-            <dt>Ablations</dt>
-            <dd>{ablationLines.length}</dd>
-          </div>
-        </dl>
-        {problems.map((problem) => (
-          <p key={problem} className={styles.error}>
-            {problem}
-          </p>
-        ))}
-        {changes.length || ablationLines.length ? (
-          <ul className={styles.changes}>
-            {changes.map((line) => (
-              <li key={line}>{line}</li>
-            ))}
-            {ablationLines.map((line) => (
-              <li key={line} data-ablation>
-                {line}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </section>
-
-      <table className={own.configTable}>
-        <thead>
-          <tr>
-            <th scope="col">Setting</th>
-            <th scope="col">Checkpoint</th>
-            <th scope="col">This model</th>
-          </tr>
-        </thead>
-        <tbody>
-          {FIELDS.map((field) => {
-            const key = fieldKey(config, field);
-            if (!key) return null;
-            const value = edited[key];
-            const changed = key in overrides;
-            return (
-              <tr key={key}>
-                <th scope="row">
-                  <span className={changed ? own.changed : undefined}>{field.label}</span>{' '}
-                  <code>{key}</code>
-                </th>
-                <td className={styles.mono}>{show(config[key], field.fallback)}</td>
-                <td>
-                  {field.kind === 'boolean' ? (
-                    <input
-                      type="checkbox"
-                      aria-label={field.label}
-                      checked={Boolean(value)}
-                      onChange={(event) => set(key, event.target.checked)}
-                    />
-                  ) : field.kind === 'choice' ? (
-                    <select
-                      className={styles.selectField}
-                      aria-label={field.label}
-                      value={typeof value === 'string' ? value : ''}
-                      onChange={(event) => set(key, event.target.value)}
-                    >
-                      {[
-                        ...new Set([
-                          ...(field.options ?? []),
-                          ...(typeof value === 'string' ? [value] : []),
-                        ]),
-                      ].map((option) => (
-                        <option key={option} value={option}>
-                          {option}
-                        </option>
-                      ))}
-                    </select>
-                  ) : (
-                    <input
-                      type="number"
-                      className={styles.numberField}
-                      aria-label={field.label}
-                      min={key === 'rope_theta' ? 1 : 1}
-                      placeholder={field.fallback}
-                      value={typeof value === 'number' ? value : ''}
-                      onChange={(event) => {
-                        const text = event.target.value;
-                        if (text === '') set(key, config[key] ?? null);
-                        else set(key, Math.max(1, Math.round(Number(text))));
-                      }}
-                    />
-                  )}
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-
-      <h3 className={styles.layerHeading}>Layers and heads</h3>
-      <p className={styles.muted} style={{ marginBottom: 12 }}>
-        Skip a layer to pass its input straight through, or click heads to switch them off. Their
-        outputs are set to zero before the attention output projection.
-      </p>
-      <div className={own.layerGrid}>
-        {Array.from({ length: shown.layers }, (_, layer) => {
-          const skipped = ablations.skip.includes(layer);
-          const off = ablations.heads[String(layer)] ?? [];
+      </div>
+      <div className={inspector.fields}>
+        {FIELDS.map((field) => {
+          const key = fieldKey(config, field);
+          if (!key) return null;
+          const value = edited[key];
           return (
-            <div key={layer} className={own.layerCard} data-skipped={skipped || undefined}>
-              <header>
-                <span>Layer {layer + 1}</span>
-                <label className={styles.check}>
-                  <input type="checkbox" checked={skipped} onChange={() => toggleSkip(layer)} />
-                  Skip
-                </label>
-              </header>
-              <div className={own.heads} role="group" aria-label={`Heads of layer ${layer + 1}`}>
-                {Array.from({ length: shown.heads }, (_, head) => (
-                  <button
-                    key={head}
-                    type="button"
-                    aria-pressed={off.includes(head)}
-                    title={
-                      off.includes(head)
-                        ? `Switch head ${head + 1} back on`
-                        : `Switch head ${head + 1} off`
-                    }
-                    onClick={() => toggleHead(layer, head)}
-                  >
-                    {head + 1}
-                  </button>
-                ))}
-              </div>
-            </div>
+            <label
+              key={key}
+              className={inspector.field}
+              data-changed={key in overrides || undefined}
+            >
+              <span title={`${key}, ${show(config[key], field.fallback)} in the checkpoint`}>
+                {field.label}
+              </span>
+              {field.kind === 'boolean' ? (
+                <input
+                  type="checkbox"
+                  checked={Boolean(value)}
+                  onChange={(event) => set(key, event.target.checked)}
+                />
+              ) : field.kind === 'choice' ? (
+                <select
+                  value={typeof value === 'string' ? value : ''}
+                  onChange={(event) => set(key, event.target.value)}
+                >
+                  {[
+                    ...new Set([
+                      ...(field.options ?? []),
+                      ...(typeof value === 'string' ? [value] : []),
+                    ]),
+                  ].map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  type="number"
+                  min={1}
+                  max={LIMITS[key]}
+                  placeholder={field.fallback}
+                  value={typeof value === 'number' ? value : ''}
+                  onChange={(event) => {
+                    const text = event.target.value;
+                    if (text === '') set(key, config[key] ?? null);
+                    else
+                      set(
+                        key,
+                        Math.min(LIMITS[key] ?? Infinity, Math.max(1, Math.round(Number(text)))),
+                      );
+                  }}
+                />
+              )}
+            </label>
           );
         })}
       </div>
-    </div>
+      {problems.map((problem) => (
+        <p key={problem} className={inspector.error}>
+          {problem}
+        </p>
+      ))}
+      <p className={inspector.note}>
+        {changes.length
+          ? `A changed model runs untrained: the checkpoint’s weights only fit its own shapes. Parameters: ${count(before)} → ${after === null ? '—' : count(after)}.`
+          : 'Change a value to rebuild the model. The pass and the exported code follow.'}
+      </p>
+      {changes.length || ablationLines.length ? (
+        <ul className={inspector.changeList}>
+          {changes.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+          {ablationLines.map((line) => (
+            <li key={line} data-ablation>
+              {line}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <button
+        type="button"
+        className={inspector.disclosure}
+        aria-expanded={showAblations}
+        onClick={() => setShowAblations((value) => !value)}
+      >
+        {showAblations ? (
+          <ChevronDown size={13} strokeWidth={1.8} />
+        ) : (
+          <ChevronRight size={13} strokeWidth={1.8} />
+        )}
+        Switch off layers and heads
+      </button>
+      {showAblations ? (
+        <>
+          <p className={inspector.note}>
+            A skipped layer passes its input straight through. A head switched off adds nothing: its
+            output is set to zero before the attention output projection. You can also select a head
+            in the view.
+          </p>
+          <div className={own.layerGrid}>
+            {Array.from({ length: shown.layers }, (_, layer) => {
+              const skipped = ablations.skip.includes(layer);
+              const off = ablations.heads[String(layer)] ?? [];
+              return (
+                <div key={layer} className={own.layerCard} data-skipped={skipped || undefined}>
+                  <header>
+                    <span>Layer {layer + 1}</span>
+                    <label className={own.skip}>
+                      <input type="checkbox" checked={skipped} onChange={() => toggleSkip(layer)} />
+                      Skip
+                    </label>
+                  </header>
+                  <div
+                    className={own.heads}
+                    role="group"
+                    aria-label={`Heads of layer ${layer + 1}`}
+                  >
+                    {Array.from({ length: shown.heads }, (_, head) => (
+                      <button
+                        key={head}
+                        type="button"
+                        aria-pressed={off.includes(head)}
+                        title={
+                          off.includes(head)
+                            ? `Switch head ${head + 1} back on`
+                            : `Switch head ${head + 1} off`
+                        }
+                        onClick={() => toggleHead(layer, head)}
+                      >
+                        {head + 1}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      ) : null}
+    </section>
   );
+}
+
+/** The ablations with one head switched off, or back on. */
+export function toggledHead(
+  ablations: TransformerAblations,
+  layer: number,
+  head: number,
+): TransformerAblations {
+  const current = ablations.heads[String(layer)] ?? [];
+  const next = current.includes(head)
+    ? current.filter((entry) => entry !== head)
+    : [...current, head].sort((a, b) => a - b);
+  const heads = { ...ablations.heads };
+  if (next.length) heads[String(layer)] = next;
+  else delete heads[String(layer)];
+  return { ...ablations, heads };
+}
+
+/** The ablations with one layer skipped, or back in. */
+export function toggledSkip(ablations: TransformerAblations, layer: number): TransformerAblations {
+  return {
+    ...ablations,
+    skip: ablations.skip.includes(layer)
+      ? ablations.skip.filter((entry) => entry !== layer)
+      : [...ablations.skip, layer],
+  };
 }

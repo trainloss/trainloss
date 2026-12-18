@@ -6,15 +6,17 @@ import {
   sameTarget,
   TokenStream,
   type ElementTarget,
+  type Insets,
   type TokenTile,
 } from '@trainloss/viz';
-import { Maximize, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Crosshair, Maximize, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ModelInfo } from '@shared/models';
 import { errorMessage } from '../../lib/bridge';
 import { missingPackagesOf } from '../../state/engine';
 import { IconButton } from '../../ui/IconButton';
 import styles from './ArchitectureCanvas.module.css';
+import { InsetsContext, ModeSwitch, type ViewMode } from './CanvasOverlay';
 import { targetName } from './describe';
 import { HEAD_METRICS } from './inference';
 import type { InferenceView } from './useInference';
@@ -22,7 +24,7 @@ import { hasWebGL2 } from './webgl';
 import { loadLayerWeights, type LayerWeights } from './weights';
 import './viz-labels.css';
 
-export type ViewMode = 'architecture' | 'weights' | 'tokenizer' | 'inference';
+export type { ViewMode } from './CanvasOverlay';
 
 export type WeightStatus =
   | { state: 'idle' }
@@ -33,6 +35,8 @@ export type WeightStatus =
 interface Props {
   spec: ArchitectureSpec;
   info: ModelInfo | null;
+  /** True when the settings are edited: the checkpoint's weights no longer fit. */
+  edited?: boolean;
   mode: ViewMode;
   weightStatus: WeightStatus;
   selected: ElementTarget | null;
@@ -46,17 +50,16 @@ interface Props {
   tokenVector: Float32Array | null;
   onSelectToken(index: number | null): void;
   inference: InferenceView | null;
-  /** False hides the view switcher, for pages that show one view only. */
-  showModes?: boolean;
+  /**
+   * Where a pass is, which lights that part and fades what it has not reached: -2 for the
+   * tokens, -1 for the embeddings, a layer, or the layer count for the output.
+   */
+  progress?: number | null;
+  /** Panels drawn over the view, such as a pass's controls. */
+  children?: ReactNode;
 }
 
 const CLICK_TOLERANCE = 4;
-const MODES: { id: ViewMode; label: string }[] = [
-  { id: 'architecture', label: 'Architecture' },
-  { id: 'weights', label: 'Weights' },
-  { id: 'tokenizer', label: 'Tokenizer' },
-  { id: 'inference', label: 'Inference' },
-];
 
 function Ramp({
   label,
@@ -84,6 +87,7 @@ function Ramp({
 export function ArchitectureCanvas({
   spec,
   info,
+  edited = false,
   mode,
   weightStatus,
   selected,
@@ -96,7 +100,8 @@ export function ArchitectureCanvas({
   tokenVector,
   onSelectToken,
   inference,
-  showModes = true,
+  progress = null,
+  children,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const hologram = useRef<Hologram | null>(null);
@@ -110,6 +115,8 @@ export function ArchitectureCanvas({
   }, [onSelectToken]);
   const [hover, setHover] = useState<{ target: ElementTarget; x: number; y: number } | null>(null);
   const [focusLayer, setFocusLayer] = useState<number | null>(null);
+  // During a pass the camera follows the step, unless the reader turns that off.
+  const [follow, setFollow] = useState(true);
   const [noWebGL] = useState(() => !hasWebGL2());
 
   useEffect(() => {
@@ -170,19 +177,39 @@ export function ArchitectureCanvas({
     };
   }, [spec]);
 
-  // The tokenizer view looks at the input end of the model, where tokens enter. The camera
-  // moves only when entering or leaving it, so Architecture and Weights share a view.
+  const setInsets = useCallback((insets: Insets | null) => {
+    hologram.current?.setInsets(insets ?? { top: 0, right: 0, bottom: 0, left: 0 });
+  }, []);
+
+  // The tokenizer view looks at the input end of the model, where tokens enter. A pass
+  // shows the tokens there too, in front of the whole model. The camera moves only when
+  // the view changes, so Architecture and Weights share a view.
   const tokenView = mode === 'tokenizer';
+  const passView = mode === 'pass';
   useEffect(() => {
     const scene = hologram.current;
     const stream = tokenStream.current;
     const current = model.current;
     if (!scene || !stream || !current) return;
-    stream.group.visible = tokenView;
+    stream.group.visible = tokenView || passView;
     current.showInputOnly(tokenView);
     if (tokenView) scene.fit(stream.bounds, true, stream.view);
+    else if (passView) scene.fitWith(current.group, stream.bounds);
     else scene.fitObject(current.group);
-  }, [tokenView, spec]);
+  }, [tokenView, passView, spec]);
+
+  // Following a pass: the tokens where the model reads them until it runs, then each part
+  // of the model as the pass reaches it, with two stages on either side for context.
+  const [tokenRows, setTokenRows] = useState(0);
+  useEffect(() => {
+    const scene = hologram.current;
+    const stream = tokenStream.current;
+    const current = model.current;
+    if (!scene || !stream || !current || !passView || !follow) return;
+    if (progress === null || progress <= -2) {
+      scene.fit(current.stagesBox(-1, 1).union(stream.bounds), true, stream.view);
+    } else scene.fit(current.stagesBox(progress - 2, progress + 2));
+  }, [passView, follow, progress, spec, tokenRows]);
 
   useEffect(() => {
     const stream = tokenStream.current;
@@ -193,6 +220,8 @@ export function ArchitectureCanvas({
     // Reframe when the text grows or shrinks by a row of tiles.
     if (mode === 'tokenizer' && stream.rows !== rows) {
       scene.fit(stream.bounds, true, stream.view);
+    } else if (mode === 'pass') {
+      setTokenRows(stream.rows);
     }
     scene.requestRender();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -218,7 +247,7 @@ export function ArchitectureCanvas({
     const current = model.current;
     const scene = hologram.current;
     if (!current || !scene) return;
-    if (mode !== 'weights' || !info) {
+    if (mode !== 'weights' || !info || edited) {
       current.clearWeights();
       scene.requestRender();
       onWeightStatus({ state: 'idle' });
@@ -264,14 +293,14 @@ export function ArchitectureCanvas({
     return () => {
       cancelled = true;
     };
-  }, [mode, info, spec, focusLayer, onWeightStatus, weightAttempt]);
+  }, [mode, info, edited, spec, focusLayer, onWeightStatus, weightAttempt]);
 
   // A trace colors heads by the chosen statistic, lights each layer by how far it moved
   // the residual stream, and notes what the lens predicts along the way.
   useEffect(() => {
     const current = model.current;
     if (!current) return;
-    const shown = mode === 'inference' ? inference : null;
+    const shown = mode === 'pass' ? inference : null;
     current.setHeadLevels(shown?.headLevels ?? null);
     current.setLayerLevels(shown?.layerLevels ?? null);
     current.setLayerNotes(shown?.notes ?? null);
@@ -280,9 +309,11 @@ export function ArchitectureCanvas({
 
   useEffect(() => {
     if (mode === 'tokenizer') model.current?.setEmphasis(null, null, null);
+    else if (mode === 'pass')
+      model.current?.setEmphasis(hover?.target ?? null, selected, null, progress);
     else model.current?.setEmphasis(hover?.target ?? null, selected, focusLayer);
     hologram.current?.requestRender();
-  }, [hover, selected, focusLayer, mode]);
+  }, [hover, selected, focusLayer, mode, progress, spec]);
 
   const pickAt = (clientX: number, clientY: number): ElementTarget | null => {
     const scene = hologram.current;
@@ -293,7 +324,7 @@ export function ArchitectureCanvas({
   };
 
   return (
-    <div className={styles.canvas}>
+    <div className={styles.canvas} data-mode={mode}>
       {noWebGL ? (
         <p className={styles.unavailable} role="alert">
           The 3D view needs WebGL 2, which this computer does not provide.
@@ -343,27 +374,36 @@ export function ArchitectureCanvas({
           {targetName(hover.target, spec)}
         </div>
       ) : null}
-      {showModes ? (
-        <div className={styles.modes} role="tablist" aria-label="View">
-          {MODES.map(({ id, label }) => (
-            <button
-              key={id}
-              type="button"
-              role="tab"
-              aria-selected={mode === id}
-              className={styles.mode}
-              disabled={
-                (id === 'weights' && !info?.tensors.length) ||
-                (id === 'tokenizer' && !info?.hasTokenizer) ||
-                (id === 'inference' && !(info?.tensors.length && info.hasTokenizer))
-              }
-              onClick={() => onModeChange(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      ) : null}
+      <ModeSwitch
+        mode={mode}
+        onMode={onModeChange}
+        modes={[
+          { id: 'architecture', label: 'Architecture' },
+          {
+            id: 'weights',
+            label: 'Weights',
+            unavailable: !info?.tensors.length
+              ? 'The weights are not available'
+              : edited
+                ? 'The weights fit the checkpoint’s settings; reset the architecture to see them'
+                : null,
+          },
+          {
+            id: 'tokenizer',
+            label: 'Tokenizer',
+            unavailable: info?.hasTokenizer ? null : 'The model has no tokenizer',
+          },
+          {
+            id: 'pass',
+            label: 'Pass',
+            unavailable:
+              info?.tensors.length && info.hasTokenizer
+                ? null
+                : 'A pass needs the weights and the tokenizer',
+          },
+        ]}
+      />
+      <InsetsContext.Provider value={setInsets}>{children}</InsetsContext.Provider>
       <div className={styles.toolbar}>
         {mode === 'tokenizer' && tokens && tokens.length > MAX_TOKEN_TILES ? (
           <span className={styles.progress}>
@@ -375,7 +415,7 @@ export function ArchitectureCanvas({
             {weightStatus.loaded} of {weightStatus.total} layers read
           </span>
         ) : null}
-        {focusLayer !== null && mode !== 'tokenizer' ? (
+        {focusLayer !== null && mode !== 'tokenizer' && mode !== 'pass' ? (
           <span className={styles.focus}>
             Layer {focusLayer + 1}
             <IconButton
@@ -391,8 +431,31 @@ export function ArchitectureCanvas({
             </IconButton>
           </span>
         ) : null}
+        {passView && !noWebGL ? (
+          <IconButton
+            label={follow ? 'Stop following the pass' : 'Follow the pass with the camera'}
+            size="sm"
+            active={follow}
+            aria-pressed={follow}
+            onClick={() => setFollow((value) => !value)}
+          >
+            <Crosshair size={13} strokeWidth={1.8} />
+          </IconButton>
+        ) : null}
         {noWebGL ? null : (
-          <IconButton label="Fit to view" size="sm" onClick={() => fitAll()}>
+          <IconButton
+            label="Fit to view"
+            size="sm"
+            onClick={() => {
+              setFollow(false);
+              const scene = hologram.current;
+              const stream = tokenStream.current;
+              const current = model.current;
+              if (passView && scene && stream && current)
+                scene.fitWith(current.group, stream.bounds);
+              else fitAll();
+            }}
+          >
             <Maximize size={13} strokeWidth={1.8} />
           </IconButton>
         )}
@@ -403,7 +466,7 @@ export function ArchitectureCanvas({
           <Ramp label="MLP unit weight norm" tone="mlp" low="Low" high="High" />
         </div>
       ) : null}
-      {mode === 'inference' && inference && !noWebGL ? (
+      {mode === 'pass' && inference && !noWebGL ? (
         <div className={styles.legend} aria-label="Color scale">
           <Ramp
             label={HEAD_METRICS.find((entry) => entry.id === inference.metric)?.scale ?? ''}

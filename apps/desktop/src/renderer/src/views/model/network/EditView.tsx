@@ -1,9 +1,6 @@
 import {
   analyzeNetwork,
-  describeAblations,
-  describeChanges,
   EDITABLE_FIELDS,
-  formatShape,
   insertLayer,
   INSERT_KINDS,
   patchLayer,
@@ -16,12 +13,9 @@ import {
   type NetworkSpec,
   type PlannedStep,
 } from '@trainloss/models';
-import { Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useDraft } from '../../../lib/useDraft';
-import { count } from '../../../lib/format';
-import { IconButton } from '../../../ui/IconButton';
-import { layerKind } from '../network-describe';
 import styles from './Network.module.css';
 
 const ACTIVATIONS = [
@@ -112,7 +106,7 @@ export function formatUnits(units: readonly number[]): string {
   return parts.join(', ');
 }
 
-function Field({
+export function Field({
   layer,
   field,
   onPatch,
@@ -236,7 +230,7 @@ export function skippable(
   return Boolean(entry.input && entry.input.join() === entry.output.join() && !entry.sequence);
 }
 
-function UnitsField({
+export function UnitsField({
   units,
   limit,
   label,
@@ -265,44 +259,52 @@ function UnitsField({
 }
 
 interface Props {
-  original: NetworkSpec;
   spec: NetworkSpec;
+  analysis: NetworkAnalysis;
+  /** The layer to edit, by index in the spec. */
+  index: number;
   ablations: Ablations;
   onSpec(spec: NetworkSpec): void;
   onAblations(ablations: Ablations): void;
-  onReset(): void;
-  /** Says what changes for the model's weights when layers change. */
-  weightsNote: string;
+  /** Called after the layer is removed, so the selection can go. */
+  onRemoved(): void;
 }
 
-/** The network's settings, to change, ablate and compare with the published design. */
-export function EditView({
-  original,
+/**
+ * One layer's settings, to change; its units or the whole layer, to switch off; and
+ * layers to add after it or to remove. A change that no longer fits the shapes stays a
+ * draft until it does.
+ */
+export function LayerSettings({
   spec,
+  analysis,
+  index,
   ablations,
   onSpec,
   onAblations,
-  onReset,
-  weightsNote,
+  onRemoved,
 }: Props) {
   const [draft, setDraft] = useDraft(spec);
-  const [insertAt, setInsertAt] = useState<number | null>(null);
-
-  const checked = useMemo(() => {
+  const [adding, setAdding] = useState(false);
+  const problem = useMemo(() => {
     try {
-      return { analysis: analyzeNetwork(draft), error: null };
+      analyzeNetwork(draft);
+      return null;
     } catch (error) {
-      return { analysis: null, error: error instanceof Error ? error.message : String(error) };
+      return error instanceof Error ? error.message : String(error);
     }
   }, [draft]);
-  const baseline = useMemo(() => analyzeNetwork(original), [original]);
-  const changes = useMemo(() => describeChanges(original, draft), [original, draft]);
-  const analysis = checked.analysis;
-  const plan = useMemo(() => (analysis ? planPass(draft) : []), [analysis, draft]);
-  const headSteps = new Set(
-    plan.filter((step) => draft.layers[step.layer]!.kind === 'transformer').map((step) => step.id),
-  );
-  const ablationLines = describeAblations(ablations, headSteps);
+  const plan = useMemo(() => planPass(spec), [spec]);
+  const layer = draft.layers[index];
+  const entry = analysis.layers[index];
+  if (!layer) return null;
+  const fields = EDITABLE_FIELDS[layer.kind];
+  const steps = plan.filter((step) => step.layer === index);
+  const units = entry
+    ? layer.kind === 'transformer'
+      ? layer.heads
+      : ((entry.sequence ? entry.output[entry.output.length - 1] : entry.output[0]) ?? 0)
+    : 0;
 
   const apply = (next: NetworkSpec) => {
     setDraft(next);
@@ -321,210 +323,110 @@ export function EditView({
     onAblations({ ...ablations, skipped });
   };
 
-  const setSilenced = (id: string, units: number[]) => {
+  const setSilenced = (id: string, next: number[]) => {
     const silenced = { ...ablations.silenced };
-    if (units.length) silenced[id] = units;
+    if (next.length) silenced[id] = next;
     else delete silenced[id];
     onAblations({ ...ablations, silenced });
   };
 
   return (
-    <div className={styles.page}>
-      <header className={styles.pageHeader}>
-        <div>
-          <h2>Edit and ablate</h2>
-          <p className={styles.muted}>
-            Change layer settings to build a variant, or switch parts off to see what they
-            contribute. The Structure, Pass, Weights and Code tabs all use these settings.{' '}
-            {weightsNote}
-          </p>
+    <div className={styles.layerSettings}>
+      {fields.length ? (
+        <div className={styles.layerFields}>
+          {fields.map((field) => (
+            <label key={field.key} className={styles.layerField}>
+              <span>{field.label}</span>
+              <Field
+                layer={layer}
+                field={field}
+                onPatch={(patch) => apply(patchLayer(draft, index, patch))}
+              />
+            </label>
+          ))}
         </div>
-        <button
-          type="button"
-          className={styles.toggle}
-          disabled={!changes.length && !ablationLines.length}
-          onClick={() => {
-            setDraft(original);
-            onReset();
-          }}
-        >
-          <RotateCcw size={13} strokeWidth={1.8} />
-          Back to the published design
-        </button>
-      </header>
-
-      <section className={styles.summary}>
-        <dl className={styles.stats}>
-          <div>
-            <dt>Parameters</dt>
-            <dd>
-              {count(baseline.total)}
-              {analysis && analysis.total !== baseline.total ? ` → ${count(analysis.total)}` : ''}
-            </dd>
+      ) : (
+        <p className={styles.muted}>This layer has no settings to change.</p>
+      )}
+      {problem ? <p className={styles.error}>{problem}. Fix it to use this version.</p> : null}
+      {steps.map((step) => {
+        const canSkip = skippable(spec, analysis, step);
+        const canSilence = silenceable(spec, step);
+        if (!canSkip && !canSilence) return null;
+        return (
+          <div key={step.id} className={styles.ablation}>
+            {steps.length > 1 ? <span className={styles.part}>{step.part! + 1}</span> : null}
+            {canSkip ? (
+              <label className={styles.check}>
+                <input
+                  type="checkbox"
+                  checked={ablations.skipped.includes(step.id)}
+                  onChange={() => toggleSkip(step.id)}
+                />
+                Skip
+              </label>
+            ) : null}
+            {canSilence ? <span className={styles.muted}>Switch off</span> : null}
+            {canSilence ? (
+              <UnitsField
+                units={ablations.silenced[step.id] ?? []}
+                limit={units}
+                label={
+                  layer.kind === 'transformer'
+                    ? 'Heads'
+                    : entry?.output.length === 3
+                      ? 'Maps'
+                      : 'Units'
+                }
+                onChange={(next) => setSilenced(step.id, next)}
+              />
+            ) : null}
           </div>
-          <div>
-            <dt>Layer changes</dt>
-            <dd>{changes.length}</dd>
-          </div>
-          <div>
-            <dt>Ablations</dt>
-            <dd>{ablationLines.length}</dd>
-          </div>
-        </dl>
-        {checked.error ? (
-          <p className={styles.error}>{checked.error}. Fix it to use this version.</p>
-        ) : null}
-        {changes.length || ablationLines.length ? (
-          <ul className={styles.changes}>
-            {changes.map((change) => (
-              <li key={change}>{change}</li>
+        );
+      })}
+      <div className={styles.rowActions}>
+        {adding ? (
+          <select
+            className={styles.selectField}
+            aria-label="Layer to add"
+            autoFocus
+            defaultValue=""
+            onBlur={() => setAdding(false)}
+            onChange={(event) => {
+              const kind = event.target.value as InsertKind;
+              setAdding(false);
+              if (!kind) return;
+              const channels = entry && entry.output.length === 3 ? entry.output[0]! : null;
+              apply(insertLayer(draft, index, kind, channels));
+            }}
+          >
+            <option value="">Add after this layer…</option>
+            {INSERT_KINDS.map((option) => (
+              <option key={option.kind} value={option.kind}>
+                {option.label}
+              </option>
             ))}
-            {ablationLines.map((line) => (
-              <li key={line} data-ablation>
-                {line}
-              </li>
-            ))}
-          </ul>
+          </select>
+        ) : (
+          <button type="button" className={styles.toggle} onClick={() => setAdding(true)}>
+            <Plus size={13} strokeWidth={1.8} />
+            Add a layer after
+          </button>
+        )}
+        {layer.kind !== 'input' && !(layer.kind === 'embedding' && index === 0) ? (
+          <button
+            type="button"
+            className={styles.toggle}
+            onClick={() => {
+              apply(removeLayer(draft, index));
+              onRemoved();
+            }}
+          >
+            <Trash2 size={13} strokeWidth={1.8} />
+            Remove
+          </button>
         ) : null}
-      </section>
-
-      <table className={styles.editTable}>
-        <thead>
-          <tr>
-            <th scope="col">Layer</th>
-            <th scope="col">Settings</th>
-            <th scope="col">Output</th>
-            <th scope="col">Parameters</th>
-            <th scope="col">Ablation</th>
-            <th scope="col" aria-label="Layer actions" />
-          </tr>
-        </thead>
-        <tbody>
-          {draft.layers.map((layer, index) => {
-            const entry = analysis?.layers[index];
-            const steps = plan.filter((step) => step.layer === index);
-            const fields = EDITABLE_FIELDS[layer.kind];
-            const units = entry
-              ? layer.kind === 'transformer'
-                ? layer.heads
-                : ((entry.sequence ? entry.output[entry.output.length - 1] : entry.output[0]) ?? 0)
-              : 0;
-            return (
-              <tr key={`${layer.name}-${index}`}>
-                <th scope="row">
-                  <span className={styles.layerName}>{layer.name}</span>
-                  <span className={styles.layerKind}>{entry ? layerKind(entry) : layer.kind}</span>
-                </th>
-                <td>
-                  <div className={styles.fields}>
-                    {fields.length ? (
-                      fields.map((field) => (
-                        <label key={field.key} className={styles.fieldLabel}>
-                          <span>{field.label}</span>
-                          <Field
-                            layer={layer}
-                            field={field}
-                            onPatch={(patch) => apply(patchLayer(draft, index, patch))}
-                          />
-                        </label>
-                      ))
-                    ) : (
-                      <span className={styles.muted}>No settings</span>
-                    )}
-                  </div>
-                </td>
-                <td className={styles.mono}>{entry ? formatShape(entry.output) : '—'}</td>
-                <td className={styles.mono}>{entry ? count(entry.parameters) : '—'}</td>
-                <td>
-                  {analysis
-                    ? steps.map((step) => {
-                        const canSkip = skippable(draft, analysis, step);
-                        const canSilence = silenceable(draft, step);
-                        if (!canSkip && !canSilence) return null;
-                        return (
-                          <div key={step.id} className={styles.ablation}>
-                            {steps.length > 1 ? (
-                              <span className={styles.part}>{step.part! + 1}</span>
-                            ) : null}
-                            {canSkip ? (
-                              <label className={styles.check}>
-                                <input
-                                  type="checkbox"
-                                  checked={ablations.skipped.includes(step.id)}
-                                  onChange={() => toggleSkip(step.id)}
-                                />
-                                Skip
-                              </label>
-                            ) : null}
-                            {canSilence ? (
-                              <UnitsField
-                                units={ablations.silenced[step.id] ?? []}
-                                limit={units}
-                                label={
-                                  layer.kind === 'transformer'
-                                    ? 'Heads'
-                                    : entry?.output.length === 3
-                                      ? 'Maps'
-                                      : 'Units'
-                                }
-                                onChange={(next) => setSilenced(step.id, next)}
-                              />
-                            ) : null}
-                          </div>
-                        );
-                      })
-                    : null}
-                </td>
-                <td>
-                  <div className={styles.rowActions}>
-                    {layer.kind !== 'input' && !(layer.kind === 'embedding' && index === 0) ? (
-                      <IconButton
-                        label={`Remove ${layer.name}`}
-                        size="sm"
-                        onClick={() => apply(removeLayer(draft, index))}
-                      >
-                        <Trash2 size={13} strokeWidth={1.8} />
-                      </IconButton>
-                    ) : null}
-                    {insertAt === index ? (
-                      <select
-                        className={styles.selectField}
-                        aria-label="Layer to add"
-                        autoFocus
-                        defaultValue=""
-                        onBlur={() => setInsertAt(null)}
-                        onChange={(event) => {
-                          const kind = event.target.value as InsertKind;
-                          setInsertAt(null);
-                          if (!kind) return;
-                          const channels =
-                            entry && entry.output.length === 3 ? entry.output[0]! : null;
-                          apply(insertLayer(draft, index, kind, channels));
-                        }}
-                      >
-                        <option value="">Add after…</option>
-                        {INSERT_KINDS.map((option) => (
-                          <option key={option.kind} value={option.kind}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <IconButton
-                        label={`Add a layer after ${layer.name}`}
-                        size="sm"
-                        onClick={() => setInsertAt(index)}
-                      >
-                        <Plus size={13} strokeWidth={1.8} />
-                      </IconButton>
-                    )}
-                  </div>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      </div>
     </div>
   );
 }

@@ -3,25 +3,24 @@ import { Copy } from 'lucide-react';
 import { errorMessage, invoke } from '../../lib/bridge';
 import { notify } from '../../state/notifications';
 import { IconButton } from '../../ui/IconButton';
-import styles from './PapersView.module.css';
+import styles from './ModelEditor.module.css';
 
 function citation(paper: Paper): string {
   return `${paper.authors} (${paper.year}). ${paper.title}. ${paper.venue}.${paper.identifier ? ` ${paper.identifier}` : ''}`;
 }
 
-function PaperCard({ paper, lead }: { paper: Paper; lead?: boolean }) {
+function PaperItem({ paper }: { paper: Paper }) {
   return (
-    <article className={styles.card} data-lead={lead || undefined}>
-      <div className={styles.year}>{paper.year}</div>
-      <div className={styles.body}>
-        <h4>{paper.title}</h4>
-        <p className={styles.authors}>{paper.authors}</p>
-        <p className={styles.venue}>
-          {paper.venue}
-          {paper.identifier ? <span className={styles.identifier}>{paper.identifier}</span> : null}
-        </p>
-        <p className={styles.contribution}>{paper.contribution}</p>
-      </div>
+    <li className={styles.paper}>
+      <h4>{paper.title}</h4>
+      <p>
+        {paper.authors}, {paper.year}
+      </p>
+      <p>
+        {paper.venue}
+        {paper.identifier ? ` · ${paper.identifier}` : ''}
+      </p>
+      <p>{paper.contribution}</p>
       <IconButton
         label="Copy the citation"
         size="sm"
@@ -34,50 +33,36 @@ function PaperCard({ paper, lead }: { paper: Paper; lead?: boolean }) {
       >
         <Copy size={13} strokeWidth={1.8} />
       </IconButton>
-    </article>
+    </li>
   );
 }
 
-/** The research that introduced a model and the work it was built on. */
-export function PapersView({ modelId, name }: { modelId: string; name: string }) {
+/**
+ * The research that introduced a model and the work it was built on, oldest first. The
+ * identifiers (arXiv numbers and DOIs) find each paper in any library or search engine.
+ */
+export function PapersSection({ modelId }: { modelId: string }) {
   const papers = papersFor(modelId);
+  if (!papers) return null;
   return (
-    <div className={styles.page}>
-      <header className={styles.header}>
-        <h2>Papers</h2>
-        <p>
-          The research that introduced {name}, and the earlier work its design rests on, oldest
-          first. The identifiers (arXiv numbers and DOIs) find each paper in any library or search
-          engine.
-        </p>
-      </header>
-      {papers ? (
+    <section className={styles.section} aria-label="Papers">
+      <h3 className={styles.heading}>Papers</h3>
+      <h4 className={styles.subheading}>Introduced in</h4>
+      <ul className={styles.papers}>
+        {papers.introduced.map((paper) => (
+          <PaperItem key={paper.id} paper={paper} />
+        ))}
+      </ul>
+      {papers.foundations.length ? (
         <>
-          <section className={styles.section}>
-            <h3>Introduced in</h3>
-            {papers.introduced.map((paper) => (
-              <PaperCard key={paper.id} paper={paper} lead />
+          <h4 className={styles.subheading}>Built on</h4>
+          <ul className={styles.papers}>
+            {papers.foundations.map((paper) => (
+              <PaperItem key={paper.id} paper={paper} />
             ))}
-          </section>
-          {papers.foundations.length ? (
-            <section className={styles.section}>
-              <h3>Built on</h3>
-              <ol className={styles.timeline}>
-                {papers.foundations.map((paper) => (
-                  <li key={paper.id}>
-                    <PaperCard paper={paper} />
-                  </li>
-                ))}
-              </ol>
-            </section>
-          ) : null}
+          </ul>
         </>
-      ) : (
-        <p className={styles.empty}>
-          TrainLoss has no record of the papers behind this model. Its model card or config usually
-          names them.
-        </p>
-      )}
-    </div>
+      ) : null}
+    </section>
   );
 }

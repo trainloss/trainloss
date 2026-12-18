@@ -1,14 +1,5 @@
 /* Heat maps and kernels sit on their own dark tiles so their colors read in both themes. */
 
-.visuallyHidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
 .muted {
   margin: 0;
   color: var(--ink-3);
@@ -152,20 +143,6 @@
   height: 100%;
   min-height: 0;
   outline: none;
-}
-
-.passSide {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  border-right: 1px solid var(--line);
-  background: var(--bg-panel);
-}
-
-.passMain {
-  min-width: 0;
-  overflow: auto;
-  padding: 24px 28px 40px;
 }
 
 .inputPanel {
@@ -378,30 +355,6 @@
 .saveForm .textField {
   height: 26px;
   font-family: var(--font-ui);
-}
-
-.player {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--line);
-}
-
-.playButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border: 0;
-  border-radius: 17px;
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.playButton:hover {
-  opacity: 0.9;
 }
 
 .speed select {
@@ -1101,108 +1054,10 @@ label.check {
 
 /* Pages: Edit, Code, Weights and Papers */
 
-.page {
-  max-width: 1240px;
-  height: 100%;
-  margin: 0 auto;
-  padding: 24px 28px 48px;
-  overflow: auto;
-}
-
-.pageHeader {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 18px;
-}
-
-.pageHeader h2 {
-  margin: 0 0 6px;
-  font-size: 20px;
-  font-weight: 600;
-}
-
-.pageHeader p {
-  max-width: 760px;
-  line-height: 1.5;
-}
-
-.summary {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  margin-bottom: 20px;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--bg-panel);
-}
-
-.changes {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 0;
-  padding-left: 18px;
-  color: var(--ink-2);
-  font-size: var(--text-sm);
-}
-
-.changes li[data-ablation] {
-  color: var(--warn);
-}
-
-.editTable {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.editTable .mono {
-  white-space: nowrap;
-}
-
-.editTable th,
-.editTable td {
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  vertical-align: top;
-}
-
-.editTable thead th {
-  color: var(--ink-3);
-  font-size: var(--text-xs);
-  font-weight: 500;
-}
-
-.layerName {
-  display: block;
-  font-family: var(--font-mono);
-  font-size: var(--text-sm);
-}
-
-.layerKind {
-  display: block;
-  margin-top: 2px;
-  color: var(--ink-3);
-  font-size: var(--text-xs);
-  font-weight: 400;
-}
-
 .fields {
   display: flex;
   flex-wrap: wrap;
   gap: 8px 12px;
-}
-
-.fieldLabel {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  color: var(--ink-3);
-  font-size: var(--text-xs);
 }
 
 .shapeFields {
@@ -1240,75 +1095,6 @@ label.check {
 }
 
 /* Weights */
-
-.weightsLayout {
-  display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
-  height: 100%;
-  min-height: 0;
-}
-
-.layerList {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 10px 8px;
-  overflow-y: auto;
-  border-right: 1px solid var(--line);
-  background: var(--bg-panel);
-}
-
-.layerButton {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 7px 10px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-md);
-  background: transparent;
-  color: var(--ink);
-  text-align: left;
-}
-
-.layerButton:hover {
-  background: var(--hover);
-}
-
-.layerButton[aria-current] {
-  border-color: color-mix(in srgb, var(--holo) 50%, transparent);
-  background: color-mix(in srgb, var(--holo) 9%, transparent);
-}
-
-.layerButton .muted {
-  font-size: var(--text-xs);
-}
-
-.dot {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  width: 7px;
-  height: 7px;
-  border-radius: 4px;
-  background: var(--good);
-}
-
-.weightsMain {
-  min-width: 0;
-  padding: 24px 28px 48px;
-  overflow: auto;
-}
-
-.layerHeading {
-  margin: 0 0 12px;
-  font-size: var(--text-lg);
-  font-weight: 600;
-}
-
-.weightsMain > .segmented {
-  margin-bottom: 12px;
-}
 
 .tensorCard {
   margin-bottom: 14px;
@@ -1411,4 +1197,98 @@ label.check {
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+/* The pass over the 3D view */
+
+.barNote {
+  flex: 1 1 240px;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.passRail {
+  display: flex;
+  flex-direction: column;
+  max-height: 100%;
+  overflow-y: auto;
+}
+
+.passRail .steps {
+  flex: 1 0 160px;
+}
+
+.passPanel {
+  max-height: 100%;
+  padding: 14px 16px 18px;
+  overflow-y: auto;
+}
+
+.passPanel .step {
+  gap: 14px;
+}
+
+.passPanel .stepHeader h3 {
+  font-size: var(--text-lg);
+}
+
+/* One layer's weights in the model panel */
+
+.panelTensors {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.panelTensors .tensorCard {
+  margin: 0;
+  padding: 10px 12px;
+}
+
+.panelTensors .tensorCard > header {
+  flex-direction: column;
+  gap: 6px;
+}
+
+.panelTensors .tensorBody {
+  flex-direction: column;
+}
+
+/* One layer's settings in the model panel */
+
+.layerSettings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.layerFields {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.layerField {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--ink-3);
+}
+
+.layerField .numberField,
+.layerField .selectField {
+  width: 118px;
+}
+
+.layerSettings .rowActions {
+  flex-wrap: wrap;
+  gap: 6px;
 }
