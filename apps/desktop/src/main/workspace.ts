@@ -142,6 +142,19 @@ export async function readTextFile(path: string): Promise<FileContent> {
   return { path: resolved, text, size: info.size, mtimeMs: info.mtimeMs };
 }
 
+/** Files up to this size are read whole, for viewers such as the PDF viewer. */
+const MAX_BINARY_BYTES = 256 * 1024 * 1024;
+
+export async function readBinaryFile(path: string): Promise<Uint8Array> {
+  const resolved = await workspacePath(path);
+  const info = await stat(resolved);
+  if (!info.isFile()) throw new Error('Not a file');
+  if (info.size > MAX_BINARY_BYTES) {
+    throw new Error(`File is larger than ${MAX_BINARY_BYTES / 1024 / 1024} MB`);
+  }
+  return new Uint8Array(await readFile(resolved));
+}
+
 export async function writeTextFile(path: string, text: string): Promise<{ mtimeMs: number }> {
   const resolved = await workspacePath(path);
   await writeFile(resolved, text, 'utf8');

@@ -31,6 +31,14 @@ const CodeEditor = lazy(() =>
   import('../editor/CodeEditor').then((module) => ({ default: module.CodeEditor })),
 );
 
+const PdfViewer = lazy(() =>
+  import('../views/pdf/PdfViewer').then((module) => ({ default: module.PdfViewer })),
+);
+
+function isPdfPath(path: string): boolean {
+  return path.toLowerCase().endsWith('.pdf');
+}
+
 /** Mounts the editor for the active tab. Inactive tabs are unmounted to free memory. */
 export function EditorHost({ tab }: { tab: EditorTab }) {
   switch (tab.input.kind) {
@@ -39,6 +47,8 @@ export function EditorHost({ tab }: { tab: EditorTab }) {
         <Suspense fallback={null}>
           {isNotebookPath(tab.input.path) ? (
             <NotebookEditor key={tab.input.path} path={tab.input.path} />
+          ) : isPdfPath(tab.input.path) ? (
+            <PdfViewer key={tab.input.path} path={tab.input.path} />
           ) : (
             <CodeEditor path={tab.input.path} />
           )}

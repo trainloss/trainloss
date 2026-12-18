@@ -76,6 +76,8 @@ export interface IpcRequests {
   'workspace:close': { args: []; result: void };
   'fs:list': { args: [dir: string]; result: DirEntry[] };
   'fs:read': { args: [path: string]; result: FileContent };
+  /** A file's bytes, such as a PDF to show. Only inside the workspace. */
+  'fs:readBytes': { args: [path: string]; result: Uint8Array };
   'fs:write': { args: [path: string, text: string]; result: { mtimeMs: number } };
   /** Writes files inside the workspace, making folders as needed. Never overwrites. */
   'fs:writeFiles': { args: [files: WrittenFile[]]; result: void };
@@ -157,6 +159,7 @@ const REQUESTS: Record<RequestChannel, true> = {
   'workspace:close': true,
   'fs:list': true,
   'fs:read': true,
+  'fs:readBytes': true,
   'fs:write': true,
   'fs:writeFiles': true,
   'fs:create': true,

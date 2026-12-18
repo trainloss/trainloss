@@ -1,0 +1,427 @@
+import {
+  FolderOpen,
+  Maximize2,
+  MoveHorizontal,
+  PanelLeft,
+  RotateCcw,
+  RotateCw,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { errorMessage, invoke, subscribe } from '../../lib/bridge';
+import { notifyError } from '../../state/notifications';
+import { EmptyState } from '../../ui/EmptyState';
+import { IconButton } from '../../ui/IconButton';
+import styles from './PdfViewer.module.css';
+import type { PDFDocumentProxy } from './pdfjs';
+import { CSS_UNITS, fitPercent, nextZoom, type PageSize, type Zoom } from './zoom';
+
+/** The width of a page thumbnail, in pixels. */
+const THUMB_WIDTH = 108;
+
+function baseName(path: string): string {
+  return path.split(/[\\/]/).pop() ?? path;
+}
+
+/**
+ * A PDF in the editor area: pages drawn as they scroll into view, page thumbnails down
+ * the side, zoom to fit the page or the width, and rotation. It reloads when the file
+ * changes on disk.
+ */
+export function PdfViewer({ path }: { path: string }) {
+  const [document, setDocument] = useState<PDFDocumentProxy | null>(null);
+  const [sizes, setSizes] = useState<PageSize[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [zoom, setZoom] = useState<Zoom>('fit-width');
+  const [rotation, setRotation] = useState(0);
+  const [current, setCurrent] = useState(1);
+  const [pageText, setPageText] = useState('1');
+  const [thumbnails, setThumbnails] = useState(true);
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  const [version, setVersion] = useState(0);
+  const scroller = useRef<HTMLDivElement>(null);
+  /** Changes with each loaded document, so drawn canvases from the last one are redrawn. */
+  const [generation, setGeneration] = useState(0);
+
+  // Load the file, and again whenever it changes on disk.
+  useEffect(() => {
+    let cancelled = false;
+    let task: { destroy(): Promise<void> } | null = null;
+    void (async () => {
+      try {
+        const [bytes, pdfjs] = await Promise.all([invoke('fs:readBytes', path), import('./pdfjs')]);
+        // pdf.js takes ownership of the buffer it reads.
+        // Without WebAssembly, which the content security policy does not allow.
+        const loading = pdfjs.getDocument({ data: bytes.slice(), useWasm: false });
+        task = loading;
+        const loaded = await loading.promise;
+        const measured: PageSize[] = [];
+        for (let number = 1; number <= loaded.numPages; number += 1) {
+          const page = await loaded.getPage(number);
+          const viewport = page.getViewport({ scale: 1 });
+          measured.push({ width: viewport.width, height: viewport.height });
+        }
+        if (cancelled) return;
+        setGeneration((value) => value + 1);
+        setDocument(loaded);
+        setSizes(measured);
+        setError(null);
+      } catch (reason) {
+        if (!cancelled) setError(errorMessage(reason));
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (task) void task.destroy();
+    };
+  }, [path, version]);
+
+  useEffect(
+    () =>
+      subscribe('fs:changed', ({ paths }) => {
+        if (paths.includes(path)) setVersion((value) => value + 1);
+      }),
+    [path],
+  );
+
+  // The view's size, for fitting pages to it.
+  useLayoutEffect(() => {
+    const element = scroller.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() =>
+      setBox({ width: element.clientWidth, height: element.clientHeight }),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [document]);
+
+  const reference = sizes[Math.max(0, current - 1)] ?? sizes[0];
+  const percent = useMemo(() => {
+    if (typeof zoom === 'number') return zoom;
+    if (!reference || !box.width) return 100;
+    return fitPercent(reference, box, zoom, rotation);
+  }, [zoom, reference, box, rotation]);
+  const scale = (percent / 100) * CSS_UNITS;
+
+  const pageBox = useCallback(
+    (size: PageSize) => {
+      const turned = rotation % 180 !== 0;
+      return {
+        width: Math.floor((turned ? size.height : size.width) * scale),
+        height: Math.floor((turned ? size.width : size.height) * scale),
+      };
+    },
+    [rotation, scale],
+  );
+
+  // Draw pages near the view; drop the rest so long documents stay light.
+  useEffect(() => {
+    const root = scroller.current;
+    if (!root || !document) return;
+    const tasks = new Map<HTMLCanvasElement, { cancel(): void }>();
+    const draw = async (canvas: HTMLCanvasElement) => {
+      const number = Number(canvas.dataset['page']);
+      const want = `${generation}:${percent}:${rotation}`;
+      if (canvas.dataset['drawn'] === want || canvas.dataset['drawing'] === want) return;
+      canvas.dataset['drawing'] = want;
+      try {
+        const page = await document.getPage(number);
+        const ratio = window.devicePixelRatio || 1;
+        const viewport = page.getViewport({ scale: scale * ratio, rotation });
+        const offscreen = window.document.createElement('canvas');
+        offscreen.width = Math.ceil(viewport.width);
+        offscreen.height = Math.ceil(viewport.height);
+        const context = offscreen.getContext('2d');
+        if (!context) return;
+        const task = page.render({ canvas: offscreen, canvasContext: context, viewport });
+        tasks.set(canvas, task);
+        await task.promise;
+        if (canvas.dataset['drawing'] !== want) return;
+        canvas.width = offscreen.width;
+        canvas.height = offscreen.height;
+        canvas.getContext('2d')?.drawImage(offscreen, 0, 0);
+        canvas.dataset['drawn'] = want;
+      } catch {
+        // Cancelled by a newer zoom or by scrolling away.
+      } finally {
+        tasks.delete(canvas);
+        if (canvas.dataset['drawing'] === want) delete canvas.dataset['drawing'];
+      }
+    };
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          const canvas = entry.target as HTMLCanvasElement;
+          if (entry.isIntersecting) void draw(canvas);
+          else {
+            tasks.get(canvas)?.cancel();
+            delete canvas.dataset['drawing'];
+          }
+        }
+      },
+      { root, rootMargin: '360px 0px' },
+    );
+    root.querySelectorAll<HTMLCanvasElement>('canvas[data-page]').forEach((canvas) => {
+      observer.observe(canvas);
+    });
+    return () => {
+      observer.disconnect();
+      for (const task of tasks.values()) task.cancel();
+    };
+  }, [document, generation, percent, rotation, scale]);
+
+  // The page at about a third of the way down the view is the current one.
+  const onScroll = () => {
+    const root = scroller.current;
+    if (!root) return;
+    const probe = root.getBoundingClientRect().top + root.clientHeight * 0.35;
+    const hosts = root.querySelectorAll<HTMLElement>('[data-host]');
+    for (const host of hosts) {
+      const rect = host.getBoundingClientRect();
+      if (rect.bottom >= probe) {
+        const number = Number(host.dataset['host']);
+        if (number !== current) {
+          setCurrent(number);
+          setPageText(String(number));
+        }
+        break;
+      }
+    }
+  };
+
+  const goToPage = (number: number) => {
+    const target = Math.max(1, Math.min(sizes.length, number));
+    scroller.current
+      ?.querySelector(`[data-host="${target}"]`)
+      ?.scrollIntoView({ block: 'start', behavior: 'auto' });
+    setCurrent(target);
+    setPageText(String(target));
+  };
+
+  const zoomBy = (direction: 1 | -1) => setZoom(nextZoom(percent, direction));
+
+  // Ctrl with the wheel zooms, keeping the page under the pointer in place.
+  useEffect(() => {
+    const root = scroller.current;
+    if (!root) return;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+      event.preventDefault();
+      setZoom((value) => {
+        const from =
+          typeof value === 'number'
+            ? value
+            : reference && box.width
+              ? fitPercent(reference, box, value, rotation)
+              : 100;
+        return nextZoom(from, event.deltaY < 0 ? 1 : -1);
+      });
+    };
+    root.addEventListener('wheel', onWheel, { passive: false });
+    return () => root.removeEventListener('wheel', onWheel);
+  }, [reference, box, rotation, document]);
+
+  if (error) return <EmptyState message={`${baseName(path)} could not be opened: ${error}`} />;
+  if (!document) return <EmptyState message="Opening the PDF" />;
+
+  const fitted = zoom === 'fit-page' || zoom === 'fit-width';
+
+  return (
+    <div className={styles.viewer}>
+      <div className={styles.bar} role="toolbar" aria-label="PDF">
+        <div className={styles.left}>
+          <IconButton
+            label={thumbnails ? 'Hide page thumbnails' : 'Show page thumbnails'}
+            size="sm"
+            active={thumbnails}
+            aria-pressed={thumbnails}
+            onClick={() => setThumbnails((value) => !value)}
+          >
+            <PanelLeft size={15} strokeWidth={1.8} />
+          </IconButton>
+          <span className={styles.title} title={path}>
+            {baseName(path)}
+          </span>
+        </div>
+        <div className={styles.center}>
+          <input
+            className={styles.pageInput}
+            value={pageText}
+            aria-label="Page"
+            inputMode="numeric"
+            onChange={(event) => setPageText(event.target.value.replace(/[^0-9]/g, ''))}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') goToPage(Number(pageText) || current);
+            }}
+            onBlur={() => setPageText(String(current))}
+          />
+          <span className={styles.count}>/ {sizes.length}</span>
+          <span className={styles.separator} aria-hidden="true" />
+          <IconButton label="Zoom out (Ctrl+wheel)" size="sm" onClick={() => zoomBy(-1)}>
+            <ZoomOut size={15} strokeWidth={1.8} />
+          </IconButton>
+          <span className={styles.percent} aria-live="polite">
+            {percent}%
+          </span>
+          <IconButton label="Zoom in (Ctrl+wheel)" size="sm" onClick={() => zoomBy(1)}>
+            <ZoomIn size={15} strokeWidth={1.8} />
+          </IconButton>
+        </div>
+        <div className={styles.right}>
+          <IconButton
+            label={zoom === 'fit-width' ? 'Fit the whole page' : 'Fit the page width'}
+            size="sm"
+            active={fitted}
+            onClick={() => setZoom(zoom === 'fit-width' ? 'fit-page' : 'fit-width')}
+          >
+            {zoom === 'fit-width' ? (
+              <Maximize2 size={15} strokeWidth={1.8} />
+            ) : (
+              <MoveHorizontal size={15} strokeWidth={1.8} />
+            )}
+          </IconButton>
+          <IconButton
+            label="Rotate left"
+            size="sm"
+            onClick={() => setRotation((value) => (value + 270) % 360)}
+          >
+            <RotateCcw size={15} strokeWidth={1.8} />
+          </IconButton>
+          <IconButton
+            label="Rotate right"
+            size="sm"
+            onClick={() => setRotation((value) => (value + 90) % 360)}
+          >
+            <RotateCw size={15} strokeWidth={1.8} />
+          </IconButton>
+          <IconButton
+            label="Show in folder"
+            size="sm"
+            onClick={() => invoke('shell:reveal', path).catch(notifyError)}
+          >
+            <FolderOpen size={15} strokeWidth={1.8} />
+          </IconButton>
+        </div>
+      </div>
+      <div className={styles.body}>
+        {thumbnails ? (
+          <Thumbnails
+            document={document}
+            sizes={sizes}
+            current={current}
+            rotation={rotation}
+            generation={generation}
+            onPage={goToPage}
+          />
+        ) : null}
+        <div ref={scroller} className={styles.scroll} onScroll={onScroll}>
+          {sizes.map((size, index) => {
+            const { width, height } = pageBox(size);
+            return (
+              <div
+                key={index}
+                className={styles.page}
+                data-host={index + 1}
+                style={{ width, height }}
+              >
+                <canvas
+                  data-page={index + 1}
+                  aria-label={`Page ${index + 1}`}
+                  style={{ width, height }}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Small pages down the side, drawn as they come into view; clicking one goes there. */
+function Thumbnails({
+  document,
+  sizes,
+  current,
+  rotation,
+  generation,
+  onPage,
+}: {
+  document: PDFDocumentProxy;
+  sizes: PageSize[];
+  current: number;
+  rotation: number;
+  generation: number;
+  onPage(page: number): void;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const root = list.current;
+    if (!root) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const canvas = entry.target as HTMLCanvasElement;
+          const want = `${generation}:${rotation}`;
+          if (canvas.dataset['drawn'] === want) continue;
+          canvas.dataset['drawn'] = want;
+          const number = Number(canvas.dataset['thumb']);
+          void (async () => {
+            try {
+              const page = await document.getPage(number);
+              const base = page.getViewport({ scale: 1, rotation });
+              const ratio = window.devicePixelRatio || 1;
+              const viewport = page.getViewport({
+                scale: (THUMB_WIDTH / base.width) * ratio,
+                rotation,
+              });
+              canvas.width = Math.ceil(viewport.width);
+              canvas.height = Math.ceil(viewport.height);
+              const context = canvas.getContext('2d');
+              if (context) await page.render({ canvas, canvasContext: context, viewport }).promise;
+            } catch {
+              delete canvas.dataset['drawn'];
+            }
+          })();
+        }
+      },
+      { root, rootMargin: '200px 0px' },
+    );
+    root.querySelectorAll('canvas[data-thumb]').forEach((canvas) => observer.observe(canvas));
+    return () => observer.disconnect();
+  }, [document, rotation, generation]);
+
+  useEffect(() => {
+    list.current
+      ?.querySelector(`[data-thumb-host="${current}"]`)
+      ?.scrollIntoView({ block: 'nearest' });
+  }, [current]);
+
+  return (
+    <div ref={list} className={styles.side} aria-label="Pages">
+      {sizes.map((size, index) => {
+        const turned = rotation % 180 !== 0;
+        const height = Math.round(
+          (THUMB_WIDTH * (turned ? size.width : size.height)) / (turned ? size.height : size.width),
+        );
+        return (
+          <button
+            key={index}
+            type="button"
+            className={styles.thumb}
+            data-thumb-host={index + 1}
+            aria-current={index + 1 === current ? 'page' : undefined}
+            aria-label={`Page ${index + 1}`}
+            onClick={() => onPage(index + 1)}
+          >
+            <canvas data-thumb={index + 1} style={{ width: THUMB_WIDTH, height }} />
+            <span>{index + 1}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
