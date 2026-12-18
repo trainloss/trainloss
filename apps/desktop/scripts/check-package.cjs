@@ -1,7 +1,8 @@
 // Starts a packaged build of TrainLoss and checks the parts that packaging can break: the
-// project templates, the Python engine and the terminal. It then opens the first model under
-// Landmarks and checks that its 3D view renders. Without WebGL 2 the 3D check is reported
-// but does not fail, unless --require-webgl is given.
+// project templates, the Python engine and the terminal. It then opens the first and last
+// models under Landmarks, a network drawn from its paper and a transformer, and checks that
+// both 3D views render. Without WebGL 2 the 3D checks are reported but do not fail, unless
+// --require-webgl is given.
 //
 //   node scripts/check-package.cjs [--app <executable>] [--require-webgl]
 //     [--screenshot <file.png>]
@@ -153,10 +154,10 @@ const CHECKS = `(async () => {
   return results;
 })()`;
 
-// Opens the first model under Landmarks, which needs no download, and waits for its
-// Architecture view. Reports the model's name and whether a canvas or the message for
-// computers without WebGL 2 appeared.
-const OPEN_LANDMARK = `(async () => {
+// Opens the first or last model under Landmarks, which need no download, and waits for
+// its Architecture view. Reports the model's name and whether a new canvas or the message
+// for computers without WebGL 2 appeared.
+const openLandmark = (which) => `(async () => {
   const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const until = async (find, ms) => {
     const started = Date.now();
@@ -167,17 +168,25 @@ const OPEN_LANDMARK = `(async () => {
     }
     return found;
   };
-  document.querySelector('nav[aria-label="Views"] button[aria-label="Models"]').click();
+  // The button toggles the side view, so press it only when Models is not showing.
+  if (!document.querySelector('aside[aria-label="Models"]')) {
+    document.querySelector('nav[aria-label="Views"] button[aria-label="Models"]').click();
+  }
   const item = await until(() => {
     const sections = [...document.querySelectorAll('section')];
     const landmarks = sections.find((section) => section.querySelector('h3')?.textContent === 'Landmarks');
-    return landmarks?.querySelector('li button');
+    const items = landmarks ? [...landmarks.querySelectorAll('li button')] : [];
+    return '${which}' === 'last' ? items[items.length - 1] : items[0];
   }, 10000);
   if (!item) return { name: null, canvas: false, message: 'The Landmarks list did not appear' };
   const name = item.querySelector('span')?.textContent ?? item.title;
+  const earlier = new Set(document.querySelectorAll('canvas, p[role="alert"], div[role="alert"]'));
   item.click();
   const shown = await until(
-    () => document.querySelector('canvas, p[role="alert"], div[role="alert"]'),
+    () =>
+      [...document.querySelectorAll('canvas, p[role="alert"], div[role="alert"]')].find(
+        (element) => !earlier.has(element),
+      ),
     20000,
   );
   // Time for the camera to frame the model.
@@ -236,16 +245,18 @@ async function main() {
     }
     const results = await evaluate(CHECKS);
     await send('Runtime.enable');
-    errors.length = 0;
-    const view = await evaluate(OPEN_LANDMARK);
-    const renderErrors = errors.filter((text) => /THREE|WebGL|shader/i.test(text));
-    results.push({
-      name: '3d-view',
-      ok: view.canvas && renderErrors.length === 0,
-      detail: view.canvas
-        ? `${view.name}${renderErrors.length ? `: ${renderErrors[0]}` : ''}`
-        : `${view.name ?? ''}${view.name ? ': ' : ''}${view.message ?? 'Nothing appeared'}`,
-    });
+    for (const which of ['first', 'last']) {
+      errors.length = 0;
+      const view = await evaluate(openLandmark(which));
+      const renderErrors = errors.filter((text) => /THREE|WebGL|shader/i.test(text));
+      results.push({
+        name: '3d-view',
+        ok: view.canvas && renderErrors.length === 0,
+        detail: view.canvas
+          ? `${view.name}${renderErrors.length ? `: ${renderErrors[0]}` : ''}`
+          : `${view.name ?? ''}${view.name ? ': ' : ''}${view.message ?? 'Nothing appeared'}`,
+      });
+    }
     for (const result of results) {
       const counts = result.ok || (result.name === '3d-view' && !args.requireWebgl);
       console.log(
