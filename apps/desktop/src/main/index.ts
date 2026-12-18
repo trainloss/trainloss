@@ -33,7 +33,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   void app.whenReady().then(async () => {
-    if (process.platform === 'win32') app.setAppUserModelId('dev.trainloss.desktop');
+    if (process.platform === 'win32') app.setAppUserModelId('com.trainloss.desktop');
     applySecurityDefaults();
     handleAppScheme(join(__dirname, '../renderer'));
     registerIpc();

@@ -2,7 +2,7 @@
 # the current operating system into release/. A deb target needs a homepage in
 # package.json, which the project does not have yet.
 # Must match the app user model ID that src/main/index.ts sets on Windows.
-appId: dev.trainloss.desktop
+appId: com.trainloss.desktop
 productName: TrainLoss
 copyright: Copyright 2026 The TrainLoss Authors
 directories:
