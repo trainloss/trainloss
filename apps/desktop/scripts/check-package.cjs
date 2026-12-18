@@ -2,7 +2,8 @@
 // project templates, the Python engine and the terminal. It then opens the first and last
 // models under Landmarks, a network drawn from its paper and a transformer, and checks that
 // both 3D views render. Without WebGL 2 the 3D checks are reported but do not fail, unless
-// --require-webgl is given.
+// --require-webgl is given. Last, it runs a pass through LeNet-5, which needs the pass
+// worker and the weights packed with the app.
 //
 //   node scripts/check-package.cjs [--app <executable>] [--require-webgl]
 //     [--screenshot <file.png>]
@@ -198,6 +199,78 @@ const openLandmark = (which) => `(async () => {
   };
 })()`;
 
+// Opens LeNet-5 and runs its pass, which needs the pass worker and the weights packed with
+// the app. Reports how many steps finished and whether the packed weights were used.
+const PASS_CHECK = `(async () => {
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const until = async (find, ms) => {
+    const started = Date.now();
+    let found = find();
+    while (!found && Date.now() - started < ms) {
+      await wait(200);
+      found = find();
+    }
+    return found;
+  };
+  if (!document.querySelector('aside[aria-label="Models"]')) {
+    document.querySelector('nav[aria-label="Views"] button[aria-label="Models"]').click();
+  }
+  const item = await until(
+    () =>
+      [...document.querySelectorAll('li button')].find(
+        (button) => button.querySelector('span')?.textContent === 'LeNet-5',
+      ),
+    10000,
+  );
+  if (!item) return { ok: false, detail: 'LeNet-5 is not under Landmarks' };
+  item.click();
+  // Until LeNet-5's tab is the active editor, the Model views tabs belong to the model
+  // that was open before.
+  const active = await until(
+    () =>
+      document
+        .querySelector('[role="tablist"][aria-label="Open editors"] [role="tab"][aria-selected="true"]')
+        ?.textContent.includes('LeNet-5'),
+    10000,
+  );
+  if (!active) return { ok: false, detail: 'LeNet-5 did not open' };
+  const tab = await until(
+    () =>
+      [...document.querySelectorAll('[role="tablist"][aria-label="Model views"] [role="tab"]')].find(
+        (element) => element.textContent.startsWith('Pass'),
+      ),
+    10000,
+  );
+  if (!tab) return { ok: false, detail: 'The Pass tab did not appear' };
+  tab.click();
+  const steps = await until(() => {
+    const buttons = [...document.querySelectorAll('[aria-label="Steps"] button')];
+    return buttons.length >= 8 && buttons.every((button) => !button.disabled) ? buttons : null;
+  }, 30000);
+  if (!steps) {
+    const buttons = [...document.querySelectorAll('[aria-label="Steps"] button')];
+    const alert = document.querySelector('[role="alert"]')?.textContent;
+    return {
+      ok: false,
+      detail:
+        'The pass did not finish: ' +
+        buttons.filter((button) => !button.disabled).length +
+        ' of ' +
+        buttons.length +
+        ' steps' +
+        (alert ? '. ' + alert : ''),
+    };
+  }
+  const note = [...document.querySelectorAll('p')].find((p) => p.textContent.includes('The pass took'));
+  const trained = !!note && note.textContent.includes('Trained by TrainLoss');
+  return {
+    ok: trained,
+    detail: trained
+      ? 'LeNet-5: ' + steps.length + ' steps with the packed weights'
+      : 'LeNet-5 ran without the packed weights',
+  };
+})()`;
+
 async function main() {
   const args = readArgs(process.argv.slice(2));
   const app = args.app ?? defaultApp();
@@ -257,6 +330,8 @@ async function main() {
           : `${view.name ?? ''}${view.name ? ': ' : ''}${view.message ?? 'Nothing appeared'}`,
       });
     }
+    const pass = await evaluate(PASS_CHECK);
+    results.push({ name: 'pass', ok: pass.ok, detail: pass.detail });
     for (const result of results) {
       const counts = result.ok || (result.name === '3d-view' && !args.requireWebgl);
       console.log(
