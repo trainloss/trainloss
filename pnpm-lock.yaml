@@ -39,12 +39,6 @@ importers:
       '@anthropic-ai/sdk':
         specifier: ^1.16.0
         version: 1.16.0(zod@4.6.7)
-      '@trainloss/models':
-        specifier: workspace:*
-        version: link:../../packages/models
-      '@trainloss/viz':
-        specifier: workspace:*
-        version: link:../../packages/viz
       '@codemirror/autocomplete':
         specifier: ^6.20.4
         version: 6.20.4
@@ -87,6 +81,12 @@ importers:
       '@lezer/highlight':
         specifier: ^1.2.5
         version: 1.2.5
+      '@trainloss/models':
+        specifier: workspace:*
+        version: link:../../packages/models
+      '@trainloss/viz':
+        specifier: workspace:*
+        version: link:../../packages/viz
       '@types/node':
         specifier: ^24.0.0
         version: 24.19.5
