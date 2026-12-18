@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   // Link previews need absolute image addresses, so the image is added once the address is set.
   ...(SITE.url ? { metadataBase: new URL(SITE.url) } : {}),
   title: {
-    default: `${SITE.name}: watch the loss fall`,
+    default: `${SITE.name} | The desktop IDE for small language models`,
     template: `%s | ${SITE.name}`,
   },
   description: SITE.description,
@@ -27,7 +27,7 @@ export const metadata: Metadata = {
               url: '/og.jpg',
               width: 1200,
               height: 630,
-              alt: 'TrainLoss: Watch the loss fall. The inference view running SmolLM2-135M.',
+              alt: 'TrainLoss, the desktop IDE for small language models, showing the inference view.',
             },
           ],
         }
