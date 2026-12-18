@@ -23,7 +23,12 @@ export const metadata: Metadata = {
     ...(SITE.url
       ? {
           images: [
-            { url: '/og.jpg', width: 1200, height: 630, alt: 'The TrainLoss inference view' },
+            {
+              url: '/og.jpg',
+              width: 1200,
+              height: 630,
+              alt: 'TrainLoss: Watch the loss fall. The inference view running SmolLM2-135M.',
+            },
           ],
         }
       : {}),
