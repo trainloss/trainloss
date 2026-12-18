@@ -40,7 +40,7 @@ const WORKFLOW: { icon: ReactNode; title: string; text: string }[] = [
 const COMPATIBILITY: { title: string; text: string }[] = [
   {
     title: 'Models',
-    text: 'Hugging Face Hub repositories and local folders with a transformer config.json or safetensors weights. Transformer language models open in every model view; other architectures open in the Structure view. PyTorch models defined in notebooks and Python files open in the model views too.',
+    text: 'Hugging Face Hub repositories and local folders with a transformer config.json or safetensors weights. Transformer language models open in every model view; other architectures open in the Architecture view. PyTorch models defined in notebooks and Python files open in the model views too.',
   },
   {
     title: 'Training logs',
@@ -110,7 +110,7 @@ export default function Home() {
           <div className="stage">
             <Window
               src="/shots/pass.webp"
-              alt="The Pass view running SmolLM2-135M on the prompt The capital of France is, at its last step: the next-token probabilities, with each of its 30 layers listed as a step"
+              alt="The Pass view running SmolLM2-135M on the prompt The capital of France is, at layer 6: the steps down the left, how far the layer moved each token on the right, and the model in 3D between them"
               priority
             />
           </div>
@@ -158,7 +158,7 @@ export default function Home() {
             media={
               <Window
                 src="/shots/architecture.webp"
-                alt="The 30 decoder layers of SmolLM2-135M drawn as a 3D column, with the parameter count by component"
+                alt="The 30 decoder layers of SmolLM2-135M drawn as a 3D column, with the parameter count by component and the architecture settings in the model panel"
               />
             }
           >
@@ -169,8 +169,9 @@ export default function Home() {
               computer and repositories on the Hugging Face Hub.
             </p>
             <p>
-              The inspector lists the parameter count by component, the attention layout, the
-              activation, the normalization and the position encoding.
+              The model panel beside the view lists the parameter count by component, the attention
+              layout, the activation, the normalization and the position encoding. Change any of
+              them and the model is drawn again.
             </p>
             <p>
               The landmark list runs from the 1958 Mark I Perceptron through LeNet-5, AlexNet,
@@ -184,13 +185,14 @@ export default function Home() {
             media={
               <Window
                 src="/shots/weights.webp"
-                alt="The Weights view with layer 5 of SmolLM2-135M brought forward, its heads and MLP units colored by weight norm, beside the values of attention head 8"
+                alt="The Weights view of SmolLM2-135M, its attention heads and MLP units colored by weight norm"
               />
             }
           >
             <p>
               The Weights view colors every attention head and MLP unit by the norm of its weights.
-              Select a layer to bring it forward and compare its heads.
+              Select a layer to bring it forward and compare its heads. For the landmark networks,
+              each convolution&apos;s filters are drawn on its maps.
             </p>
             <p>
               Select a head or unit to see its tensors, each with a histogram of its values and a
@@ -204,14 +206,15 @@ export default function Home() {
             media={
               <Window
                 src="/shots/tokenizer.webp"
-                alt="The Tokenizer view splitting a sentence into 28 tokens, stage by stage, with the bytes and embedding row of one token"
+                alt="The Tokenizer view splitting The capital of France is into five tokens, drawn in 3D with a line from each token to its row of the embedding"
               />
             }
           >
             <p>
               The Tokenizer view splits text with the model&apos;s tokenizer and shows each stage:
-              the words and spaces, the pieces from the vocabulary and the IDs the model reads. For
-              each token it shows the ID, the UTF-8 bytes and its row in the embedding matrix.
+              the words and spaces, the pieces from the vocabulary and the IDs the model reads. The
+              tokens are drawn in 3D, each joined to its row of the embedding matrix; select one to
+              see its ID and UTF-8 bytes.
             </p>
           </Feature>
 
@@ -221,14 +224,15 @@ export default function Home() {
             media={
               <Window
                 src="/shots/attention.webp"
-                alt="Inside layer 9 of SmolLM2-135M: the attention of its nine heads, and the share of each token that head 3 gives the last token"
+                alt="Inside layer 6 of SmolLM2-135M: the attention pattern of each of its nine heads, with head 3 selected"
               />
             }
           >
             <p>
-              The Pass view sends an input through the model on your computer and keeps playing
-              until you stop it. Step through it with the arrows, and open any step to see its
-              calculation.
+              The Pass view sends an input through the model on your computer, drawn over the 3D
+              view. The step it is at lights up, the camera follows it, and the text you type
+              appears as tokens where the model reads them. Step through with the arrows, and open
+              any step to see its calculation.
             </p>
             <p>
               For a language model, each layer shows the attention of every head, how far it moves
@@ -242,7 +246,7 @@ export default function Home() {
             media={
               <Window
                 src="/shots/network.webp"
-                alt="Inside layer C3 of LeNet-5: the window filter 1 reads in each of three input maps, and its 5 by 5 weights for each map"
+                alt="Inside layer C3 of LeNet-5 for a drawn 3: the window filter 1 reads in each of three input maps, and its 5 by 5 weights for each map"
               />
             }
           >
@@ -253,9 +257,9 @@ export default function Home() {
               type your own.
             </p>
             <p>
-              Inside a step, pick any unit to see the products that make up its sum, the bias and
-              the activation. The Papers view lists the paper that introduced each model and the
-              work it built on.
+              Each step draws its output on its layer in 3D. Inside a step, pick any unit to see the
+              products that make up its sum, the bias and the activation. The model panel lists the
+              paper that introduced each model and the work it built on.
             </p>
           </Feature>
 
@@ -265,18 +269,19 @@ export default function Home() {
             media={
               <Window
                 src="/shots/edit.webp"
-                alt="The Edit view of LeNet-5 with its first convolution changed from 6 to 8 filters"
+                alt="LeNet-5 redrawn in 3D with its first convolution changed from 6 to 10 filters, beside the layer's settings in the model panel"
               />
             }
           >
             <p>
-              Change a model&apos;s settings, add or remove layers, skip layers or switch off units
-              and heads. Every view follows the edited model, so the pass shows what changed.
+              Change a model&apos;s settings in the model panel, add or remove layers, skip layers
+              or switch off units and heads. The 3D view rebuilds as you type, and the pass runs the
+              edited model.
             </p>
             <p>
-              The Code view writes the model as PyTorch or Hugging Face Transformers code with the
-              same changes, and Create notebook saves a notebook with the weights and input the app
-              ran with.
+              Export writes the model as PyTorch or Hugging Face Transformers code with the same
+              changes, and Create notebook saves a notebook with the weights and input the app ran
+              with.
             </p>
           </Feature>
 
@@ -292,7 +297,8 @@ export default function Home() {
           >
             <p>
               TrainLoss opens Jupyter notebooks and runs them on a local kernel. Python files run in
-              the built-in terminal, and every other file opens in the code editor.
+              the built-in terminal, PDFs open in a viewer with page thumbnails, and every other
+              file opens in the code editor.
             </p>
             <p>
               A PyTorch model defined in a notebook or Python file opens in the model views under
@@ -351,7 +357,10 @@ export default function Home() {
               training runs. It uses Anthropic, OpenAI, Google Gemini or an OpenAI-compatible
               endpoint through an API key you add in Settings.
             </p>
-            <p>Every file change and command waits for your approval.</p>
+            <p>
+              Every file change and command waits for your approval. While a model is open, the
+              agent sits in a tab beside it.
+            </p>
           </Feature>
         </div>
       </section>
