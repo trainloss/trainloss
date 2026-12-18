@@ -96,6 +96,18 @@
   background: #c69bff;
 }
 
+[data-component='convolution'] {
+  background: #6fd3ff;
+}
+
+[data-component='dense'] {
+  background: #f7d774;
+}
+
+[data-component='recurrent'] {
+  background: #63f5c8;
+}
+
 [data-component='other'] {
   background: var(--ink-3);
 }

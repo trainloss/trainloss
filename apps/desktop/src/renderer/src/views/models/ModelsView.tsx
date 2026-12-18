@@ -1,7 +1,10 @@
 import {
+  analyzeNetwork,
   countParameters,
   formatParameters,
   LANDMARK_MODELS,
+  NETWORK_LANDMARKS,
+  networkSource,
   specFromConfig,
 } from '@trainloss/models';
 import { FolderOpen, RefreshCw } from 'lucide-react';
@@ -17,10 +20,25 @@ import { IconButton } from '../../ui/IconButton';
 import { Item, Section, SideView } from '../../ui/SideList';
 import styles from './ModelsView.module.css';
 
-const LANDMARKS = LANDMARK_MODELS.map((model) => ({
-  ...model,
-  size: formatParameters(countParameters(specFromConfig(model.config)).total),
-}));
+/** Landmark models in order of release, from the perceptron on. */
+const LANDMARKS = [
+  ...NETWORK_LANDMARKS.map((model) => ({
+    key: model.id,
+    name: model.name,
+    released: model.released,
+    title: model.source.title,
+    source: networkSource(model.id),
+    size: formatParameters(analyzeNetwork(model.network).total),
+  })),
+  ...LANDMARK_MODELS.map((model) => ({
+    key: model.id,
+    name: model.name,
+    released: model.released,
+    title: model.id,
+    source: hubSource(model.id),
+    size: formatParameters(countParameters(specFromConfig(model.config)).total),
+  })),
+].sort((a, b) => a.released - b.released);
 
 function openModel(source: string) {
   useEditors.getState().open({ kind: 'model', source });
@@ -136,11 +154,11 @@ export function ModelsView() {
       <Section title="Landmarks">
         {LANDMARKS.map((model) => (
           <Item
-            key={model.id}
+            key={model.key}
             name={model.name}
             detail={`${model.size} · ${model.released}`}
-            title={model.id}
-            onOpen={() => openModel(hubSource(model.id))}
+            title={model.title}
+            onOpen={() => openModel(model.source)}
           />
         ))}
       </Section>

@@ -2,6 +2,7 @@ import {
   countParameters,
   formatParameters,
   LANDMARK_MODELS,
+  networkLandmarkFor,
   specFromConfig,
   summarizeTensors,
   type ArchitectureSpec,
@@ -26,6 +27,7 @@ import {
 } from './describe';
 import styles from './ModelEditor.module.css';
 import { InferenceSection } from './InferenceSection';
+import { NetworkEditor } from './NetworkEditor';
 import { TokenizerSection } from './TokenizerSection';
 import { useInference, type InferenceState } from './useInference';
 import { useTokenizer } from './useTokenizer';
@@ -225,6 +227,12 @@ function Inspector({
 }
 
 export function ModelEditor({ source }: { source: string }) {
+  const network = networkLandmarkFor(source);
+  if (network) return <NetworkEditor landmark={network} />;
+  return <TransformerEditor source={source} />;
+}
+
+function TransformerEditor({ source }: { source: string }) {
   const landmark = LANDMARK_MODELS.find((model) => hubSource(model.id) === source);
   const [info, setInfo] = useState<ModelInfo | null>(null);
   const [infoError, setInfoError] = useState<string | null>(null);
@@ -264,9 +272,20 @@ export function ModelEditor({ source }: { source: string }) {
   const inference = useInference(info, mode === 'inference' ? selected : null);
 
   if (!parsed.spec) {
-    if (parsed.error) return <EmptyState message={parsed.error} />;
+    // Architectures without a transformer configuration are drawn from their tensors.
+    if (info?.tensors.length) {
+      const reason = info.config
+        ? 'TrainLoss has no description of this architecture'
+        : 'The model has no config.json';
+      return <NetworkEditor info={info} reason={reason} />;
+    }
     if (infoError) return <EmptyState message={infoError} />;
-    if (info && !info.config) return <EmptyState message="The model has no config.json" />;
+    if (info && !info.config) {
+      return <EmptyState message="The model has no config.json or safetensors weights" />;
+    }
+    if (parsed.error) {
+      return <EmptyState message={`${parsed.error}, and no safetensors weights to draw it from`} />;
+    }
     return <EmptyState message="Reading model" />;
   }
 

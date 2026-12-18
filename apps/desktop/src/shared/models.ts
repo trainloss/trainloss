@@ -37,7 +37,11 @@ export function hubSource(repo: string, revision = 'main'): string {
   return revision === 'main' ? `${HUB_PREFIX}${repo}` : `${HUB_PREFIX}${repo}@${revision}`;
 }
 
+/** Prefix of the built-in networks drawn from their papers, which have no files. */
+const BUILTIN_PREFIX = 'builtin:';
+
 export function parseModelSource(source: string): ModelSource {
+  if (source.startsWith(BUILTIN_PREFIX)) throw new Error('Built-in models have no files to read');
   if (!source.startsWith(HUB_PREFIX)) return { kind: 'local', path: source };
   const [repo = '', revision = 'main'] = source.slice(HUB_PREFIX.length).split('@');
   if (!REPO_PATTERN.test(repo) || !REVISION_PATTERN.test(revision)) {

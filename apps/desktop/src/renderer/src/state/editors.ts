@@ -1,3 +1,4 @@
+import { networkLandmarkFor } from '@trainloss/models';
 import { create } from 'zustand';
 import { runName } from '@shared/runs';
 import { documentedDataset } from '../views/dataset/composition';
@@ -40,7 +41,7 @@ export function editorTitle(input: EditorInput): string {
     case 'settings':
       return 'Settings';
     case 'model':
-      return basename(input.source);
+      return networkLandmarkFor(input.source)?.name ?? basename(input.source);
     case 'dataset':
       return documentedDataset(input.source)?.name ?? basename(input.source);
     case 'run':

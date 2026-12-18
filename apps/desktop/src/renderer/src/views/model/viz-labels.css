@@ -20,7 +20,8 @@
   cursor: pointer;
 }
 
-.trainloss-viz-layer:hover {
+.trainloss-viz-layer:hover,
+.trainloss-viz-layer.is-selected {
   background: rgba(111, 211, 255, 0.16);
   color: #ffffff;
 }
