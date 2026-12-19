@@ -148,18 +148,19 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
     () => (next: InputValue) => setChosen({ shape: shapeKey, value: next }),
     [shapeKey],
   );
+  const weights = useMemo(() => {
+    return new NetworkWeights(parameters, fitted?.tensors ?? new Map(), null, fitted?.carried);
+  }, [parameters, fitted]);
   const player = useNetworkPlayer({
     spec,
+    analysis,
+    weights,
     demo,
     pass,
     value,
     onValue,
     active: mode === 'pass',
   });
-
-  const weights = useMemo(() => {
-    return new NetworkWeights(parameters, fitted?.tensors ?? new Map(), null, fitted?.carried);
-  }, [parameters, fitted]);
 
   const changes = useMemo(() => describeChanges(model.spec, spec), [model.spec, spec]);
   const headSteps = useMemo(
@@ -198,19 +199,26 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
     update(model.source, { ablations: { ...ablations, silenced } });
   };
 
+  const canSilence = (stepId: string) => {
+    const planned = plan.find((entry) => entry.id === stepId);
+    return Boolean(
+      planned && silenceable(spec, planned) && !analysis.layers[planned.layer]!.sequence,
+    );
+  };
+
   // What the 3D view draws: each step's output up to where the pass is, or the weights.
   const step = player.step;
   const passPaint = useMemo((): NetworkPaint[] => {
     if (mode !== 'pass') return NO_PAINT;
     const paints = new Map<string, NetworkPaint>();
-    for (let at = 0; at <= player.index; at += 1) {
+    for (let at = 0; at <= player.modelIndex; at += 1) {
       const done = pass.steps[at];
       if (!done) break;
       const paint = stepPaint(done, runKey);
       paints.set(`${paint.layer}:${paint.part ?? ''}`, paint);
     }
     return [...paints.values()];
-  }, [mode, player.index, pass.steps, runKey]);
+  }, [mode, player.modelIndex, pass.steps, runKey]);
   // Weights change with the design and with the shipped weights, not with the input.
   const weightsKey = `${JSON.stringify(spec)}|${shipped ? 'shipped' : ''}`;
   const weightsPaint = useMemo(
@@ -244,22 +252,15 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
         active={active}
         paint={mode === 'pass' ? passPaint : weightsPaint}
         legend={mode === 'architecture' ? null : <Legend mode={mode} />}
+        focus={player.focus}
+        onPick={player.pick}
         note={
           <NetworkPassNote
             spec={spec}
-            analysis={analysis}
             demo={demo}
-            weights={weights}
             pass={pass}
             player={player}
             prepared={prepared}
-            onToggleUnit={toggleUnit}
-            canSilence={(stepId) => {
-              const planned = plan.find((entry) => entry.id === stepId);
-              return Boolean(
-                planned && silenceable(spec, planned) && !analysis.layers[planned.layer]!.sequence,
-              );
-            }}
           />
         }
       >
@@ -272,6 +273,8 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
             prepared={prepared}
             onValue={onValue}
             weightsNote={weightsNote}
+            onToggleUnit={toggleUnit}
+            canSilence={canSilence}
           />
         ) : null}
       </NetworkCanvas>

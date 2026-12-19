@@ -42,6 +42,7 @@ export function stepPaint(step: PassStep, run: string): NetworkPaint {
       height,
       values: output.data.subarray(channel * width * height, (channel + 1) * width * height),
       scale,
+      index: channel,
       ...(color ? { tint: TINTS[channel] } : {}),
     }));
     return { key, layer: step.layer, part: step.part, maps };

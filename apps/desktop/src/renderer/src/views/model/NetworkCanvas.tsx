@@ -4,6 +4,8 @@ import {
   sameNetworkTarget,
   type NetworkBuild,
   type Insets,
+  type MapPoint,
+  type NetworkFocus,
   type NetworkLayout,
   type NetworkTarget,
   type SceneAnchor,
@@ -43,6 +45,10 @@ interface Props {
   note?: ReactNode;
   /** Panels drawn over the view, such as a pass's controls. */
   children?: ReactNode;
+  /** During a pass, the part zoomed into: it is shown alone and the camera flies to it. */
+  focus?: NetworkFocus | null;
+  /** During a pass, a click: the layer under the pointer, and the map value if it hit one. */
+  onPick?(target: NetworkTarget | null, point: MapPoint | null): void;
 }
 
 /** The 3D view of a layered network: convolutional, recurrent or read from a checkpoint. */
@@ -60,6 +66,8 @@ export function NetworkCanvas({
   legend,
   note = null,
   children,
+  focus = null,
+  onPick,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const hologram = useRef<Hologram | null>(null);
@@ -76,6 +84,9 @@ export function NetworkCanvas({
   // During a pass the camera follows the step, unless the reader turns that off.
   const [follow, setFollow] = useState(true);
   const passView = mode === 'pass';
+  const shownFocus = passView ? focus : null;
+  const keepKey = shownFocus ? JSON.stringify(shownFocus.keep) : '';
+  const litKey = shownFocus ? JSON.stringify(shownFocus.lit) : '';
 
   useEffect(() => {
     if (!host.current || noWebGL) return;
@@ -143,6 +154,15 @@ export function NetworkCanvas({
     const scene = hologram.current;
     const current = model.current;
     if (!scene || !current) return;
+    // Zoomed into a part, the camera flies in to it whether or not it follows the pass.
+    if (shownFocus) {
+      const box = current.focusBox(shownFocus.keep);
+      if (!box.isEmpty()) {
+        box.max.y += (box.max.y - box.min.y) * 0.6;
+        scene.fit(box);
+      }
+      return;
+    }
     if (passView && follow && activeLayer !== null) {
       // The step in the middle, with the layers on either side for context, and room
       // above for the note about it.
@@ -152,8 +172,18 @@ export function NetworkCanvas({
         scene.fit(box);
       }
     }
-    // The network is read when the step changes, not when an edit rebuilds it.
-  }, [passView, follow, activeLayer]);
+    // The network is read when the step changes, not when an edit rebuilds it; the focus
+    // by its key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [passView, follow, activeLayer, keepKey]);
+
+  // The part shown alone, and what its step lights.
+  useEffect(() => {
+    model.current?.setFocus(shownFocus);
+    hologram.current?.requestRender();
+    // The keys stand for the focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keepKey, litKey, layout]);
 
   // The note about the step stands above the layer the pass is at and glides along.
   const [anchor, setAnchor] = useState<SceneAnchor | null>(null);
@@ -177,9 +207,13 @@ export function NetworkCanvas({
       placed.current = false;
       return;
     }
-    anchor.moveTo(current.layerTop(activeLayer ?? 0), placed.current);
+    // Zoomed in, the note stands above the part looked at.
+    const shownLayer = shownFocus?.keep[shownFocus.keep.length - 1]?.layer ?? activeLayer ?? 0;
+    anchor.moveTo(current.layerTop(shownLayer), placed.current);
     placed.current = true;
-  }, [anchor, showNote, activeLayer, layout]);
+    // The focus is read by its key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anchor, showNote, activeLayer, layout, keepKey]);
 
   // Leaving the pass, the whole model comes back into view.
   useEffect(() => {
@@ -264,6 +298,17 @@ export function NetworkCanvas({
           ) {
             return;
           }
+          if (passView && onPick) {
+            const scene = hologram.current;
+            const current = model.current;
+            const mapHit =
+              scene && current
+                ? scene.pick(event.clientX, event.clientY, current.mapTargets)
+                : null;
+            const point = mapHit && current ? current.mapPointFor(mapHit) : null;
+            onPick(pickAt(event.clientX, event.clientY), point);
+            return;
+          }
           onSelect(pickAt(event.clientX, event.clientY));
         }}
       />
@@ -297,7 +342,10 @@ export function NetworkCanvas({
               setFollow(false);
               const scene = hologram.current;
               const current = model.current;
-              if (scene && current) scene.fitObject(current.group);
+              if (!scene || !current) return;
+              const box = shownFocus ? current.focusBox(shownFocus.keep) : null;
+              if (box && !box.isEmpty()) scene.fit(box);
+              else scene.fitObject(current.group);
             }}
           >
             <Maximize size={13} strokeWidth={1.8} />

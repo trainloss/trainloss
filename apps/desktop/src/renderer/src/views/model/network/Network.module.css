@@ -454,6 +454,33 @@
   flex: none;
 }
 
+/* The step's number on the rail that joins the steps. */
+.stepMark {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+}
+
+.stepMark span {
+  min-width: 20px;
+  height: 20px;
+  padding: 0 4px;
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--bg-panel);
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 18px;
+  text-align: center;
+}
+
+.stepItem[aria-current='step'] .stepMark span {
+  border-color: var(--holo);
+  color: var(--ink);
+}
+
 .thumbEmpty {
   display: block;
   width: 40px;
@@ -1291,4 +1318,67 @@ label.check {
 .layerSettings .rowActions {
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.passTrail {
+  padding: 8px 10px 6px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.passReading {
+  margin: 0;
+  padding: 6px 8px;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+  list-style: none;
+}
+
+.calcPick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.calcPick label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.calcPick select {
+  height: 22px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.calcToggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg-panel);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.calcToggle:hover {
+  border-color: var(--holo);
+  color: var(--ink);
+}
+
+.calcToggle[aria-pressed='true'] {
+  border-color: var(--warn);
+  color: var(--ink);
 }

@@ -57,30 +57,6 @@ export function activateValue(z: number, activation: Activation | undefined): nu
   }
 }
 
-/** The formula an activation applies, in words and symbols. */
-export function activationFormula(activation: Activation | undefined): string | null {
-  switch (activation) {
-    case 'relu':
-      return 'ReLU: max(0, z)';
-    case 'sigmoid':
-      return 'Sigmoid: 1 / (1 + e^−z)';
-    case 'tanh':
-      return 'tanh(z)';
-    case 'scaled-tanh':
-      return 'Scaled tanh: 1.7159 · tanh(2z / 3)';
-    case 'gelu':
-      return 'GELU: z · Φ(z)';
-    case 'threshold':
-      return 'Threshold: 1 if z > 0, else 0';
-    case 'softmax':
-      return 'Softmax: e^z / Σ e^z over all outputs';
-    case 'rbf':
-      return 'Distance: Σ (x − c)² to each class pattern';
-    default:
-      return null;
-  }
-}
-
 function sumTerms(terms: Term[]): number {
   return terms.reduce((total, term) => total + term.product, 0);
 }
@@ -373,34 +349,4 @@ export function normUnit(
     shift,
     output: activateValue(normalized * scale + shift, layer.activation),
   };
-}
-
-/** The largest terms by size, and what the rest add up to. */
-export function topTerms(
-  terms: Term[],
-  count: number,
-): { shown: Term[]; rest: number; restCount: number } {
-  const order = terms.slice().sort((a, b) => Math.abs(b.product) - Math.abs(a.product));
-  const shown = order.slice(0, count);
-  const rest = order.slice(count).reduce((sum, term) => sum + term.product, 0);
-  return { shown, rest, restCount: Math.max(0, terms.length - count) };
-}
-
-/** Probabilities from a softmax, back to the logits' differences from the largest. */
-export function softmaxRows(
-  probabilities: Float32Array,
-  labels: readonly string[] | null,
-  count: number,
-) {
-  const order = Array.from(probabilities.keys()).sort(
-    (a, b) => probabilities[b]! - probabilities[a]!,
-  );
-  const top = probabilities[order[0]!]!;
-  return order.slice(0, count).map((index) => ({
-    index,
-    label: labels?.[index] ?? `Class ${index + 1}`,
-    probability: probabilities[index]!,
-    // e^(z - z_max) = p / p_max, so z - z_max = ln(p / p_max).
-    offset: Math.log(probabilities[index]! / top),
-  }));
 }
