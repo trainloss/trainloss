@@ -26,7 +26,7 @@ const PYTHON_KEYWORDS = new Set(
 
 /**
  * Names a package cannot take: modules the generated code imports, which it would hide,
- * and folder names that tools and projects already use for something else.
+ * and folders the project itself uses (src, tests, weights, samples, runs).
  */
 const TAKEN_NAMES = new Set([
   'argparse',
@@ -42,7 +42,9 @@ const TAKEN_NAMES = new Set([
   'pathlib',
   'random',
   're',
+  'runs',
   'safetensors',
+  'samples',
   'setup',
   'src',
   'sys',
@@ -54,6 +56,7 @@ const TAKEN_NAMES = new Set([
   'torchvision',
   'transformers',
   'typing',
+  'weights',
   'zlib',
 ]);
 
