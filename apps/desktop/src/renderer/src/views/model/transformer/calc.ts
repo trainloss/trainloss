@@ -65,6 +65,11 @@ export interface BuildContext {
   /** The step the whole-model view is at. */
   modelStep: number;
   loaded: Loaded;
+  /**
+   * The loss of the weights on what they were trained to predict: the probability each
+   * gave to the right token. Encoders were trained to fill in hidden tokens.
+   */
+  loss?: { terms: number[]; value: number; task: 'next' | 'hidden' } | null;
 }
 
 const SUBSCRIPT = '₀₁₂₃₄₅₆₇₈₉';
@@ -202,7 +207,9 @@ function outputSummary(context: BuildContext, detail: OutputDetail): L[] {
   lines.push(
     first(`z = W_U · ${detail.norm ? `Norm(${last})` : last}`),
     then(
-      `scores for all ${count(detail.vocab)} tokens; the ${detail.ids.length} highest: ${detail.ids
+      `scores for all ${count(detail.vocab)} tokens${
+        detail.ids.length < detail.vocab ? `; the ${detail.ids.length} highest` : ''
+      }: ${detail.ids
         .map((id, rank) => `${quote(trace.texts.get(id) ?? '')} ${num(detail.logits[rank]!)}`)
         .join(', ')}`,
     ),
@@ -275,12 +282,30 @@ function buildModel(context: BuildContext, text: string): Built {
     calc: {
       input: [first(`text = ${quote(text)}`)],
       steps,
-      output: top
-        ? [first(`next token = ${quote(trace.texts.get(top.id) ?? '')} (${percent(top.prob)})`)]
-        : [],
+      output: [
+        ...(top
+          ? [first(`next token = ${quote(trace.texts.get(top.id) ?? '')} (${percent(top.prob)})`)]
+          : []),
+        ...(context.loss ? lossLines(context.loss) : []),
+      ],
     },
     lights: steps.map(() => []),
   };
+}
+
+/** The loss written out: each right token's −log p, then their average. */
+function lossLines(loss: NonNullable<BuildContext['loss']>): L[] {
+  const { terms, value, task } = loss;
+  const what = task === 'next' ? 'the token that comes next' : 'each hidden token';
+  const places = `${terms.length} ${task === 'next' ? 'position' : 'hidden token'}${terms.length === 1 ? '' : 's'}`;
+  return [
+    first(`loss = average of −log p(${what}), over ${places}`),
+    then(
+      `(${terms.map((prob, i) => `${i ? '− ' : '−'}log ${num(prob)}`).join(' ')}) / ${terms.length}`,
+    ),
+    then(`(${terms.map((prob) => num(-Math.log(prob))).join(' + ')}) / ${terms.length}`),
+    result(`loss = ${num(value)}`),
+  ];
 }
 
 // --- Embedding ---------------------------------------------------------------------------
@@ -1541,9 +1566,11 @@ function buildOutput(context: BuildContext, detail: OutputDetail): Built {
             open: { kind: 'logit', rank },
           }),
         ),
-        first(`the other ${count(detail.vocab - detail.ids.length)} tokens score lower`),
+        ...(detail.ids.length < detail.vocab
+          ? [first(`the other ${count(detail.vocab - detail.ids.length)} tokens score lower`)]
+          : []),
       ],
-      `The output layer has a row of weights for each of the ${count(detail.vocab)} tokens. A token’s score is the dot product of its row with ${name}. These are the ${detail.ids.length} highest; click one to see all its products.`,
+      `The output layer has a row of weights for each of the ${count(detail.vocab)} tokens. A token’s score is the dot product of its row with ${name}.${detail.ids.length < detail.vocab ? ` These are the ${detail.ids.length} highest;` : ''} Click a score to see all its products.`,
       `z(t) = Σᵢ ${name}ᵢ · W_U[t, i]`,
     ),
   );

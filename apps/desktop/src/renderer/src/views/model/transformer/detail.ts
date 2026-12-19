@@ -1,12 +1,11 @@
-import { useEffect, useState } from 'react';
 import { decodeFloat32 } from '../../../lib/binary';
-import { errorMessage } from '../../../lib/bridge';
-import { traceDetail, type InferenceTrace } from '../inference';
+import type { InferenceTrace } from '../inference';
 
 /**
- * Every number one part of a transformer works with for one token, read from the engine
- * when a pass is looked at closely. The engine runs the traced text again with the part
- * recorded and checks that the numbers add up.
+ * Every number one part of a transformer works with for one token: the records a
+ * calculation is written from. The small model makes them as it runs; the engine makes
+ * the same records of a full model (`inference.layer` and the like), which the decoders
+ * below read.
  */
 
 export interface NormDetail {
@@ -259,7 +258,7 @@ export function decodeOutput(raw: Raw): OutputDetail {
   };
 }
 
-/** What a view needs from the engine before it can write its numbers out. */
+/** What a view needs before it can write its numbers out. */
 export type Need =
   | { kind: 'layer'; layer: number; position: number }
   | { kind: 'embedding'; position: number }
@@ -276,86 +275,5 @@ export function needKey(trace: InferenceTrace, need: Need): string {
   return `${trace.id}:${JSON.stringify(need)}`;
 }
 
-const pending = new Map<string, Promise<unknown>>();
-const MAX_PENDING = 200;
-
-/** Reads one thing from the engine, once per trace. */
-export function load(trace: InferenceTrace, need: Need): Promise<unknown> {
-  const key = needKey(trace, need);
-  let entry = pending.get(key);
-  if (!entry) {
-    if (pending.size > MAX_PENDING) pending.clear();
-    entry = request(trace, need);
-    pending.set(key, entry);
-    entry.catch(() => pending.delete(key));
-  }
-  return entry;
-}
-
-async function request(trace: InferenceTrace, need: Need): Promise<unknown> {
-  switch (need.kind) {
-    case 'layer':
-      return decodeLayer(
-        await traceDetail<Raw>(trace, 'inference.layer', {
-          layer: need.layer,
-          position: need.position,
-        }),
-      );
-    case 'embedding':
-      return decodeEmbedding(
-        await traceDetail<Raw>(trace, 'inference.embedding', { position: need.position }),
-      );
-    case 'output':
-      return decodeOutput(await traceDetail<Raw>(trace, 'inference.output', {}));
-    case 'weights': {
-      const result = await traceDetail<{ values: string; bias: number | null }>(
-        trace,
-        'inference.weights',
-        { layer: need.layer, matrix: need.matrix, index: need.index, axis: need.axis },
-      );
-      return { values: decodeFloat32(result.values), bias: result.bias } satisfies WeightSlice;
-    }
-  }
-}
-
 /** What has been read for a view, by `needKey`. */
 export type Loaded = Map<string, unknown>;
-
-/** Reads everything a view needs; the map fills in as the answers come. */
-export function useNeeds(
-  trace: InferenceTrace | null,
-  needs: Need[],
-): { loaded: Loaded; error: string | null; busy: boolean } {
-  const key = trace ? needs.map((need) => needKey(trace, need)).join('|') : '';
-  const [state, setState] = useState<{ key: string; loaded: Loaded; error: string | null }>({
-    key: '',
-    loaded: new Map(),
-    error: null,
-  });
-  useEffect(() => {
-    if (!trace || !needs.length) return;
-    let cancelled = false;
-    Promise.all(
-      needs.map((need) =>
-        load(trace, need).then((value) => [needKey(trace, need), value] as const),
-      ),
-    )
-      .then((entries) => {
-        if (!cancelled) setState({ key, loaded: new Map(entries), error: null });
-      })
-      .catch((error: unknown) => {
-        if (!cancelled) setState({ key, loaded: new Map(), error: errorMessage(error) });
-      });
-    return () => {
-      cancelled = true;
-    };
-    // The key stands for the trace and the needs.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  const current = state.key === key;
-  return {
-    loaded: current ? state.loaded : new Map(),
-    error: current ? state.error : null,
-    busy: Boolean(trace && needs.length && !current),
-  };
-}

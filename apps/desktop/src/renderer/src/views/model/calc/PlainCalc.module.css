@@ -17,10 +17,29 @@
 }
 
 .title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin: 0;
   color: var(--ink);
   font-size: var(--text-md);
   font-weight: 600;
+}
+
+/* An info icon after the title; what it says shows in its tooltip. */
+.info {
+  display: inline-flex;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-3);
+  cursor: help;
+}
+
+.info:hover,
+.info:focus-visible {
+  color: var(--ink);
 }
 
 .subtitle {

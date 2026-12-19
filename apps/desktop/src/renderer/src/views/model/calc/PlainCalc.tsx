@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight, ZoomIn } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Info, ZoomIn } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { tip } from '../../../ui/Tooltip';
 import type { Calc, Line, Piece } from './plain';
@@ -203,6 +203,7 @@ export function ZoomTrail({
 /** The calculation of a pass, written along the bottom of the 3D view. */
 export function CalcCard({
   title,
+  info = null,
   trail = null,
   subtitle,
   note = null,
@@ -211,6 +212,8 @@ export function CalcCard({
   error = null,
 }: {
   title: string;
+  /** More about where the numbers come from, in a tooltip on an icon after the title. */
+  info?: string | null;
   /** The way back up from a part zoomed into. */
   trail?: ReactNode;
   subtitle?: ReactNode;
@@ -224,7 +227,19 @@ export function CalcCard({
     <section className={styles.card} aria-label={`Calculation: ${title}`}>
       <header className={styles.header}>
         {trail}
-        <h3 className={styles.title}>{title}</h3>
+        <h3 className={styles.title}>
+          {title}
+          {info ? (
+            <button
+              type="button"
+              className={styles.info}
+              aria-label="About these numbers"
+              {...tip(info)}
+            >
+              <Info size={13} strokeWidth={1.8} />
+            </button>
+          ) : null}
+        </h3>
         {subtitle ? <div className={styles.subtitle}>{subtitle}</div> : null}
       </header>
       <div className={styles.body} aria-busy={busy || undefined}>

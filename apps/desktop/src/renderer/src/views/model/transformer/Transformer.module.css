@@ -427,6 +427,35 @@
   list-style: none;
 }
 
+/* The token to follow, the training step and the hint, in one wrapping row. */
+.calcControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.training {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.training input[type='range'] {
+  width: 140px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--holo);
+}
+
+.trainingValue {
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+}
+
 .tokenPick {
   display: flex;
   flex-wrap: wrap;

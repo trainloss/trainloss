@@ -85,6 +85,13 @@ export function TransformerPassNote({
   const next = (trace.next ?? []).slice(0, SHOWN_PREDICTIONS);
   const top = next[0]?.prob || 1;
   const hint = zoomHint(pass);
+  // The calculation is written with the small model: a prediction opens that model's score
+  // for the same token.
+  const small = pass.small;
+  const smallRank = (id: number) => {
+    const smallId = small?.text.vocab.findIndex((entry) => entry.id === id) ?? -1;
+    return small?.trace.next?.findIndex((entry) => entry.id === smallId) ?? -1;
+  };
 
   return (
     <div className={styles.note} aria-live="polite">
@@ -94,15 +101,18 @@ export function TransformerPassNote({
       <h3 className={styles.title}>{title}</h3>
       {atOutput ? (
         <div className={styles.bars} role="group" aria-label="Most likely next tokens">
-          {next.map((entry, rank) => (
-            <PredictionRow
-              key={entry.id}
-              label={visibleText(trace.texts.get(entry.id) ?? '')}
-              share={entry.prob / top}
-              value={percent(entry.prob)}
-              onClick={() => pass.zoomIn({ kind: 'logit', rank })}
-            />
-          ))}
+          {next.map((entry) => {
+            const rank = smallRank(entry.id);
+            return (
+              <PredictionRow
+                key={entry.id}
+                label={visibleText(trace.texts.get(entry.id) ?? '')}
+                share={entry.prob / top}
+                value={percent(entry.prob)}
+                onClick={rank >= 0 ? () => pass.zoomIn({ kind: 'logit', rank }) : null}
+              />
+            );
+          })}
         </div>
       ) : null}
       {hint ? <p className={styles.hint}>{hint}</p> : null}
@@ -120,7 +130,8 @@ function PredictionRow({
   label: string;
   share: number;
   value: string;
-  onClick(): void;
+  /** Opens the calculation of the score; null while it cannot be worked out. */
+  onClick: (() => void) | null;
 }) {
   return (
     <>
@@ -128,7 +139,12 @@ function PredictionRow({
       <span className={styles.bar}>
         <span style={{ width: `${Math.max(0, Math.min(1, share)) * 100}%` }} />
       </span>
-      <button type="button" className={styles.chip} onClick={onClick}>
+      <button
+        type="button"
+        className={styles.chip}
+        disabled={!onClick}
+        onClick={onClick ?? undefined}
+      >
         <span className={styles.chipValue}>{value}</span>
       </button>
     </>

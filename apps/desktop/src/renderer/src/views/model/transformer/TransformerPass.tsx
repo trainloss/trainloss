@@ -15,6 +15,7 @@ import { notify } from '../../../state/notifications';
 import { useSavedInputs } from '../../../state/saved-inputs';
 import { IconButton } from '../../../ui/IconButton';
 import { tip } from '../../../ui/Tooltip';
+import { count, num } from '../calc/plain';
 import { CalcCard, PlainCalcView, ZoomTrail } from '../calc/PlainCalc';
 import { passKeys, PassLayout, Transport, type Speed } from '../CanvasOverlay';
 import overlay from '../CanvasOverlay.module.css';
@@ -28,7 +29,7 @@ import {
 import styles from '../network/Network.module.css';
 import { engineSource } from '../weights';
 import { buildScope } from './calc';
-import { useNeeds, type NormRole } from './detail';
+import type { NormRole } from './detail';
 import { type Step } from './pass-view';
 import {
   clickedScope,
@@ -39,6 +40,12 @@ import {
   tokenName,
   type Scope,
 } from './scopes';
+import { smallPass, smallLoaded } from './small/details';
+import { smallText } from './small/lesson';
+import { smallAblation, toFullParts, toSmallScope } from './small/mapping';
+import type { SmallShape } from './small/model';
+import type { Trained } from './small/train';
+import { useSmallModel } from './small/useSmallModel';
 import own from './Transformer.module.css';
 
 export const PRESETS = [
@@ -194,40 +201,88 @@ export function useTransformerPass({
   const tokenCount = trace?.tokens.length ?? 0;
   const position = picked !== null && picked < tokenCount ? picked : Math.max(0, tokenCount - 1);
 
-  const intermediate = spec?.intermediateSize ?? 1;
-  const gated = spec?.mlp === 'gated';
+  // The calculation is written with a small model of the same design, trained on the text,
+  // so every vector it shows has a few numbers instead of hundreds.
+  const lesson = useMemo(
+    () =>
+      trace && spec
+        ? smallText(
+            trace.tokens,
+            trace.next?.map((entry) => ({ id: entry.id, text: trace.texts.get(entry.id) ?? '' })) ??
+              null,
+            spec.stack === 'decoder',
+          )
+        : null,
+    [trace, spec],
+  );
+  const small = useSmallModel(spec, lesson);
+  const trained = small.trained;
+  // The training step whose weights the calculation uses: the last unless one is picked.
+  const [snapshotPick, setSnapshotPick] = useState<{ of: Trained; index: number } | null>(null);
+  const snapshot =
+    trained && snapshotPick?.of === trained
+      ? snapshotPick.index
+      : Math.max(0, (trained?.snapshots.length ?? 1) - 1);
+  const setSnapshot = (index: number) => {
+    if (trained) setSnapshotPick({ of: trained, index });
+  };
+  const ablationKey = JSON.stringify(ablations);
+  const smallHeads = trained?.shape.heads ?? 1;
+  const ablation = useMemo(
+    () => smallAblation(ablations, trace?.headCount ?? 1, smallHeads),
+    // The key stands for the ablations.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ablationKey, trace, smallHeads],
+  );
+  const smallRun = useMemo(
+    () =>
+      trained && lesson && trace ? smallPass(trained, lesson, snapshot, trace, ablation) : null,
+    [trained, lesson, snapshot, trace, ablation],
+  );
+  const calcTrace = smallRun?.trace ?? null;
   const needs = useMemo(
     () =>
-      trace
-        ? scopeNeeds(scope, position, trace, top ? null : modelIndex, { intermediate, gated })
+      calcTrace && smallRun
+        ? scopeNeeds(scope, position, calcTrace, top ? null : modelIndex, {
+            intermediate: smallRun.shape.inner,
+            gated: smallRun.shape.gated,
+          })
         : [],
-    [trace, scope, position, top, modelIndex, intermediate, gated],
+    [calcTrace, smallRun, scope, position, top, modelIndex],
   );
-  const details = useNeeds(trace, needs);
   const built = useMemo(
     () =>
-      trace
+      calcTrace && smallRun
         ? buildScope(
             scope,
             {
-              trace,
+              trace: calcTrace,
               position,
-              vocab: spec?.vocabSize ?? 0,
-              intermediate,
+              vocab: smallRun.shape.vocab,
+              intermediate: smallRun.shape.inner,
               positions: spec?.position ?? 'none',
               modelStep: modelIndex,
-              loaded: details.loaded,
+              loaded: smallLoaded(smallRun, needs),
+              loss: {
+                terms: smallRun.loss.terms.map((term) => term.prob),
+                value: smallRun.loss.value,
+                task: smallRun.shape.causal ? 'next' : 'hidden',
+              },
             },
             run.text,
           )
         : null,
-    [trace, scope, position, spec, intermediate, modelIndex, details.loaded, run.text],
+    [calcTrace, smallRun, scope, position, spec, modelIndex, needs, run.text],
   );
   const scopeTotal = top ? (built?.calc.steps.length ?? 0) : steps.length;
   const last = Math.max(0, scopeTotal - 1);
   const index = top ? Math.min(top.index, last) : modelIndex;
+  const realHeads = trace?.headCount ?? 1;
   const focus: PartFocus | null = top
-    ? { keep: scopeKeep(scope) ?? [], lit: built?.lights[index] ?? [] }
+    ? {
+        keep: toFullParts(scopeKeep(scope) ?? [], realHeads, smallHeads),
+        lit: toFullParts(built?.lights[index] ?? [], realHeads, smallHeads),
+      }
     : null;
 
   useEffect(() => {
@@ -312,11 +367,11 @@ export function useTransformerPass({
       layers: trace.layerCount,
       heads: trace.headCount,
       kvHeads: spec.kvHeads,
-      intermediate: spec.intermediateSize,
+      intermediate: trained?.shape.inner ?? spec.intermediateSize,
       pointsPerLayer: pointsPerLayer(spec.intermediateSize),
       normRoles: (layer) => normRolesFor(spec, layer),
     });
-    if (opened) zoomIn(opened);
+    if (opened) zoomIn(toSmallScope(opened, trace.headCount, smallHeads));
   };
   const trail = [MODEL, ...stack.map((item) => item.scope)].map((entry) => scopeName(entry, trace));
   const stepBy = (delta: number) => {
@@ -360,6 +415,7 @@ export function useTransformerPass({
 
   return {
     info,
+    spec,
     config,
     text,
     setText,
@@ -384,8 +440,13 @@ export function useTransformerPass({
     pick,
     focus,
     built,
-    detailError: details.error,
-    detailBusy: details.busy,
+    /** The small model the calculation is written with, at the step picked. */
+    small: smallRun,
+    trained,
+    snapshot,
+    setSnapshot,
+    detailError: small.error,
+    detailBusy: small.busy,
     position,
     setPosition: setPicked,
     playing,
@@ -566,8 +627,9 @@ function CalcSide({
   pass: TransformerPassState;
   ablations: TransformerAblations;
 }) {
-  const { trace, built, scope, position, steps, depth } = pass;
+  const { trace, built, scope, position, steps, depth, small, trained, spec } = pass;
   if (!trace) return null;
+  const counted = small?.trace ?? trace;
   const followsToken =
     scope.kind !== 'model' &&
     scope.kind !== 'output' &&
@@ -576,24 +638,51 @@ function CalcSide({
   const elapsed = trace.elapsedMs.toLocaleString('en-US');
   return (
     <CalcCard
-      title={`${scopeName(scope, trace)}${followsToken ? ` for ${tokenName(trace, position)}` : ''}`}
+      title={`${scopeName(scope, counted)}${followsToken ? ` for ${tokenName(trace, position)}` : ''}`}
+      info={small && trained && spec ? smallNote(spec, small.shape, trained.works) : null}
       trail={depth ? <ZoomTrail names={pass.trail} onGo={pass.zoomTo} /> : null}
       subtitle={
-        <label className={own.tokenPick}>
-          Token
-          <select
-            value={position}
-            onChange={(event) => pass.setPosition(Number(event.target.value))}
-            aria-label="Token to follow"
-          >
-            {trace.tokens.map((token, at) => (
-              <option key={at} value={at}>
-                {at + 1}. {visibleText(token.text)}
-              </option>
-            ))}
-          </select>
+        <div className={own.calcControls}>
+          <label className={own.tokenPick}>
+            Token
+            <select
+              value={position}
+              onChange={(event) => pass.setPosition(Number(event.target.value))}
+              aria-label="Token to follow"
+            >
+              {trace.tokens.map((token, at) => (
+                <option key={at} value={at}>
+                  {at + 1}. {visibleText(token.text)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {small && trained ? (
+            <label className={own.training}>
+              Training step
+              <input
+                type="range"
+                min={0}
+                max={trained.snapshots.length - 1}
+                step={1}
+                value={pass.snapshot}
+                aria-valuetext={`Step ${small.step} of ${trained.snapshots[trained.snapshots.length - 1]!.step}`}
+                onChange={(event) => pass.setSnapshot(Number(event.target.value))}
+              />
+              <span className={own.trainingValue}>
+                {small.step} of {trained.snapshots[trained.snapshots.length - 1]!.step}
+              </span>
+              <span>
+                loss <span className={own.trainingValue}>{num(small.loss.value)}</span>
+              </span>
+              <span>
+                distance to the trained weights{' '}
+                <span className={own.trainingValue}>{num(small.distance)}</span>
+              </span>
+            </label>
+          ) : null}
           <span>Click a step to see why it is done. Underlined numbers open their sums.</span>
-        </label>
+        </div>
       }
       note={`${weightsNote(trace)} ${
         trace.cached
@@ -607,7 +696,7 @@ function CalcSide({
         <PlainCalcView
           calc={built.calc}
           current={pass.index}
-          captions={depth ? null : steps.map((step) => stepCaption(trace, step, ablations))}
+          captions={depth ? null : steps.map((step) => stepCaption(counted, step, ablations))}
           onStep={(at) => {
             pass.setPlaying(false);
             pass.go(at);
@@ -615,7 +704,7 @@ function CalcSide({
           onOpen={pass.zoomIn}
         />
       ) : (
-        <p className={own.reading}>Reading the numbers…</p>
+        <p className={own.reading}>Working out the numbers…</p>
       )}
     </CalcCard>
   );
@@ -639,6 +728,13 @@ export function TransformerPassOverlay({
       calc={pass.trace ? <CalcSide pass={pass} ablations={ablations} /> : null}
     />
   );
+}
+
+/** Where the calculation's numbers come from, for the tooltip on its title. */
+function smallNote(spec: ArchitectureSpec, shape: SmallShape, works: boolean): string {
+  const sizes = (hidden: number, heads: number, inner: number, vocab: number) =>
+    `vectors of ${count(hidden)} numbers, ${count(heads)} heads, ${count(inner)} MLP units and ${count(vocab)} tokens`;
+  return `Just for the explanation, these numbers come from a smaller model with the same ${spec.layers} layers and parts, trained on this text: ${sizes(shape.hidden, shape.heads, shape.inner, shape.vocab)}. In reality the model uses ${sizes(spec.hiddenSize, spec.heads, spec.intermediateSize, spec.vocabSize)}.${works ? '' : ' This text is too long for it to learn every token.'}`;
 }
 
 /** Where the weights came from, in a sentence. */
