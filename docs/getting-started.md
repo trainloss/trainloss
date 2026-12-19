@@ -38,7 +38,13 @@ A model opens in a 3D view with the model panel beside it. The switcher at the t
 | Tokenizer    | How text splits into tokens, stage by stage, with each token's ID, bytes and embedding row.                                                                                                                                                                           |
 | Pass         | An input sent through the model one step at a time, written straight onto the 3D view with no panels: the input and the run and playback controls along the top, and the calculation of the current step along the bottom, with the whole model between them.         |
 
-The model panel holds the parameter count by component, the architecture, export, the checkpoint and the papers behind landmark models. The agent opens as a second tab in the same panel, so the 3D view keeps its size.
+The model panel holds the parameter count by component, the architecture, export, the checkpoint and the papers behind the model. The agent opens as a second tab in the same panel, so the 3D view keeps its size.
+
+### Read the papers
+
+Papers in the model panel lists the paper that introduced the model and the earlier work it built on. A title that is a link opens the paper in the PDF viewer. TrainLoss does not ship the papers: the first time one opens, it is downloaded from its open copy on arXiv, the publisher's open archive or the authors' page, and kept in TrainLoss's data folder for next time. Papers with no open copy, such as the oldest journal articles, say so and keep their DOI for finding them in a library.
+
+The speech bubble beside a paper, or Ask the agent in the PDF viewer's toolbar, attaches the paper to your next message.
 
 ### Follow a pass
 
@@ -138,6 +144,22 @@ As a conversation grows, it fills the model's context window. Auto conversations
 - **Off**: conversations go on until you change them.
 
 In every mode the message box takes `/new` to start a new conversation, `/handoff` to start one that carries the work over, `/compact` to shrink the conversation to a summary and `/context` to show how full it is. The bar beside the account shows the same and offers the same actions.
+
+### Ask about a paper
+
+Attached papers show above the message box. The paper clip beside the account attaches more: any PDF open in a tab, or a paper behind the open model. The agent reads each attached paper, page by page, before it answers; equations and tables reach it as plain text.
+
+### Let the agent work TrainLoss
+
+Besides the project's files, the agent has tools for TrainLoss itself. It lists the models, reads what is open, opens a model in any view, and reads and opens papers without asking. Changing a model's architecture, resetting it, and saving or deleting a model entry wait for your approval, like file changes. A changed architecture shows in the model panel, where Reset takes it back.
+
+These tools work on every connection. Claude Code and Codex reach them through a server TrainLoss runs on this computer for the length of each reply, open only to that reply.
+
+### Add a model from its paper
+
+For a model TrainLoss does not have, give the agent its paper: attach the PDF, or name its arXiv number, and ask for a model entry. The agent reads the paper, writes the entry in the same form as the built-in models (the architecture, who released it and when, the training data and the papers behind it) and saves it after your approval. TrainLoss checks every field, and the entry is not saved until it passes.
+
+The entry is listed under Your models in the Models view and opens like the built-in models: the architecture in 3D, the parameter count and the papers, which open in the PDF viewer. A network entry runs in the Pass view with seeded weights and exports as a Python project. A transformer entry whose paper names released weights on the Hugging Face Hub also gets the Weights, Tokenizer and Pass views of that checkpoint; TrainLoss checks that the checkpoint's `config.json` matches the entry before saving it. Right-click an entry to delete it.
 
 ## Use source control
 
