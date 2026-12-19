@@ -20,6 +20,7 @@ import { missingPackagesOf } from '../../state/engine';
 import { IconButton } from '../../ui/IconButton';
 import styles from './ArchitectureCanvas.module.css';
 import { InsetsContext, ModeSwitch, type ViewMode } from './CanvasOverlay';
+import { Replaced } from './leaving';
 import { targetName } from './describe';
 import type { InferenceView } from './useInference';
 import { hasWebGL2 } from './webgl';
@@ -165,9 +166,11 @@ export function ArchitectureCanvas({
     scene.focusOn(current.layerCenter(layer), 9);
   };
 
-  // An edit rebuilds the model where the camera already is, and what it added grows in.
-  // Only the first build frames the model.
+  // An edit rebuilds the model where the camera already is: what it added grows in and
+  // what it removed shrinks away. Only the first build frames the model.
   const builtSpec = useRef<ArchitectureSpec | null>(null);
+  const [replaced] = useState(() => new Replaced<ArchitectureModel>());
+  useEffect(() => () => replaced.clear(), [replaced]);
   useEffect(() => {
     const scene = hologram.current;
     if (!scene) return;
@@ -179,10 +182,13 @@ export function ArchitectureCanvas({
     model.current = built;
     const earlier = builtSpec.current;
     builtSpec.current = spec;
+    const previous = replaced.take();
     if (earlier && scene.placed) {
       scene.setFloorUnder(built.group);
       built.growFrom(earlier);
+      if (previous) replaced.retire(scene, previous, previous.leaveFor(spec));
     } else {
+      previous?.dispose();
       const bottom = scene.fitObject(built.group, false);
       scene.setFloor(bottom - 1.2);
     }
@@ -196,12 +202,13 @@ export function ArchitectureCanvas({
     tokenStream.current = stream;
     return () => {
       stopGrowing();
-      built.dispose();
+      // The next build animates out what the edit removed from it.
+      replaced.hold(built);
       stream.dispose();
       model.current = null;
       tokenStream.current = null;
     };
-  }, [spec]);
+  }, [spec, replaced]);
 
   // Panels over the view report the edges they cover: the camera frames the model in the
   // rest, and notes in the scene keep out from under them.

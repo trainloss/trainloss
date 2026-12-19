@@ -16,6 +16,7 @@ import { createPortal } from 'react-dom';
 import { IconButton } from '../../ui/IconButton';
 import styles from './ArchitectureCanvas.module.css';
 import { InsetsContext, ModeSwitch, type ModeOption, type ViewMode } from './CanvasOverlay';
+import { Replaced } from './leaving';
 import type { NetworkPaint } from './network/paint';
 import { hasWebGL2 } from './webgl';
 import './viz-labels.css';
@@ -104,13 +105,15 @@ export function NetworkCanvas({
     };
   }, [noWebGL]);
 
-  // An edit rebuilds the network where the camera already is, and what it added grows
-  // in. Only the first build frames the network.
+  // An edit rebuilds the network where the camera already is: what it added grows in and
+  // what it removed shrinks away. Only the first build frames the network.
   const keys = useRef(layerKeys);
   useEffect(() => {
     keys.current = layerKeys;
   }, [layerKeys]);
   const built = useRef<NetworkBuild | null>(null);
+  const [replaced] = useState(() => new Replaced<NetworkModel>());
+  useEffect(() => () => replaced.clear(), [replaced]);
   useEffect(() => {
     const scene = hologram.current;
     if (!scene) return;
@@ -123,21 +126,26 @@ export function NetworkCanvas({
     painted.current.clear();
     const names = keys.current ?? layout.centers.map((_, layer) => String(layer));
     const earlier = built.current;
-    built.current = { layout, keys: names };
+    const build = { layout, keys: names };
+    built.current = build;
+    const previous = replaced.take();
     if (earlier && scene.placed) {
       scene.setFloorUnder(next.group);
       next.growFrom(earlier, names);
+      if (previous) replaced.retire(scene, previous, previous.leaveFor(build, earlier.keys));
     } else {
+      previous?.dispose();
       const bottom = scene.fitObject(next.group, false);
       scene.setFloor(bottom - 1.2);
     }
     const stopGrowing = scene.animate((delta) => next.update(delta));
     return () => {
       stopGrowing();
-      next.dispose();
+      // The next build animates out what the edit removed from it.
+      replaced.hold(next);
       model.current = null;
     };
-  }, [layout]);
+  }, [layout, replaced]);
 
   useEffect(() => {
     model.current?.setEmphasis(hover?.target ?? null, selected);

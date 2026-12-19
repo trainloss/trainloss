@@ -36,7 +36,7 @@ import {
   type HeadSlot,
   type TowerLayout,
 } from './layout';
-import { growDelay, grown, growth } from './grow';
+import { growDelay, grown, growth, shrinkage, shrunk } from './grow';
 import { beamMaterial, lineMaterial, PALETTE, panelMaterial, pointsMaterial } from './materials';
 
 export type ElementKind =
@@ -276,6 +276,8 @@ export class ArchitectureModel {
   private readonly inputObjects = new Set<Object3D>();
   private readonly layerTags = new Map<number, HTMLElement>();
   private growing: Growth | null = null;
+  /** Parts an edit removed, shrinking away before the model is disposed. */
+  private leaving: Growth | null = null;
   /** The grid of points drawn on each table plane. */
   private readonly planePoints: { points: Points; kind: ElementKind }[] = [];
   /** Names written beside the tables, and the rail that joins tied ones. */
@@ -1114,8 +1116,124 @@ export class ArchitectureModel {
     this.update(0);
   }
 
+  /**
+   * Shrinks away what this model has and `next` does not, the reverse of `growFrom`:
+   * layers past its last one, heads past its head count and MLP units past its width.
+   * Everything else is hidden at once, since the model built for `next` draws it. Returns
+   * false when the edit removed nothing; otherwise call `update` every frame until it
+   * returns false, then dispose the model.
+   */
+  leaveFor(next: ArchitectureSpec): boolean {
+    const removedLayer = (layer: number) => layer >= next.layers;
+    // The last layer goes first, so a run of removed layers leaves from the end inward.
+    const delayOf = (layer: number) =>
+      removedLayer(layer) ? growDelay(this.spec.layers - 1 - layer) : 0;
+    const instances: GrowingInstance[] = [];
+    const matrix = new Matrix4();
+    const hidden = new Matrix4().makeScale(0, 0, 0);
+    const touched = new Set<InstancedMesh>();
+    const sort = (mesh: InstancedMesh, index: number, removed: boolean, delay: number) => {
+      touched.add(mesh);
+      if (!removed) {
+        mesh.setMatrixAt(index, hidden);
+        return;
+      }
+      mesh.getMatrixAt(index, matrix);
+      const position = new Vector3();
+      const quaternion = new Quaternion();
+      const scale = new Vector3();
+      matrix.decompose(position, quaternion, scale);
+      instances.push({ mesh, index, position, quaternion, scale, delay });
+    };
+    this.headSlots.forEach(({ layer, slot }, index) => {
+      const removed =
+        removedLayer(layer) ||
+        (slot.kind === 'kv' ? slot.index >= next.kvHeads : slot.index >= next.heads);
+      sort(this.headMesh, index, removed, delayOf(layer));
+    });
+    this.normSlots.forEach((slot, index) => {
+      const removed = slot.layer !== null && removedLayer(slot.layer);
+      sort(this.normMesh, index, removed, slot.layer === null ? 0 : delayOf(slot.layer));
+    });
+    for (const { mesh } of this.matrixMeshes) {
+      for (let layer = 0; layer < mesh.count; layer += 1)
+        sort(mesh, layer, removedLayer(layer), delayOf(layer));
+    }
+    const after = mlpPointsPerLayer(next.intermediateSize);
+    const perLayer = this.neuronsPerLayerCount;
+    const sizes = this.neuronPoints.geometry.getAttribute('size') as Float32BufferAttribute;
+    const points: Growth['points'] = [];
+    for (let point = 0; point < this.neuronLayers.length; point += 1) {
+      const layer = this.neuronLayers[point] ?? 0;
+      if (removedLayer(layer) || point - layer * perLayer >= after)
+        points.push({ index: point, size: sizes.getX(point), delay: delayOf(layer) });
+      else sizes.setX(point, 0);
+    }
+    const layers = new Map<number, number>();
+    const labels: Growth['labels'] = [];
+    for (let layer = next.layers; layer < this.spec.layers; layer += 1) {
+      layers.set(layer, delayOf(layer));
+      const tag = this.layerTags.get(layer);
+      if (tag) labels.push({ element: tag, delay: delayOf(layer) });
+    }
+    if (!instances.length && !points.length && !layers.size) return false;
+
+    for (const mesh of touched) mesh.instanceMatrix.needsUpdate = true;
+    sizes.needsUpdate = true;
+    // What is not leaving is drawn by the next model: the beam, tables, names and notes.
+    const keep = new Set<Object3D>([
+      this.headMesh,
+      this.normMesh,
+      this.neuronPoints,
+      ...this.matrixMeshes.map((entry) => entry.mesh),
+    ]);
+    if (this.ringLines.object) keep.add(this.ringLines.object);
+    if (this.linkLines.object) keep.add(this.linkLines.object);
+    const leavingTags = new Set(labels.map((entry) => entry.element));
+    for (const child of this.tower.children) {
+      child.visible =
+        keep.has(child) || (child instanceof CSS2DObject && leavingTags.has(child.element));
+    }
+    const lastDelay = Math.max(0, ...instances.map((item) => item.delay), ...layers.values());
+    this.growing = null;
+    this.leaving = { elapsed: 0, lastDelay, instances, points, layers, labels };
+    this.leave(0);
+    return true;
+  }
+
+  private leave(delta: number): boolean {
+    const state = this.leaving;
+    if (!state) return false;
+    state.elapsed += delta;
+    const matrix = new Matrix4();
+    const scale = new Vector3();
+    const touched = new Set<InstancedMesh>();
+    for (const item of state.instances) {
+      scale.copy(item.scale).multiplyScalar(shrinkage(state.elapsed, item.delay));
+      item.mesh.setMatrixAt(item.index, matrix.compose(item.position, item.quaternion, scale));
+      touched.add(item.mesh);
+    }
+    for (const mesh of touched) mesh.instanceMatrix.needsUpdate = true;
+    if (state.points.length) {
+      const sizes = this.neuronPoints.geometry.getAttribute('size') as Float32BufferAttribute;
+      for (const point of state.points)
+        sizes.setX(point.index, point.size * shrinkage(state.elapsed, point.delay));
+      sizes.needsUpdate = true;
+    }
+    for (const { element, delay } of state.labels)
+      element.style.opacity = String(Math.min(1, shrinkage(state.elapsed, delay)));
+    const factor = (layer: number) => {
+      const delay = state.layers.get(layer);
+      return delay === undefined ? 0 : shrinkage(state.elapsed, delay);
+    };
+    this.ringLines.setFactors(factor);
+    this.linkLines.setFactors(factor);
+    return !shrunk(state.elapsed, state.lastDelay);
+  }
+
   /** Advances growing parts by `delta` seconds; true while some are still growing. */
   update(delta: number): boolean {
+    if (this.leaving) return this.leave(delta);
     let fading = false;
     if (this.fade < 1) {
       this.fade = Math.min(1, this.fade + delta / FADE_SECONDS);

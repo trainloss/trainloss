@@ -28,7 +28,7 @@ import {
   type Object3D,
 } from 'three';
 import { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
-import { growDelay, grown, growth } from './grow';
+import { growDelay, grown, growth, shrinkage, shrunk } from './grow';
 import { lineMaterial, PALETTE, panelMaterial, pointsMaterial } from './materials';
 import type { NetworkLayout, Tone } from './network-layout';
 
@@ -238,6 +238,14 @@ export class NetworkModel {
   private focus: NetworkFocus | null = null;
   private fade = 1;
   private growing: {
+    elapsed: number;
+    lastDelay: number;
+    sheets: { index: number; matrix: Matrix4; delay: number }[];
+    points: { index: number; size: number; delay: number }[];
+    layers: Map<number, number>;
+  } | null = null;
+  /** Parts an edit removed, shrinking away before the network is disposed. */
+  private leaving: {
     elapsed: number;
     lastDelay: number;
     sheets: { index: number; matrix: Matrix4; delay: number }[];
@@ -469,8 +477,134 @@ export class NetworkModel {
     this.update(0);
   }
 
+  /**
+   * Shrinks away what this network has and `next` does not, the reverse of `growFrom`:
+   * layers whose name is gone, and panels or units past the count a layer keeps. `keys`
+   * names this network's own layers. Everything else is hidden at once, since the network
+   * built for `next` draws it. Returns false when the edit removed nothing; otherwise call
+   * `update` every frame until it returns false, then dispose the network.
+   */
+  leaveFor(next: NetworkBuild, keys: readonly string[]): boolean {
+    const slot = (key: string, part: number | null) => `${key}\u0000${part ?? ''}`;
+    const after = new Map<string, { sheets: number; points: number }>();
+    for (const sheet of next.layout.sheets) {
+      const key = slot(next.keys[sheet.layer] ?? '', sheet.part);
+      const entry = after.get(key) ?? { sheets: 0, points: 0 };
+      entry.sheets += 1;
+      after.set(key, entry);
+    }
+    for (const set of next.layout.points) {
+      const key = slot(next.keys[set.layer] ?? '', set.part);
+      const entry = after.get(key) ?? { sheets: 0, points: 0 };
+      entry.points += set.positions.length / 3;
+      after.set(key, entry);
+    }
+    const kept = new Set(next.keys);
+    const layers = new Map<number, number>();
+    let order = 0;
+    // The last removed layer goes first, so a run of them leaves from the end inward.
+    for (let layer = keys.length - 1; layer >= 0; layer -= 1) {
+      if (!kept.has(keys[layer] ?? '')) layers.set(layer, growDelay(order++));
+    }
+    const delayOf = (layer: number) => layers.get(layer) ?? 0;
+
+    const sheets: NonNullable<typeof this.leaving>['sheets'] = [];
+    const hidden = new Matrix4().makeScale(0, 0, 0);
+    const seen = new Map<string, number>();
+    this.layout.sheets.forEach((sheet, index) => {
+      const key = slot(keys[sheet.layer] ?? '', sheet.part);
+      const ordinal = seen.get(key) ?? 0;
+      seen.set(key, ordinal + 1);
+      if (layers.has(sheet.layer) || ordinal >= (after.get(key)?.sheets ?? 0)) {
+        const matrix = new Matrix4();
+        this.sheetMesh?.getMatrixAt(index, matrix);
+        sheets.push({ index, matrix, delay: delayOf(sheet.layer) });
+      } else this.sheetMesh?.setMatrixAt(index, hidden);
+    });
+    const points: NonNullable<typeof this.leaving>['points'] = [];
+    if (this.pointCloud) {
+      const sizes = this.pointCloud.geometry.getAttribute('size') as Float32BufferAttribute;
+      let offset = 0;
+      const counted = new Map<string, number>();
+      for (const set of this.layout.points) {
+        const key = slot(keys[set.layer] ?? '', set.part);
+        const count = set.positions.length / 3;
+        const start = counted.get(key) ?? 0;
+        counted.set(key, start + count);
+        const keeps = layers.has(set.layer) ? 0 : (after.get(key)?.points ?? 0);
+        for (let i = 0; i < count; i += 1) {
+          if (start + i >= keeps) {
+            points.push({
+              index: offset + i,
+              size: sizes.getX(offset + i),
+              delay: delayOf(set.layer),
+            });
+          } else sizes.setX(offset + i, 0);
+        }
+        offset += count;
+      }
+      sizes.needsUpdate = true;
+    }
+    if (!sheets.length && !points.length && !layers.size) return false;
+
+    if (this.sheetMesh) this.sheetMesh.instanceMatrix.needsUpdate = true;
+    // What is not leaving is drawn by the next network: rails, names and painted maps.
+    const leavingTags = new Set(
+      this.layerLabels.filter((entry) => layers.has(entry.layer)).map((entry) => entry.element),
+    );
+    const keep = new Set<Object3D>(this.lines.map((lines) => lines.object));
+    if (this.sheetMesh) keep.add(this.sheetMesh);
+    if (this.pointCloud) keep.add(this.pointCloud);
+    for (const child of this.group.children) {
+      child.visible =
+        keep.has(child) || (child instanceof CSS2DObject && leavingTags.has(child.element));
+    }
+    for (const meshes of this.painted.values()) for (const mesh of meshes) mesh.visible = false;
+    const lastDelay = Math.max(0, ...layers.values());
+    this.growing = null;
+    this.leaving = { elapsed: 0, lastDelay, sheets, points, layers };
+    this.leave(0);
+    return true;
+  }
+
+  private leave(delta: number): boolean {
+    const state = this.leaving;
+    if (!state) return false;
+    state.elapsed += delta;
+    if (this.sheetMesh && state.sheets.length) {
+      const position = new Vector3();
+      const rotation = new Quaternion();
+      const scale = new Vector3();
+      const matrix = new Matrix4();
+      for (const sheet of state.sheets) {
+        sheet.matrix.decompose(position, rotation, scale);
+        scale.multiplyScalar(shrinkage(state.elapsed, sheet.delay));
+        this.sheetMesh.setMatrixAt(sheet.index, matrix.compose(position, rotation, scale));
+      }
+      this.sheetMesh.instanceMatrix.needsUpdate = true;
+    }
+    if (this.pointCloud && state.points.length) {
+      const sizes = this.pointCloud.geometry.getAttribute('size') as Float32BufferAttribute;
+      for (const point of state.points)
+        sizes.setX(point.index, point.size * shrinkage(state.elapsed, point.delay));
+      sizes.needsUpdate = true;
+    }
+    for (const { layer, element } of this.layerLabels) {
+      const delay = state.layers.get(layer);
+      if (delay !== undefined)
+        element.style.opacity = String(Math.min(1, shrinkage(state.elapsed, delay)));
+    }
+    const factor = (layer: number) => {
+      const delay = state.layers.get(layer);
+      return delay === undefined ? 0 : shrinkage(state.elapsed, delay);
+    };
+    for (const lines of this.lines) lines.setFactors(factor);
+    return !shrunk(state.elapsed, state.lastDelay);
+  }
+
   /** Advances growing and fading parts by `delta` seconds; true while some still move. */
   update(delta: number): boolean {
+    if (this.leaving) return this.leave(delta);
     let fading = false;
     if (this.fade < 1) {
       this.fade = Math.min(1, this.fade + delta / FADE_SECONDS);
