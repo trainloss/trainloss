@@ -24,9 +24,7 @@ class MapConv2d(nn.Module):
             nn.Conv2d(len(read), 1, kernel_size, stride, padding, bias=bias == "map")
             for read in self.maps
         )
-        self.bias = (
-            nn.Parameter(torch.zeros(len(self.maps), *out_size)) if bias == "unit" else None
-        )
+        self.bias = nn.Parameter(torch.zeros(len(self.maps), *out_size)) if bias == "unit" else None
 
     def forward(self, x):
         y = torch.cat([conv(x[:, read]) for conv, read in zip(self.filters, self.maps)], dim=1)
@@ -66,7 +64,27 @@ class LeNet5(nn.Module):
         super().__init__()
         self.c1 = nn.Conv2d(1, 6, kernel_size=5)
         self.s2 = Subsample(6, 2)
-        self.c3 = MapConv2d([[0, 1, 2], [1, 2, 3], [2, 3, 4], [3, 4, 5], [0, 4, 5], [0, 1, 5], [0, 1, 2, 3], [1, 2, 3, 4], [2, 3, 4, 5], [0, 3, 4, 5], [0, 1, 4, 5], [0, 1, 2, 5], [0, 1, 3, 4], [1, 2, 4, 5], [0, 2, 3, 5], [0, 1, 2, 3, 4, 5]], kernel_size=5)
+        self.c3 = MapConv2d(
+            [
+                [0, 1, 2],
+                [1, 2, 3],
+                [2, 3, 4],
+                [3, 4, 5],
+                [0, 4, 5],
+                [0, 1, 5],
+                [0, 1, 2, 3],
+                [1, 2, 3, 4],
+                [2, 3, 4, 5],
+                [0, 3, 4, 5],
+                [0, 1, 4, 5],
+                [0, 1, 2, 5],
+                [0, 1, 3, 4],
+                [1, 2, 4, 5],
+                [0, 2, 3, 5],
+                [0, 1, 2, 3, 4, 5],
+            ],
+            kernel_size=5,
+        )
         self.s4 = Subsample(16, 2)
         self.c5 = nn.Conv2d(16, 120, kernel_size=5)
         self.f6 = nn.Linear(120, 84)

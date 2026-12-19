@@ -24,9 +24,7 @@ class MapConv2d(nn.Module):
             nn.Conv2d(len(read), 1, kernel_size, stride, padding, bias=bias == "map")
             for read in self.maps
         )
-        self.bias = (
-            nn.Parameter(torch.zeros(len(self.maps), *out_size)) if bias == "unit" else None
-        )
+        self.bias = nn.Parameter(torch.zeros(len(self.maps), *out_size)) if bias == "unit" else None
 
     def forward(self, x):
         y = torch.cat([conv(x[:, read]) for conv, read in zip(self.filters, self.maps)], dim=1)
@@ -38,8 +36,35 @@ class LeNet1989(nn.Module):
 
     def __init__(self):
         super().__init__()
-        self.h1 = MapConv2d([[0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]], kernel_size=5, stride=2, padding=2, bias="unit", out_size=(8, 8))
-        self.h2 = MapConv2d([[0, 1, 2, 3, 4, 5, 6, 7], [1, 2, 3, 4, 5, 6, 7, 8], [2, 3, 4, 5, 6, 7, 8, 9], [3, 4, 5, 6, 7, 8, 9, 10], [4, 5, 6, 7, 8, 9, 10, 11], [5, 6, 7, 8, 9, 10, 11, 0], [6, 7, 8, 9, 10, 11, 0, 1], [7, 8, 9, 10, 11, 0, 1, 2], [8, 9, 10, 11, 0, 1, 2, 3], [9, 10, 11, 0, 1, 2, 3, 4], [10, 11, 0, 1, 2, 3, 4, 5], [11, 0, 1, 2, 3, 4, 5, 6]], kernel_size=5, stride=2, padding=2, bias="unit", out_size=(4, 4))
+        self.h1 = MapConv2d(
+            [[0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0], [0]],
+            kernel_size=5,
+            stride=2,
+            padding=2,
+            bias="unit",
+            out_size=(8, 8),
+        )
+        self.h2 = MapConv2d(
+            [
+                [0, 1, 2, 3, 4, 5, 6, 7],
+                [1, 2, 3, 4, 5, 6, 7, 8],
+                [2, 3, 4, 5, 6, 7, 8, 9],
+                [3, 4, 5, 6, 7, 8, 9, 10],
+                [4, 5, 6, 7, 8, 9, 10, 11],
+                [5, 6, 7, 8, 9, 10, 11, 0],
+                [6, 7, 8, 9, 10, 11, 0, 1],
+                [7, 8, 9, 10, 11, 0, 1, 2],
+                [8, 9, 10, 11, 0, 1, 2, 3],
+                [9, 10, 11, 0, 1, 2, 3, 4],
+                [10, 11, 0, 1, 2, 3, 4, 5],
+                [11, 0, 1, 2, 3, 4, 5, 6],
+            ],
+            kernel_size=5,
+            stride=2,
+            padding=2,
+            bias="unit",
+            out_size=(4, 4),
+        )
         self.h3 = nn.Linear(192, 30)
         self.output = nn.Linear(30, 10)
 

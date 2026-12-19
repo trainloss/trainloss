@@ -14,6 +14,7 @@ import {
   usesMapConv,
 } from '../sim/parameters';
 import type { Ablations } from '../sim/run';
+import { wrapPython } from './python-format';
 
 /**
  * PyTorch code for a network, written from the same description the app draws and runs.
@@ -31,6 +32,10 @@ export interface GeneratedModel {
   className: string;
   /** Python source: imports, helpers and the model class. */
   code: string;
+  /** The helpers the class uses (functions and modules PyTorch lacks), each a block. */
+  helpers: string[];
+  /** The model class alone. */
+  classCode: string;
   /** Parameters PyTorch will count, which the generated check asserts. */
   parameters: number;
   /** Paper-style count from the layer analysis. */
@@ -94,9 +99,7 @@ const HELPERS = {
             nn.Conv2d(len(read), 1, kernel_size, stride, padding, bias=bias == "map")
             for read in self.maps
         )
-        self.bias = (
-            nn.Parameter(torch.zeros(len(self.maps), *out_size)) if bias == "unit" else None
-        )
+        self.bias = nn.Parameter(torch.zeros(len(self.maps), *out_size)) if bias == "unit" else None
 
     def forward(self, x):
         y = torch.cat([conv(x[:, read]) for conv, read in zip(self.filters, self.maps)], dim=1)
@@ -320,7 +323,8 @@ function constructor(
       if (layer.norm === 'pre') args.push('norm_first=True');
       const norm = layer.norm === 'pre' ? `, norm=nn.LayerNorm(${width})` : '';
       const nested = decoderLayer ? '' : ', enable_nested_tensor=False';
-      return `nn.${kind}(\n            nn.${kind}Layer(${args.join(', ')}),\n            num_layers=${layer.layers}${norm}${nested},\n        )`;
+      // One call; wrapPython splits it across lines as Ruff would.
+      return `nn.${kind}(nn.${kind}Layer(${args.join(', ')}), num_layers=${layer.layers}${norm}${nested})`;
     }
   }
 }
@@ -541,25 +545,31 @@ export function generateModel(
   ];
   const indent = (lines: string[], depth: number) =>
     lines.map((line) => (line ? `${' '.repeat(depth)}${line}` : line)).join('\n');
-  const classCode = [
-    `class ${name}(nn.Module):`,
-    `    """${options.title}, as described in TrainLoss."""`,
-    '',
-    '    def __init__(self):',
-    '        super().__init__()',
-    indent(init.length ? init : ['pass'], 8),
-    '',
-    `    def forward(self, ${inputs.join(', ')}):`,
-    indent([...body, 'return x'], 8),
-  ].join('\n');
+  const classCode = wrapPython(
+    [
+      `class ${name}(nn.Module):`,
+      `    """${options.title}, as described in TrainLoss."""`,
+      '',
+      '    def __init__(self):',
+      '        super().__init__()',
+      indent(init.length ? init : ['pass'], 8),
+      '',
+      `    def forward(self, ${inputs.join(', ')}):`,
+      indent([...body, 'return x'], 8),
+    ].join('\n'),
+  );
   const code = [imports.join('\n'), ...helpers, classCode].join('\n\n\n') + '\n';
   const parameters = pytorchParameterCount(networkParameters(spec, analysis));
   const ablationCode = headAblations.length
-    ? ['with torch.no_grad():', ...headAblations.map((line) => `    ${line}`)].join('\n')
+    ? wrapPython(
+        ['with torch.no_grad():', ...headAblations.map((line) => `    ${line}`)].join('\n'),
+      )
     : null;
   return {
     className: name,
     code,
+    helpers,
+    classCode,
     parameters,
     analyzedParameters: analysis.total,
     inputs,

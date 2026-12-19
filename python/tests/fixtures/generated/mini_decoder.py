@@ -26,8 +26,17 @@ class MiniDecoderOnlyModel(nn.Module):
         self.tokens = nn.Embedding(40, 16)
         self.tokens_positions = nn.Embedding(16, 16)
         self.blocks = nn.TransformerEncoder(
-            nn.TransformerEncoderLayer(d_model=16, nhead=2, dim_feedforward=64, dropout=0.0, batch_first=True, norm_first=True),
-            num_layers=2, norm=nn.LayerNorm(16), enable_nested_tensor=False,
+            nn.TransformerEncoderLayer(
+                d_model=16,
+                nhead=2,
+                dim_feedforward=64,
+                dropout=0.0,
+                batch_first=True,
+                norm_first=True,
+            ),
+            num_layers=2,
+            norm=nn.LayerNorm(16),
+            enable_nested_tensor=False,
         )
         self.head = SharedBias(40)
 

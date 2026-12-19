@@ -27,11 +27,16 @@ class MiniTransformer(nn.Module):
         super().__init__()
         self.source_embedding = nn.Embedding(60, 16)
         self.encoder = nn.TransformerEncoder(
-            nn.TransformerEncoderLayer(d_model=16, nhead=4, dim_feedforward=32, dropout=0.0, batch_first=True),
-            num_layers=2, enable_nested_tensor=False,
+            nn.TransformerEncoderLayer(
+                d_model=16, nhead=4, dim_feedforward=32, dropout=0.0, batch_first=True
+            ),
+            num_layers=2,
+            enable_nested_tensor=False,
         )
         self.decoder = nn.TransformerDecoder(
-            nn.TransformerDecoderLayer(d_model=16, nhead=4, dim_feedforward=32, dropout=0.0, batch_first=True),
+            nn.TransformerDecoderLayer(
+                d_model=16, nhead=4, dim_feedforward=32, dropout=0.0, batch_first=True
+            ),
             num_layers=2,
         )
 

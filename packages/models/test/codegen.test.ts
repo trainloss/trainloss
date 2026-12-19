@@ -36,7 +36,9 @@ describe('generateModel', () => {
   it('writes LeNet-5 with its partial connections and RBF output', () => {
     const lenet = NETWORK_LANDMARKS.find((model) => model.id === 'lenet-5')!;
     const { code } = generateModel(lenet.network, { title: lenet.name });
-    expect(code).toContain('self.c3 = MapConv2d([[0, 1, 2], [1, 2, 3]');
+    // C3's sixteen map lists are too long for one line, so they are written one a line.
+    expect(code).toContain('self.c3 = MapConv2d(\n            [\n                [0, 1, 2],\n');
+    for (const line of code.split('\n')) expect(line.length).toBeLessThanOrEqual(100);
     expect(code).toContain('self.s2 = Subsample(6, 2)');
     expect(code).toContain('self.output = RBFOutput(84, 10)');
     expect(code).toContain('x = torch.flatten(x, 1)');
