@@ -47,6 +47,8 @@ export function subjectOf(input: Record<string, unknown>): string {
     'url',
     'query',
     'notebook_path',
+    'source',
+    'paper',
     'description',
   ]) {
     const value = input[key];
@@ -55,6 +57,12 @@ export function subjectOf(input: Record<string, unknown>): string {
     if (Array.isArray(value) && value.every((part) => typeof part === 'string')) {
       return value.join(' ').slice(0, 200);
     }
+  }
+  // A model entry from TrainLoss's tools goes by its name.
+  const entry = input['entry'];
+  if (entry && typeof entry === 'object' && !Array.isArray(entry)) {
+    const name = (entry as Record<string, unknown>)['name'];
+    if (typeof name === 'string' && name.trim()) return name.trim().slice(0, 200);
   }
   return '';
 }

@@ -16,6 +16,7 @@ import type {
   SignIn,
 } from './connections';
 import type { CustomModel } from '@trainloss/models';
+import type { AppReply, AppRequest } from './app-commands';
 import type { EngineCallResult, EngineStatus } from './engine';
 import type {
   GitCommitDetail,
@@ -158,6 +159,8 @@ export interface IpcRequests {
   'models:customDelete': { args: [id: string]; result: boolean };
   /** A paper's PDF, downloaded from its open copy the first time. */
   'papers:read': { args: [ref: PaperRef]; result: Uint8Array };
+  /** The window's answer to an `app:command`. */
+  'app:reply': { args: [reply: AppReply]; result: void };
   'models:open': { args: []; result: string | null };
   'models:recent': { args: []; result: string[] };
   'models:scan': {
@@ -262,6 +265,8 @@ export interface IpcEvents {
   /** The repository changed: a command ran here or git ran elsewhere. */
   'git:changed': { payload: null };
   'models:customChanged': { payload: CustomModel[] };
+  /** Something for the window to do for the agent's app tools; it answers on `app:reply`. */
+  'app:command': { payload: AppRequest };
 }
 
 export type RequestChannel = keyof IpcRequests;
@@ -301,6 +306,7 @@ const REQUESTS: Record<RequestChannel, true> = {
   'models:custom': true,
   'models:customDelete': true,
   'papers:read': true,
+  'app:reply': true,
   'models:open': true,
   'models:recent': true,
   'models:scan': true,
@@ -374,6 +380,7 @@ const EVENTS: Record<EventChannel, true> = {
   'workspace:changed': true,
   'fs:changed': true,
   'models:customChanged': true,
+  'app:command': true,
   'engine:status': true,
   'engine:notification': true,
   'output:append': true,

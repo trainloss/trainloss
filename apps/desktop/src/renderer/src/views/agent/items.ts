@@ -9,6 +9,19 @@ const TOOL_LABELS: Record<string, string> = {
   run_command: 'Run command',
   inspect_model: 'Inspect model',
   read_run: 'Read run',
+  // TrainLoss's app tools, also reached by Claude Code and Codex.
+  list_models: 'List models',
+  describe_model: 'Describe model',
+  get_view: 'Check the view',
+  open_model: 'Open model',
+  change_architecture: 'Change architecture',
+  reset_architecture: 'Reset architecture',
+  list_papers: 'List papers',
+  read_paper: 'Read paper',
+  open_paper: 'Open paper',
+  model_entry_format: 'Read entry format',
+  save_model_entry: 'Save model entry',
+  delete_model_entry: 'Delete model entry',
   // Claude Code's and Codex's own tools.
   Read: 'Read file',
   Write: 'Write file',
@@ -28,8 +41,12 @@ const TOOL_LABELS: Record<string, string> = {
   Agent: 'Subagent',
 };
 
+/** Claude Code names a tool from an MCP server mcp__<server>__<tool>. */
+const TRAINLOSS_MCP = 'mcp__trainloss__';
+
 export function toolLabel(name: string): string {
-  return TOOL_LABELS[name] ?? name;
+  const bare = name.startsWith(TRAINLOSS_MCP) ? name.slice(TRAINLOSS_MCP.length) : name;
+  return TOOL_LABELS[bare] ?? bare;
 }
 
 export const STATUS_LABELS: Record<ToolStatus, string> = {

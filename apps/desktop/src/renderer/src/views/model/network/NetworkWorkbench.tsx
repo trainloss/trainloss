@@ -16,9 +16,10 @@ import {
 } from '@trainloss/models';
 import { sequenceLayout, type NetworkTarget } from '@trainloss/viz';
 import { RotateCcw } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useModelEdits } from '../../../state/model-edits';
 import { rememberedMode, rememberMode, type ViewMode } from '../CanvasOverlay';
+import { onModeRequest } from '../../../state/model-mode';
 import type { DetailRow } from '../describe';
 import { Rows } from '../InspectorParts';
 import canvas from '../ArchitectureCanvas.module.css';
@@ -83,6 +84,7 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
   const update = useModelEdits((state) => state.update);
   const reset = useModelEdits((state) => state.reset);
   const [mode, setMode] = useState<ViewMode>(() => rememberedMode(model.source));
+  useEffect(() => onModeRequest(model.source, setMode), [model.source]);
   const [selected, setSelected] = useState<NetworkTarget | null>(null);
 
   const { spec, analysis } = useMemo(() => {

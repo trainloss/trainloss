@@ -10,8 +10,8 @@ import { getSetting } from '../settings';
 import { commandInvocation, shellCommand } from '../shell';
 import { terminalEnv } from '../terminal';
 import { currentWorkspace, readTextFile, workspacePath } from '../workspace';
-import { replaceOnce } from './input';
-import type { InputSchema, Tool } from './types';
+import { replaceOnce, toolSchema } from './input';
+import type { Tool } from './types';
 
 const MAX_READ_LINES = 2000;
 const MAX_LIST = 500;
@@ -21,12 +21,8 @@ const MAX_SEARCH_BYTES = 1024 * 1024;
 const COMMAND_TIMEOUT_MS = 120_000;
 const MAX_COMMAND_OUTPUT = 30_000;
 
-function schema(
-  properties: Record<string, { type: string; description: string }>,
-  required: string[],
-): InputSchema {
-  return { type: 'object', properties, required, additionalProperties: false };
-}
+/** A tool's input schema: flat properties, each with a type and what it is for. */
+const schema = toolSchema;
 
 function root(): string {
   const workspace = currentWorkspace();

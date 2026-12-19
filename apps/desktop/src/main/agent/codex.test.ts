@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentItem } from '@shared/agent';
-import { CodexItems } from './codex';
+import { appToolConfig, CodexItems } from './codex';
 
 vi.mock('../process', () => ({ killTree: vi.fn() }));
 
@@ -73,5 +73,18 @@ describe('Codex items', () => {
       },
     });
     expect(reader.context()).toEqual({ tokens: 14100, window: 272000 });
+  });
+});
+
+describe('the TrainLoss tools for Codex', () => {
+  it('adds the session to the thread with TrainLoss asking before changes', () => {
+    expect(
+      appToolConfig({ url: 'http://127.0.0.1:5000/mcp', token: 'secret', close: () => {} }),
+    ).toEqual({
+      'mcp_servers.trainloss.url': 'http://127.0.0.1:5000/mcp',
+      'mcp_servers.trainloss.http_headers': { Authorization: 'Bearer secret' },
+      'mcp_servers.trainloss.default_tools_approval_mode': 'approve',
+      'mcp_servers.trainloss.tool_timeout_sec': 180,
+    });
   });
 });

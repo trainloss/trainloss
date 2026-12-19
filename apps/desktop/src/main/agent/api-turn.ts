@@ -52,7 +52,7 @@ export function closeOpenCalls(history: Turn[]): void {
 
 async function runCall(call: ToolCall, options: ApiTurnOptions): Promise<ToolResult> {
   const tool = options.tools.find((candidate) => candidate.name === call.name);
-  const subject = tool ? call.input[tool.subject] : undefined;
+  const subject = tool?.describe ? tool.describe(call.input) : tool ? call.input[tool.subject] : '';
   let item: ToolItem = {
     kind: 'tool',
     // Some servers reuse call ids across turns; the item needs its own.

@@ -12,6 +12,8 @@ import {
   type TurnSink,
 } from './backend';
 import { lineReader, tail, type Program } from './cli';
+import type { ToolServer, ToolSession } from './mcp-server';
+import type { Tool } from './types';
 
 /**
  * Codex as the agent, through `codex app-server`: the JSON-RPC protocol Codex's own
@@ -207,6 +209,15 @@ export class CodexItems {
     this.sink.put(item, now);
   }
 
+  /** The newest running call to a tool, by its thread item id. */
+  runningCall(name: string): string | null {
+    let found: string | null = null;
+    for (const [id, item] of this.items) {
+      if (item.kind === 'tool' && item.name === name && item.status === 'running') found = id;
+    }
+    return found;
+  }
+
   /** An item/started or item/completed notification. */
   item(raw: unknown, completed: boolean): void {
     if (!isObject(raw) || typeof raw['id'] !== 'string') return;
@@ -279,7 +290,10 @@ export class CodexItems {
       const item = this.tool(id, tool, '', isObject(raw['arguments']) ? raw['arguments'] : {});
       if (completed) {
         const failed = raw['error'] || raw['success'] === false;
-        this.set(id, { ...item, status: failed ? 'error' : 'done' });
+        this.set(id, {
+          ...item,
+          status: item.status === 'denied' ? 'denied' : failed ? 'error' : 'done',
+        });
       } else this.set(id, item);
     } else if (type === 'webSearch') {
       const query = typeof raw['query'] === 'string' ? raw['query'] : '';
@@ -325,11 +339,30 @@ export interface CodexRunOptions {
   /** Instructions added to Codex's own, such as TrainLoss's and a handoff. */
   instructions: string | null;
   signal: AbortSignal;
+  /** TrainLoss's app tools, served for the turn; TrainLoss asks before those that change something. */
+  appTools?: ToolServer | null;
+}
+
+/** The MCP server name TrainLoss's tools go by in Codex. */
+export const CODEX_MCP_SERVER = 'trainloss';
+
+/** Thread settings that add TrainLoss's MCP server for one turn. */
+export function appToolConfig(session: ToolSession): Json {
+  const prefix = `mcp_servers.${CODEX_MCP_SERVER}`;
+  return {
+    [`${prefix}.url`]: session.url,
+    [`${prefix}.http_headers`]: { Authorization: `Bearer ${session.token}` },
+    // TrainLoss asks the user itself, on the call's own item.
+    [`${prefix}.default_tools_approval_mode`]: 'approve',
+    // Reading a paper downloads it the first time.
+    [`${prefix}.tool_timeout_sec`]: 180,
+  };
 }
 
 /** What a thread runs with: reads are free, every write and command asks first. */
-function threadSettings(options: CodexRunOptions): Json {
+function threadSettings(options: CodexRunOptions, session: ToolSession | null = null): Json {
   return {
+    ...(session ? { config: appToolConfig(session) } : {}),
     cwd: options.cwd,
     approvalPolicy: 'on-request',
     sandbox: 'read-only',
@@ -341,13 +374,14 @@ function threadSettings(options: CodexRunOptions): Json {
 async function openThread(
   server: CodexServer,
   options: CodexRunOptions,
+  session: ToolSession | null,
 ): Promise<{ id: string; model: string }> {
   if (options.thread) {
     try {
       const resumed = await server.request<Json>('thread/resume', {
         threadId: options.thread,
         excludeTurns: true,
-        ...threadSettings(options),
+        ...threadSettings(options, session),
       });
       const thread = isObject(resumed['thread']) ? resumed['thread'] : {};
       return {
@@ -358,7 +392,7 @@ async function openThread(
       // A thread Codex can no longer find starts over; the conversation carries on.
     }
   }
-  const started = await server.request<Json>('thread/start', threadSettings(options));
+  const started = await server.request<Json>('thread/start', threadSettings(options, session));
   const thread = isObject(started['thread']) ? started['thread'] : {};
   return { id: String(thread['id'] ?? ''), model: String(started['model'] ?? options.model) };
 }
@@ -390,6 +424,25 @@ export async function runCodexTurn(
   let threadId = options.thread;
   let turnId: string | null = null;
   let error: string | null = null;
+
+  // An app tool that changes something waits for the user on the call's own item.
+  const approveTool = async (tool: Tool, input: Json): Promise<boolean> => {
+    const id = items.runningCall(tool.name) ?? `trainloss-${Date.now()}`;
+    const item = items.tool(id, tool.name, '', input);
+    const waiting: ToolItem = { ...item, status: 'approval' };
+    items.set(id, waiting);
+    const allow = options.signal.aborted ? false : await sink.approve(waiting);
+    items.set(id, { ...waiting, status: allow ? 'running' : 'denied' });
+    return allow;
+  };
+  let session: ToolSession | null = null;
+  try {
+    session = options.appTools
+      ? await options.appTools.open({ approve: approveTool, signal: options.signal })
+      : null;
+  } catch {
+    // The turn goes on with Codex's own tools.
+  }
 
   const approve = async (params: Json, name: string): Promise<boolean> => {
     const itemId = String(params['itemId'] ?? '');
@@ -442,7 +495,7 @@ export async function runCodexTurn(
         resolve();
       });
     });
-    const thread = await openThread(server, options);
+    const thread = await openThread(server, options, session);
     threadId = thread.id;
     items.model = thread.model;
     const onAbort = () => {
@@ -464,6 +517,7 @@ export async function runCodexTurn(
     error = (caught as Error).message;
   } finally {
     server.close();
+    session?.close();
   }
   const message = options.signal.aborted ? null : error;
   return {

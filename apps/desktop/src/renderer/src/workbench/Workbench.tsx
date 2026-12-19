@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { CommandPalette } from '../commands/CommandPalette';
 import { dispatchKeyboardEvent } from '../commands/registry';
+import { answerAppCommands } from '../state/app-commands';
 import { syncCustomModels } from '../state/custom-models';
 import { useLayout } from '../state/layout';
 import { useWorkspace } from '../state/workspace';
@@ -50,6 +51,7 @@ export function Workbench() {
 
   useEffect(() => {
     syncCustomModels();
+    answerAppCommands();
   }, []);
 
   useEffect(() => {

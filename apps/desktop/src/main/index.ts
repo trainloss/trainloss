@@ -2,6 +2,7 @@ import { join, resolve } from 'node:path';
 import { app, BrowserWindow } from 'electron';
 import { initAgent, stopAgent } from './agent';
 import { engine } from './engine/engine';
+import { stopAppToolServer } from './agent/app-server';
 import { initGit } from './git';
 import { registerIpc } from './ipc';
 import { loadLoginPath } from './login-path';
@@ -61,7 +62,10 @@ if (!app.requestSingleInstanceLock()) {
     void allTerminalsExited(2000).then(() => app.quit());
   });
 
-  app.on('will-quit', () => engine.stop());
+  app.on('will-quit', () => {
+    engine.stop();
+    void stopAppToolServer();
+  });
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') app.quit();

@@ -38,6 +38,7 @@ import { chooseDataset, recentDatasets, scanDatasets } from './datasets';
 import { checkEngineParams } from './engine/params';
 import { installPackages } from './engine/install';
 import { chooseModelFolder, inspectModel, recentModels, scanModels } from './models';
+import { receiveAppReply } from './app-bridge';
 import { customModels, deleteCustomModel } from './custom-models';
 import { papers } from './papers';
 import { isPaperRef } from '@shared/papers';
@@ -169,6 +170,11 @@ export function registerIpc(): void {
   handle('papers:read', (_context, ref) => {
     if (!isPaperRef(ref)) throw new Error('Not a paper');
     return papers().read(ref);
+  });
+  handle('app:reply', (_context, reply) => {
+    if (reply && typeof reply.id === 'string' && typeof reply.text === 'string') {
+      receiveAppReply({ id: reply.id, ok: reply.ok === true, text: reply.text });
+    }
   });
   handle('models:open', () => chooseModelFolder());
   handle('models:recent', () => recentModels());

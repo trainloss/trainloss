@@ -17,6 +17,8 @@ import {
   markSignedOut,
 } from './connections';
 import type { ConversationRecord } from './conversations';
+import { appToolServer, readOnlyAppTools } from './app-server';
+import { APP_TOOLS, APP_TOOLS_GUIDE } from './app-tools';
 import { CARRY_HEADING, digestEntries, digestOf } from './handoff';
 import { TOOLS } from './tools';
 import type { Provider } from './types';
@@ -47,6 +49,7 @@ export function systemPrompt(root: string | null, platform: NodeJS.Platform): st
     'run_command is for short commands such as installing a package, running tests or checking a version. Do not start training runs with it; give the user the command to run in the terminal instead.',
     'The user approves every file change and command before it runs. If they deny one, ask what they want instead of trying the same call again.',
     'When the user asks about a model, a dataset or a training run in the project, inspect it with the tools rather than guessing.',
+    APP_TOOLS_GUIDE,
     'Write in plain, short sentences. Use Markdown for code and lists.',
   ].join('\n\n');
 }
@@ -60,6 +63,7 @@ export function cliPrompt(root: string | null): string {
       : 'No project folder is open in TrainLoss. Ask the user to open one if the task needs files.',
     'Do not start training runs or other long jobs yourself; give the user the command to run in the TrainLoss terminal instead.',
     'The user approves file changes and commands in TrainLoss. If they deny one, ask what they want instead of trying the same call again.',
+    `TrainLoss's own tools come from its MCP server, named trainloss. ${APP_TOOLS_GUIDE}`,
   ].join('\n\n');
 }
 
@@ -237,7 +241,7 @@ export async function runTurn(
       model,
       system: withStanding(systemPrompt(root, process.platform), record.standingText),
       history: record.history,
-      tools: TOOLS,
+      tools: [...TOOLS, ...APP_TOOLS],
       signal,
       sink,
       describeError,
@@ -280,6 +284,7 @@ export async function runTurn(
       resume: session,
       systemFile: await systemFile(record, instructions),
       signal,
+      appTools: { server: appToolServer(), readOnly: readOnlyAppTools() },
     };
     let report = await runClaudeTurn(options, prompt, sink);
     if (report.error && session && /no conversation found/i.test(report.error)) {
@@ -309,6 +314,7 @@ export async function runTurn(
       thread: session,
       instructions,
       signal,
+      appTools: appToolServer(),
     },
     prompt,
     sink,

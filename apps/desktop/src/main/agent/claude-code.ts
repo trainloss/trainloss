@@ -15,6 +15,7 @@ import {
   type TurnSink,
 } from './backend';
 import { lineReader, runProgram, tail, type Program } from './cli';
+import type { ToolServer } from './mcp-server';
 
 /**
  * Claude Code as the agent: a turn runs `claude -p` with stream-json on both pipes. The
@@ -336,6 +337,29 @@ export interface ClaudeRunOptions {
   /** A file with text appended to Claude Code's own system prompt. */
   systemFile: string | null;
   signal: AbortSignal;
+  /**
+   * TrainLoss's app tools, served for the turn. Claude Code asks TrainLoss before the
+   * ones that change something, like its own tools; the others run without asking.
+   */
+  appTools?: { server: ToolServer; readOnly: string[] } | null;
+}
+
+/** The MCP server name TrainLoss's tools go by in Claude Code. */
+export const CLAUDE_MCP_SERVER = 'trainloss';
+
+/** The flags that give a turn TrainLoss's app tools through its MCP server. */
+export function appToolArgs(url: string, token: string, readOnly: string[]): string[] {
+  const config = {
+    mcpServers: {
+      [CLAUDE_MCP_SERVER]: { type: 'http', url, headers: { Authorization: `Bearer ${token}` } },
+    },
+  };
+  return [
+    '--mcp-config',
+    JSON.stringify(config),
+    '--allowedTools',
+    readOnly.map((name) => `mcp__${CLAUDE_MCP_SERVER}__${name}`).join(','),
+  ];
 }
 
 function runArgs(options: ClaudeRunOptions, extra: string[] = []): string[] {
@@ -378,16 +402,41 @@ function stop(child: ChildProcess, write: (line: string) => void): void {
 }
 
 /** Runs one turn of a conversation on Claude Code. */
-export function runClaudeTurn(
+export async function runClaudeTurn(
   options: ClaudeRunOptions,
   prompt: string,
   sink: TurnSink,
+): Promise<TurnReport> {
+  let session: Awaited<ReturnType<ToolServer['open']>> | null = null;
+  try {
+    session = options.appTools
+      ? await options.appTools.server.open({ approve: null, signal: options.signal })
+      : null;
+  } catch {
+    // The turn goes on with Claude Code's own tools.
+  }
+  const extra =
+    session && options.appTools
+      ? appToolArgs(session.url, session.token, options.appTools.readOnly)
+      : [];
+  try {
+    return await runClaude(options, prompt, sink, extra);
+  } finally {
+    session?.close();
+  }
+}
+
+function runClaude(
+  options: ClaudeRunOptions,
+  prompt: string,
+  sink: TurnSink,
+  extra: string[],
 ): Promise<TurnReport> {
   return new Promise((resolve) => {
     const stream = new ClaudeStream(sink, options.model);
     let stderr = '';
     let settled = false;
-    const child = start(options, runArgs(options));
+    const child = start(options, runArgs(options, extra));
     const write = (line: string) => {
       if (child.stdin?.writable) child.stdin.write(line);
     };

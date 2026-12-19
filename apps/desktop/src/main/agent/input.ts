@@ -1,4 +1,12 @@
-import type { ToolDefinition } from './types';
+import type { InputSchema, ToolDefinition } from './types';
+
+/** A tool's input schema: an object with these fields, nothing else. */
+export function toolSchema(
+  properties: Record<string, { type: string; description: string }>,
+  required: string[],
+): InputSchema {
+  return { type: 'object', properties, required, additionalProperties: false };
+}
 
 /** Checks an input against its tool's schema. Returns the problem, or null. */
 export function invalidInput(tool: ToolDefinition, input: unknown): string | null {

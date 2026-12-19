@@ -1,6 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AgentItem } from '@shared/agent';
-import { ClaudeStream, permissionResponse, usageSize, userLine, windowOf } from './claude-code';
+import {
+  appToolArgs,
+  ClaudeStream,
+  permissionResponse,
+  usageSize,
+  userLine,
+  windowOf,
+} from './claude-code';
 
 vi.mock('../process', () => ({ killTree: vi.fn() }));
 
@@ -144,5 +151,26 @@ describe('Claude Code stream', () => {
     expect(usageSize(null)).toBeNull();
     expect(windowOf({ a: { contextWindow: 5 }, b: { contextWindow: 9 } }, 'x')).toBe(9);
     expect(windowOf({}, 'x')).toBeNull();
+  });
+});
+
+describe('the TrainLoss tools for Claude Code', () => {
+  it('points Claude Code at the session and lets it read without asking', () => {
+    const args = appToolArgs('http://127.0.0.1:5000/mcp', 'secret', ['list_models', 'read_paper']);
+    expect(args[0]).toBe('--mcp-config');
+    expect(JSON.parse(args[1]!)).toEqual({
+      mcpServers: {
+        trainloss: {
+          type: 'http',
+          url: 'http://127.0.0.1:5000/mcp',
+          headers: { Authorization: 'Bearer secret' },
+        },
+      },
+    });
+    // Tools that change something are left to the permission prompt.
+    expect(args.slice(2)).toEqual([
+      '--allowedTools',
+      'mcp__trainloss__list_models,mcp__trainloss__read_paper',
+    ]);
   });
 });

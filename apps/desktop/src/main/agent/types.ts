@@ -56,6 +56,8 @@ export interface Tool extends ToolDefinition {
   needsApproval: boolean;
   /** The argument shown with the call, such as its path. */
   subject: string;
+  /** What the call is about, when no single string argument says it. */
+  describe?(input: Record<string, unknown>): string;
   run(input: Record<string, unknown>, signal: AbortSignal): Promise<string>;
 }
 

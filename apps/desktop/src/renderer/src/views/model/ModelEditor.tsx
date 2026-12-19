@@ -18,6 +18,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { hubSource, parseModelSource, type ModelInfo } from '@shared/models';
 import { errorMessage, invoke } from '../../lib/bridge';
 import { useCustomModels } from '../../state/custom-models';
+import { onModeRequest } from '../../state/model-mode';
 import {
   NO_TRANSFORMER_ABLATIONS,
   useModelEdits,
@@ -420,6 +421,7 @@ function TransformerEditor({ source, custom }: { source: string; custom?: Custom
   const [infoError, setInfoError] = useState<string | null>(null);
   const [selected, setSelected] = useState<ElementTarget | null>(null);
   const [mode, setMode] = useState<ViewMode>(() => rememberedMode(source));
+  useEffect(() => onModeRequest(source, setMode), [source]);
   const [weightStatus, setWeightStatus] = useState<WeightStatus>({ state: 'idle' });
   const [weightAttempt, setWeightAttempt] = useState(0);
   const edits = useModelEdits((state) => state.bySource[source]);
