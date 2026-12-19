@@ -25,6 +25,15 @@ TrainLoss is the workbench for machine learning workloads, from experiments on y
 | Conversations     | Keeps each project's conversations with the agent. As a conversation's context fills, a new one starts from a handoff that carries your standing instructions and where the work stands, or you choose what happens. `/new`, `/handoff`, `/compact` and `/context` manage them by hand.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | Run targets       | Runs files on other computers through commands such as `ssh`, and fetches their logs to the Runs view.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 
+## Download
+
+Installers for Windows (`.exe`) and Linux (`.AppImage`) are on the [releases page](https://github.com/trainloss/trainloss/releases/latest), with a `SHA256SUMS.txt` to check them against. The installers are not code-signed yet, so Windows may warn before running the installer. On Linux, make the AppImage executable and run it:
+
+```sh
+chmod +x TrainLoss-*-linux-x86_64.AppImage
+./TrainLoss-*-linux-x86_64.AppImage
+```
+
 ## Requirements
 
 - Node.js 22.12 or later and pnpm 10, to build TrainLoss.

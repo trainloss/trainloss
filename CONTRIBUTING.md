@@ -6,9 +6,11 @@ Open an issue before starting a large change, so its design can be agreed first.
 
 ## Set up
 
-TrainLoss needs Node.js 22.12 or later, pnpm 10 and Python 3.10 or later.
+TrainLoss needs Node.js 22.12 or later, pnpm 10 and Python 3.10 or later. Fork the repository on GitHub, then clone your fork:
 
 ```sh
+git clone https://github.com/<your-account>/trainloss.git
+cd trainloss
 pnpm install
 pnpm dev
 ```
@@ -90,6 +92,14 @@ These rules apply to all text in the app, the website, the documentation and leg
 - Write one idea per sentence with active verbs. Do not use emoji, exclamation marks or scattered bold.
 - Do not use these words: delve, seamless, leverage, unlock, elevate, empower, robust, cutting-edge, game-changer, effortless, streamline, harness, landscape, journey, crucial, pivotal, comprehensive, truly, simply.
 - Do not use these patterns: "not just X, it's Y", "whether you're X or Y", groups of three for effect, rhetorical questions, "Moreover" or "Furthermore", colon reveals, stacked hedges or slogans.
+
+## Releases
+
+Maintainers release from `main`:
+
+1. Set the new version in `apps/desktop/package.json` and `python/pyproject.toml`, and commit it as `chore: release 0.2.0`.
+2. Tag the commit and push the tag: `git tag v0.2.0` and `git push origin v0.2.0`.
+3. The Package workflow builds the installers on each operating system and drafts a release with the Windows installer, the Linux AppImage and their checksums. Read the drafted notes, then publish the release.
 
 ## License
 
