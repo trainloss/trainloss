@@ -1,6 +1,6 @@
 # Packaging settings for electron-builder. `pnpm dist` builds the app and an installer for
-# the current operating system into release/. A deb target needs a homepage in
-# package.json, which the project does not have yet.
+# the current operating system into release/. A deb target would also need a maintainer
+# address in package.json.
 # Must match the app user model ID that src/main/index.ts sets on Windows.
 appId: com.trainloss.desktop
 productName: TrainLoss
@@ -30,6 +30,8 @@ extraResources:
       - '**/*.py'
 win:
   target: nsis
+  # No spaces, so the file keeps its name as a release download.
+  artifactName: ${productName}-${version}-windows-${arch}.${ext}
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
@@ -43,4 +45,5 @@ linux:
   # also uses as the window's app ID, so desktops match windows to the launcher.
   syncDesktopName: true
   target: AppImage
+  artifactName: ${productName}-${version}-linux-${arch}.${ext}
   category: Development

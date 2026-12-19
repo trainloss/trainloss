@@ -1,3 +1,6 @@
+# Builds the installers on each operating system. A version tag (v0.1.0) also gathers the
+# Windows and Linux installers into a draft release, which a maintainer reviews and
+# publishes on GitHub.
 name: Package
 
 on:
@@ -42,3 +45,36 @@ jobs:
             apps/desktop/release/*.exe
             apps/desktop/release/*.dmg
             apps/desktop/release/*.AppImage
+
+  release:
+    name: Draft the release
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the tag against the app version
+        run: |
+          version="$(node -p "require('./apps/desktop/package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag $GITHUB_REF_NAME does not match the app version $version"
+            exit 1
+          fi
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: trainloss-*
+          path: artifacts
+          merge-multiple: true
+      # TrainLoss supports Windows and Linux; the macOS build only checks that it packages.
+      - name: Write checksums
+        working-directory: artifacts
+        run: sha256sum *.exe *.AppImage > SHA256SUMS.txt
+      - name: Create the draft release
+        working-directory: artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=(*.exe *.AppImage SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes --title "TrainLoss ${GITHUB_REF_NAME#v}"

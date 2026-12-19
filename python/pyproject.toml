@@ -20,6 +20,10 @@ notebook = ["jupyter_client>=8", "ipykernel>=6"]
 all = ["trainloss-engine[weights,tokenizers,inference,datasets,notebook]"]
 dev = ["pytest>=8", "ruff>=0.6", "mypy>=1.10", "numpy>=1.24", "tokenizers>=0.15,<1"]
 
+[project.urls]
+Homepage = "https://github.com/trainloss/trainloss"
+Issues = "https://github.com/trainloss/trainloss/issues"
+
 [project.scripts]
 trainloss-engine = "trainloss_engine.__main__:main"
 

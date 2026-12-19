@@ -6,6 +6,13 @@
   "desktopName": "trainloss.desktop",
   "author": "The TrainLoss Authors",
   "license": "Apache-2.0",
+  "homepage": "https://github.com/trainloss/trainloss",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/trainloss/trainloss.git",
+    "directory": "apps/desktop"
+  },
+  "bugs": "https://github.com/trainloss/trainloss/issues",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
