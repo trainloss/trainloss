@@ -1,8 +1,9 @@
 /**
  * The research behind each built-in model: the paper that introduced it and the earlier
- * work its design rests on. Everything is shown inside TrainLoss, so each entry carries
- * enough to identify the paper (authors, venue and an identifier) and a short account of
- * what it contributed, instead of a web address.
+ * work its design rests on. Each entry carries enough to identify the paper (authors,
+ * venue and an identifier) and a short account of what it contributed. Papers with an
+ * open copy (arXiv, or one listed under `pdf`) open in TrainLoss's PDF viewer; the copies
+ * are downloaded when first opened, never shipped with the app.
  */
 
 export interface Paper {
@@ -17,6 +18,11 @@ export interface Paper {
   identifier: string | null;
   /** What the paper contributed, in a sentence or two. */
   contribution: string;
+  /**
+   * An open copy of the paper that is not on arXiv: the publisher's open archive or the
+   * authors' own copy. Papers on arXiv are read from there.
+   */
+  pdf?: string;
 }
 
 export interface ModelPapers {
@@ -119,6 +125,7 @@ const PAPER_LIST: readonly Paper[] = [
     identifier: null,
     contribution:
       'Introduced NETtalk, a network with one hidden layer trained by backpropagation to map a window of seven letters to the phoneme of the middle letter.',
+    pdf: 'https://content.wolfram.com/sites/13/2018/02/01-1-10.pdf',
   },
   {
     id: 'lecun-1989',
@@ -130,6 +137,7 @@ const PAPER_LIST: readonly Paper[] = [
     identifier: 'doi:10.1162/neco.1989.1.4.541',
     contribution:
       'Trained a network with shared-weight convolution layers end to end by backpropagation, so the feature detectors were learned from the zip code digits instead of designed by hand.',
+    pdf: 'http://yann.lecun.com/exdb/publis/pdf/lecun-89e.pdf',
   },
   {
     id: 'lecun-1990',
@@ -141,6 +149,7 @@ const PAPER_LIST: readonly Paper[] = [
     identifier: null,
     contribution:
       'Added subsampling layers between the convolutions, alternating feature extraction with averaging that lowers resolution, the pattern LeNet-5 keeps.',
+    pdf: 'https://proceedings.neurips.cc/paper_files/paper/1989/file/53c3bce66e43be4f209556518c2fcb54-Paper.pdf',
   },
   {
     id: 'hochreiter-1997',
@@ -151,6 +160,7 @@ const PAPER_LIST: readonly Paper[] = [
     identifier: 'doi:10.1162/neco.1997.9.8.1735',
     contribution:
       'Introduced the LSTM cell, whose gated memory carries information across many time steps without the gradient vanishing.',
+    pdf: 'http://www.bioinf.jku.at/publications/older/2604.pdf',
   },
   {
     id: 'lecun-1998',
@@ -161,6 +171,7 @@ const PAPER_LIST: readonly Paper[] = [
     identifier: 'doi:10.1109/5.726791',
     contribution:
       'Introduced LeNet-5 and the MNIST digits, and showed whole document recognizers trained with gradients.',
+    pdf: 'http://yann.lecun.com/exdb/publis/pdf/lecun-98.pdf',
   },
   {
     id: 'deng-2009',
@@ -171,6 +182,7 @@ const PAPER_LIST: readonly Paper[] = [
     identifier: 'doi:10.1109/CVPR.2009.5206848',
     contribution:
       'Built ImageNet, millions of labeled photos, which gave deep networks enough data to train on.',
+    pdf: 'https://www.image-net.org/static_files/papers/imagenet_cvpr09.pdf',
   },
   {
     id: 'nair-2010',
@@ -181,6 +193,7 @@ const PAPER_LIST: readonly Paper[] = [
     identifier: null,
     contribution:
       'Used rectified linear units, max(0, x), which train faster than saturating units such as tanh.',
+    pdf: 'https://www.cs.toronto.edu/~hinton/absps/reluICML.pdf',
   },
   {
     id: 'ciresan-2011',
@@ -191,6 +204,7 @@ const PAPER_LIST: readonly Paper[] = [
     identifier: null,
     contribution:
       'Trained deep convolutional networks on GPUs, making networks of that size practical to train.',
+    pdf: 'https://www.ijcai.org/Proceedings/11/Papers/210.pdf',
   },
   {
     id: 'hinton-2012',
@@ -211,6 +225,7 @@ const PAPER_LIST: readonly Paper[] = [
     identifier: null,
     contribution:
       'Introduced AlexNet, which won ILSVRC-2012 with a deep convolutional network trained on two GPUs using ReLU, dropout and data augmentation.',
+    pdf: 'https://proceedings.neurips.cc/paper_files/paper/2012/file/c399862d3b9d6b76c8436e924a68c45b-Paper.pdf',
   },
   {
     id: 'graves-2013',
@@ -231,6 +246,7 @@ const PAPER_LIST: readonly Paper[] = [
     identifier: null,
     contribution:
       'Translated by encoding a whole source sentence into a vector and decoding the target sentence from it.',
+    pdf: 'https://aclanthology.org/D13-1176.pdf',
   },
   {
     id: 'zeiler-2014',
@@ -477,6 +493,7 @@ const PAPER_LIST: readonly Paper[] = [
     identifier: null,
     contribution:
       'Introduced GPT-1: a 12-layer Transformer decoder pretrained as a language model on books and then fine-tuned for each task.',
+    pdf: 'https://cdn.openai.com/research-covers/language-unsupervised/language_understanding_paper.pdf',
   },
   {
     id: 'devlin-2018',
@@ -497,6 +514,7 @@ const PAPER_LIST: readonly Paper[] = [
     identifier: null,
     contribution:
       'Introduced GPT-2: a larger decoder with normalization moved before each sublayer, trained on WebText, that performs tasks it was never fine-tuned for.',
+    pdf: 'https://cdn.openai.com/better-language-models/language_models_are_unsupervised_multitask_learners.pdf',
   },
   {
     id: 'child-2019',
@@ -984,3 +1002,12 @@ export function papersFor(modelId: string): ModelPapers | null {
 
 /** Every model with a paper record, for checks. */
 export const MODELS_WITH_PAPERS: readonly string[] = Object.keys(LINEAGE);
+
+const ARXIV = /^arXiv:(\d{4}\.\d{4,5})(v\d+)?$/;
+
+/** Where an open copy of the paper can be read, or null when there is none. */
+export function paperPdf(paper: Pick<Paper, 'identifier' | 'pdf'>): string | null {
+  if (paper.pdf) return paper.pdf;
+  const arxiv = paper.identifier ? ARXIV.exec(paper.identifier) : null;
+  return arxiv ? `https://arxiv.org/pdf/${arxiv[1]}${arxiv[2] ?? ''}` : null;
+}
