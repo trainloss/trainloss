@@ -41,6 +41,7 @@ const trace: InferenceTrace = {
     [22, ' down'],
   ]),
   elapsedMs: 5,
+  cached: false,
   untrained: false,
   adapted: null,
   hiddenSize: 64,

@@ -44,6 +44,15 @@ export interface WrittenFile {
   bytes?: Uint8Array;
 }
 
+/**
+ * What a stored pass is filed under: `key` names the model, text and settings, and
+ * `files` is a local model's folder, whose files' sizes and times also count.
+ */
+export interface PassCacheKey {
+  key: string;
+  files: string | null;
+}
+
 /** Where `project:create` wrote a project, and whether it is now the open folder. */
 export interface ProjectCreated {
   root: string;
@@ -225,6 +234,9 @@ export interface IpcRequests {
     args: [name: string, files: WrittenFile[], open: boolean];
     result: ProjectCreated | null;
   };
+  /** A stored pass or detail as the engine returned it, or null. */
+  'passCache:get': { args: [key: PassCacheKey]; result: string | null };
+  'passCache:put': { args: [key: PassCacheKey, value: string]; result: void };
 }
 
 export interface IpcEvents {
@@ -342,6 +354,8 @@ const REQUESTS: Record<RequestChannel, true> = {
   'templates:list': true,
   'templates:create': true,
   'project:create': true,
+  'passCache:get': true,
+  'passCache:put': true,
 };
 
 const EVENTS: Record<EventChannel, true> = {

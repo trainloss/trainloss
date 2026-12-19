@@ -27,12 +27,13 @@ import gc
 import importlib.util
 import json
 import os
+import random
 import threading
 import time
 from dataclasses import dataclass
 from typing import Any
 
-from .rpc import INVALID_PARAMS, EngineError, MissingDependency, method
+from .rpc import INVALID_PARAMS, TRACE_GONE, EngineError, MissingDependency, method
 
 MAX_TOKENS = 128
 LENS_TOP = 5
@@ -92,7 +93,9 @@ class LastTrace:
 _lock = threading.Lock()
 _loaded: Loaded | None = None
 _last: LastTrace | None = None
-_trace_count = 0
+# Trace ids start at random, so an id the app kept from an earlier engine never names a
+# different trace in this one.
+_trace_count = random.SystemRandom().randrange(1 << 40)
 
 
 def _require() -> None:
@@ -256,6 +259,19 @@ def _unload_locked() -> None:
         torch.cuda.empty_cache()
 
 
+def _pretrained(kind: Any, reference: str, options: dict[str, Any], **extra: Any) -> Any:
+    """Loads from the local cache when the files are there, and only then from the Hub.
+
+    Asking the Hub first costs a request per file on every load, even for files on disk.
+    """
+    if not options.get("local_files_only"):
+        try:
+            return kind.from_pretrained(reference, **options, **extra, local_files_only=True)
+        except (OSError, ValueError):
+            pass
+    return kind.from_pretrained(reference, **options, **extra)
+
+
 def _load(source: dict[str, Any], edited: dict[str, Any] | None = None) -> Loaded:
     global _loaded
     key, reference, options = _source_args(source)
@@ -273,16 +289,20 @@ def _load(source: dict[str, Any], edited: dict[str, Any] | None = None) -> Loade
     os.environ.setdefault("USE_FLAX", "0")
     import transformers
 
-    config = transformers.AutoConfig.from_pretrained(reference, **options)
+    config = _pretrained(transformers.AutoConfig, reference, options)
     architectures = getattr(config, "architectures", None) or []
     causal = any(name.endswith(("ForCausalLM", "LMHeadModel")) for name in architectures)
     model_class = transformers.AutoModelForCausalLM if causal else transformers.AutoModel
     device = "cuda" if torch.cuda.is_available() else "cpu"
     dtype = run_dtype(stored_dtype(config), device)
-    tokenizer = transformers.AutoTokenizer.from_pretrained(reference, **options)
+    tokenizer = _pretrained(transformers.AutoTokenizer, reference, options)
     # Eager attention is the implementation that can return attention weights.
-    trained = model_class.from_pretrained(
-        reference, dtype=getattr(torch, dtype), attn_implementation="eager", **options
+    trained = _pretrained(
+        model_class,
+        reference,
+        options,
+        dtype=getattr(torch, dtype),
+        attn_implementation="eager",
     )
     adaptation: dict[str, Any] | None = None
     if edited:
@@ -530,13 +550,28 @@ def head_statistics(attention: Any) -> dict[str, Any]:
     return {"spread": spread, "previous": previous, "first": first}
 
 
+@method("inference.load")
+def load(source: dict[str, Any], config: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Loads a model ahead of a trace, so the trace only runs the text."""
+    _require()
+    with _lock:
+        loaded = _load(source, config)
+        return {"device": loaded.device, "dtype": loaded.dtype}
+
+
 @method("inference.trace")
 def trace(
     source: dict[str, Any],
     text: str,
     ablate: dict[str, Any] | None = None,
     config: dict[str, Any] | None = None,
+    id: int | None = None,
 ) -> dict[str, Any]:
+    """Runs a text through a model and records the pass.
+
+    `id` runs a trace the app kept from an earlier engine again under the same id, so its
+    details can be read here.
+    """
     _require()
     import torch
 
@@ -621,16 +656,20 @@ def trace(
                 "attention": encode(parts.attention[..., :dims].contiguous().cpu().numpy()),
                 "mlp": encode(parts.mlp[..., :dims].contiguous().cpu().numpy()),
             }
-        _trace_count += 1
+        if id is None:
+            _trace_count += 1
+            trace_id = _trace_count
+        else:
+            trace_id = int(id)
         _last = LastTrace(
-            id=_trace_count,
+            id=trace_id,
             attention=attention.cpu(),
             input_ids=input_ids,
             ablate=ablate,
             details={},
         )
         return {
-            "id": _trace_count,
+            "id": trace_id,
             "device": loaded.device,
             "dtype": loaded.dtype,
             "tokens": [{"id": token_id, "text": texts[token_id]} for token_id in ids],
@@ -666,7 +705,7 @@ def attention(trace: int, layer: int, head: int) -> dict[str, Any]:
     with _lock:
         last = _last
     if last is None or last.id != trace:
-        raise EngineError("The trace is out of date. Run it again.")
+        raise EngineError("The trace is out of date. Run it again.", TRACE_GONE)
     layers, heads, count, _ = last.attention.shape
     if not (0 <= layer < layers and 0 <= head < heads):
         raise EngineError("Layer or head out of range", INVALID_PARAMS)

@@ -1,7 +1,10 @@
+import { TRACE_GONE } from '@shared/engine';
+import type { PassCacheKey } from '@shared/ipc';
 import type { ModelInfo } from '@shared/models';
 import { decodeFloat32 } from '../../lib/binary';
-import { callEngine } from '../../state/engine';
-import { engineSource } from './weights';
+import { invoke } from '../../lib/bridge';
+import { callEngine, EngineError } from '../../state/engine';
+import { engineSource, type EngineSource } from './weights';
 
 /** The engine traces at most this many tokens of the text. */
 export const MAX_TRACE_TOKENS = 128;
@@ -64,6 +67,8 @@ export interface InferenceTrace {
   next: Prediction[] | null;
   texts: Map<number, string>;
   elapsedMs: number;
+  /** True when the pass was read back from an earlier run instead of running now. */
+  cached: boolean;
   /** True when the trace ran an edited architecture with fresh weights. */
   untrained: boolean;
   /** For an edited model: how its weights came from the checkpoint's. */
@@ -104,9 +109,10 @@ interface RawTrace {
   parts?: { attentionNorms: string; mlpNorms: string; attention: string; mlp: string } | null;
 }
 
-export function decodeTrace(raw: RawTrace): InferenceTrace {
+export function decodeTrace(raw: RawTrace, cached = false): InferenceTrace {
   return {
     ...raw,
+    cached,
     residualNorms: decodeFloat32(raw.residualNorms),
     updateNorms: decodeFloat32(raw.updateNorms),
     heads: {
@@ -147,11 +153,56 @@ export interface TraceOptions {
   config?: Record<string, unknown> | null;
 }
 
-export async function runTrace(
-  info: ModelInfo,
-  text: string,
-  options: TraceOptions = {},
-): Promise<InferenceTrace> {
+/**
+ * Changing this sets aside every stored pass, for when the engine starts returning
+ * different numbers or fields for the same request.
+ */
+const STORE_VERSION = 1;
+
+/** What a trace ran, so it can be stored, and run again when the engine has lost it. */
+interface TraceRequest {
+  source: EngineSource;
+  text: string;
+  ablate: TraceAblations | null;
+  config: Record<string, unknown> | null;
+  /** A local model's folder or file, whose files belong to the stored pass's key. */
+  files: string | null;
+}
+
+const requests = new WeakMap<InferenceTrace, TraceRequest>();
+
+function storeKey(request: TraceRequest, part: unknown): PassCacheKey {
+  const { source, text, ablate, config, files } = request;
+  return {
+    key: JSON.stringify({ v: STORE_VERSION, source, text, ablate, config, part }),
+    files,
+  };
+}
+
+async function readStored(key: PassCacheKey): Promise<string | null> {
+  try {
+    return await invoke('passCache:get', key);
+  } catch {
+    return null;
+  }
+}
+
+function store(key: PassCacheKey, value: unknown): void {
+  // Storing is a convenience: a pass that cannot be stored still shows.
+  void invoke('passCache:put', key, JSON.stringify(value)).catch(() => undefined);
+}
+
+function traceParams(request: TraceRequest, id?: number): Record<string, unknown> {
+  return {
+    source: request.source,
+    text: request.text,
+    ...(request.ablate ? { ablate: request.ablate } : {}),
+    ...(request.config ? { config: request.config } : {}),
+    ...(id === undefined ? {} : { id }),
+  };
+}
+
+function requestFor(info: ModelInfo, text: string, options: TraceOptions): TraceRequest {
   const source = engineSource(info);
   if (!source) throw new Error('This model has no weights to run');
   const ablate =
@@ -159,14 +210,107 @@ export async function runTrace(
       ? options.ablate
       : null;
   const config = options.config && Object.keys(options.config).length ? options.config : null;
-  return decodeTrace(
-    await callEngine<RawTrace>('inference.trace', {
-      source,
-      text,
-      ...(ablate ? { ablate } : {}),
-      ...(config ? { config } : {}),
-    }),
-  );
+  return { source, text, ablate, config, files: info.path };
+}
+
+/**
+ * Runs a text through a model. A text run before with the same model and settings comes
+ * back from the store at once, even after the app restarts.
+ */
+export async function runTrace(
+  info: ModelInfo,
+  text: string,
+  options: TraceOptions = {},
+): Promise<InferenceTrace> {
+  const request = requestFor(info, text, options);
+  const key = storeKey(request, 'trace');
+  const stored = await readStored(key);
+  if (stored) {
+    try {
+      const trace = decodeTrace(JSON.parse(stored) as RawTrace, true);
+      requests.set(trace, request);
+      return trace;
+    } catch {
+      // A damaged entry runs again and is replaced.
+    }
+  }
+  const raw = await callEngine<RawTrace>('inference.trace', traceParams(request));
+  store(key, raw);
+  const trace = decodeTrace(raw);
+  requests.set(trace, request);
+  return trace;
+}
+
+const warming = new Map<string, Promise<void>>();
+
+/**
+ * Starts the engine and loads a model in the background, so the first run of a text does
+ * not wait for them. Failures are left for the run itself to report.
+ */
+export function preloadModel(info: ModelInfo, config: Record<string, unknown> | null): void {
+  const source = engineSource(info);
+  if (!source) return;
+  const settings = config && Object.keys(config).length ? config : null;
+  const key = JSON.stringify({ source, settings });
+  if (warming.has(key)) return;
+  if (warming.size > 8) warming.clear();
+  const loading = callEngine('inference.load', {
+    source,
+    ...(settings ? { config: settings } : {}),
+  })
+    .then(() => undefined)
+    .catch(() => {
+      warming.delete(key);
+    });
+  warming.set(key, loading);
+}
+
+const restoring = new Map<number, Promise<void>>();
+
+/** Runs a stored trace again under its own id, for an engine that does not hold it. */
+function restore(trace: InferenceTrace, request: TraceRequest): Promise<void> {
+  let running = restoring.get(trace.id);
+  if (!running) {
+    running = callEngine('inference.trace', traceParams(request, trace.id))
+      .then(() => undefined)
+      .finally(() => restoring.delete(trace.id));
+    restoring.set(trace.id, running);
+  }
+  return running;
+}
+
+/**
+ * Reads a detail of a trace from the engine: the numbers one part worked with. Details
+ * are stored with the trace, and a trace the engine no longer holds runs again first.
+ */
+export async function traceDetail<T>(
+  trace: InferenceTrace,
+  method: string,
+  params: Record<string, unknown>,
+): Promise<T> {
+  const request = requests.get(trace);
+  const key = request ? storeKey(request, { method, params }) : null;
+  if (key) {
+    const stored = await readStored(key);
+    if (stored) {
+      try {
+        return JSON.parse(stored) as T;
+      } catch {
+        // Read it again below.
+      }
+    }
+  }
+  const call = () => callEngine<T>(method, { trace: trace.id, ...params });
+  let value: T;
+  try {
+    value = await call();
+  } catch (error) {
+    if (!request || !(error instanceof EngineError) || error.code !== TRACE_GONE) throw error;
+    await restore(trace, request);
+    value = await call();
+  }
+  if (key) store(key, value);
+  return value;
 }
 
 /** One head's attention from the latest trace, as rows of queries over keys. */
@@ -175,8 +319,7 @@ export async function loadAttention(
   layer: number,
   head: number,
 ): Promise<Float32Array> {
-  const result = await callEngine<{ size: number; data: string }>('inference.attention', {
-    trace: trace.id,
+  const result = await traceDetail<{ size: number; data: string }>(trace, 'inference.attention', {
     layer,
     head,
   });

@@ -17,7 +17,13 @@ import { IconButton } from '../../../ui/IconButton';
 import { CalcCard, PlainCalcView, ZoomTrail } from '../calc/PlainCalc';
 import { passKeys, PassLayout, Transport, type Speed } from '../CanvasOverlay';
 import overlay from '../CanvasOverlay.module.css';
-import { MAX_TRACE_TOKENS, percent, runTrace, type InferenceTrace } from '../inference';
+import {
+  MAX_TRACE_TOKENS,
+  percent,
+  preloadModel,
+  runTrace,
+  type InferenceTrace,
+} from '../inference';
 import styles from '../network/Network.module.css';
 import { engineSource } from '../weights';
 import { buildScope } from './calc';
@@ -138,6 +144,15 @@ export function useTransformerPass({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [info, settingsKey],
   );
+
+  // Opening the pass loads the model in the background, so Run only runs the text.
+  useEffect(() => {
+    if (!active || !info || !canRun) return;
+    loadedInfo.current = info;
+    preloadModel(info, config);
+    // The settings key stands for the config.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active, info, canRun, settingsKey]);
 
   // Edits and ablations rerun the last text.
   const ranWith = useRef(settingsKey);

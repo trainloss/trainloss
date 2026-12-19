@@ -26,6 +26,8 @@ INVALID_PARAMS = -32602
 INTERNAL_ERROR = -32603
 # Application error: a feature needs a package that is not installed.
 MISSING_DEPENDENCY = -32001
+# Application error: the engine no longer holds the trace asked about, so it must run again.
+TRACE_GONE = -32002
 
 _methods: dict[str, Handler] = {}
 

@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import inference as base
-from .rpc import INVALID_PARAMS, EngineError, method
+from .rpc import INVALID_PARAMS, TRACE_GONE, EngineError, method
 
 # Details kept per trace, so stepping back and forth does not run the model again.
 CACHE_SIZE = 48
@@ -965,7 +965,7 @@ def _current(trace: int) -> tuple[base.Loaded, base.LastTrace]:
     last = base._last
     loaded = base._loaded
     if last is None or loaded is None or last.id != trace or last.input_ids is None:
-        raise EngineError("The trace is out of date. Run it again.")
+        raise EngineError("The trace is out of date. Run it again.", TRACE_GONE)
     return loaded, last
 
 

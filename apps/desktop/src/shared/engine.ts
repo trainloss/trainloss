@@ -14,6 +14,9 @@ export type EngineCallResult =
 /** Error code the engine uses when a feature needs a package that is not installed. */
 export const MISSING_DEPENDENCY = -32001;
 
+/** Error code the engine uses when it no longer holds a trace, which must run again. */
+export const TRACE_GONE = -32002;
+
 /** Engine method namespaces the renderer may call. */
 export const ENGINE_NAMESPACES = [
   'system',

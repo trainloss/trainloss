@@ -13,7 +13,7 @@ transformers = pytest.importorskip("transformers")
 np = pytest.importorskip("numpy")
 
 from trainloss_engine import inference  # noqa: E402
-from trainloss_engine.rpc import EngineError  # noqa: E402
+from trainloss_engine.rpc import TRACE_GONE, EngineError  # noqa: E402
 
 CORPUS = ["the cat sat on the mat", "the hat is on the cat", "that cat"] * 20
 
@@ -126,6 +126,66 @@ def test_attention_rows(causal_model: dict[str, str]) -> None:
         inference.attention(result["id"] - 1, 0, 0)
     with pytest.raises(EngineError, match="out of range"):
         inference.attention(result["id"], 0, 99)
+
+
+def test_load_ahead_of_a_trace(causal_model: dict[str, str]) -> None:
+    """Loading first leaves the trace only the text to run, on the same model."""
+    loaded = inference.load(causal_model)
+    assert loaded["device"] in ("cpu", "cuda")
+    held = inference._loaded
+    inference.trace(causal_model, "the cat")
+    assert inference._loaded is held
+
+
+def test_a_kept_trace_runs_again_under_its_id(causal_model: dict[str, str]) -> None:
+    """The app stores traces; after a restart it runs one again to read its details."""
+    first = inference.trace(causal_model, "the cat sat")
+    again = inference.trace(causal_model, "the cat sat", id=first["id"])
+    assert again["id"] == first["id"]
+    assert again["next"] == first["next"]
+    assert inference.attention(first["id"], 0, 0)["size"] == len(first["tokens"])
+
+
+def test_details_of_a_trace_the_engine_lost_ask_for_it_again(
+    causal_model: dict[str, str],
+) -> None:
+    result = inference.trace(causal_model, "the cat")
+    with pytest.raises(EngineError) as raised:
+        inference.attention(result["id"] + 1, 0, 0)
+    assert raised.value.code == TRACE_GONE
+
+
+def test_trace_ids_do_not_repeat_across_engines() -> None:
+    """Ids start at random, so a stored id never names another engine's trace."""
+    assert inference._trace_count > 0
+
+
+def test_cached_hub_files_load_without_asking_the_hub() -> None:
+    calls: list[dict[str, Any]] = []
+
+    class Kind:
+        @staticmethod
+        def from_pretrained(reference: str, **options: Any) -> str:
+            calls.append(options)
+            return reference
+
+    assert inference._pretrained(Kind, "org/model", {"revision": "main"}) == "org/model"
+    assert calls == [{"revision": "main", "local_files_only": True}]
+
+
+def test_files_missing_locally_come_from_the_hub() -> None:
+    calls: list[dict[str, Any]] = []
+
+    class Kind:
+        @staticmethod
+        def from_pretrained(reference: str, **options: Any) -> str:
+            calls.append(options)
+            if options.get("local_files_only"):
+                raise OSError("not in the cache")
+            return reference
+
+    inference._pretrained(Kind, "org/model", {"revision": "main"})
+    assert calls == [{"revision": "main", "local_files_only": True}, {"revision": "main"}]
 
 
 def test_long_text_is_truncated(causal_model: dict[str, str]) -> None:

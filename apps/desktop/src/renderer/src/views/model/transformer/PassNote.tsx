@@ -54,7 +54,7 @@ export function TransformerPassNote({
               : 'Reading the model…'
             : running
               ? 'Running…'
-              : `Press Run, or Enter in the text box, to send the text through the model. It waits at the first step; step through with the arrows or press play. Running loads the model${weightBytes ? ` (${formatBytes(weightBytes)} of weights)` : ''} into memory${config ? ' with your changed settings, starting from the checkpoint’s weights' : ''}.`}
+              : `Press Run, or Enter in the text box, to send the text through the model. It waits at the first step; step through with the arrows or press play. The model${weightBytes ? ` (${formatBytes(weightBytes)} of weights)` : ''} loads into memory while this view is open${config ? ', with your changed settings and the checkpoint’s weights' : ''}, and a text you have run before comes back at once.`}
         </p>
         {pass.error ? (
           <>

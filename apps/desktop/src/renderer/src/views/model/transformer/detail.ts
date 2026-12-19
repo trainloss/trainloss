@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { decodeFloat32 } from '../../../lib/binary';
 import { errorMessage } from '../../../lib/bridge';
-import { callEngine } from '../../../state/engine';
-import type { InferenceTrace } from '../inference';
+import { traceDetail, type InferenceTrace } from '../inference';
 
 /**
  * Every number one part of a transformer works with for one token, read from the engine
@@ -297,28 +296,22 @@ async function request(trace: InferenceTrace, need: Need): Promise<unknown> {
   switch (need.kind) {
     case 'layer':
       return decodeLayer(
-        await callEngine<Raw>('inference.layer', {
-          trace: trace.id,
+        await traceDetail<Raw>(trace, 'inference.layer', {
           layer: need.layer,
           position: need.position,
         }),
       );
     case 'embedding':
       return decodeEmbedding(
-        await callEngine<Raw>('inference.embedding', { trace: trace.id, position: need.position }),
+        await traceDetail<Raw>(trace, 'inference.embedding', { position: need.position }),
       );
     case 'output':
-      return decodeOutput(await callEngine<Raw>('inference.output', { trace: trace.id }));
+      return decodeOutput(await traceDetail<Raw>(trace, 'inference.output', {}));
     case 'weights': {
-      const result = await callEngine<{ values: string; bias: number | null }>(
+      const result = await traceDetail<{ values: string; bias: number | null }>(
+        trace,
         'inference.weights',
-        {
-          trace: trace.id,
-          layer: need.layer,
-          matrix: need.matrix,
-          index: need.index,
-          axis: need.axis,
-        },
+        { layer: need.layer, matrix: need.matrix, index: need.index, axis: need.axis },
       );
       return { values: decodeFloat32(result.values), bias: result.bias } satisfies WeightSlice;
     }
