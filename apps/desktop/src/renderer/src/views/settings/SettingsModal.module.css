@@ -1,0 +1,206 @@
+/* Settings as a window over the app, below the title bar: a dimmed, blurred backdrop and a
+   rounded window in the middle, with the sections down its left. */
+
+.backdrop {
+  position: fixed;
+  z-index: 99;
+  inset: var(--title-bar-height) 0 0;
+  background: rgba(10, 10, 12, 0.38);
+  backdrop-filter: blur(6px);
+  animation: fade 160ms ease-out;
+}
+
+.dialog {
+  position: fixed;
+  z-index: 100;
+  top: calc(50% + var(--title-bar-height) / 2);
+  left: 50%;
+  display: flex;
+  width: min(940px, calc(100vw - 80px));
+  height: min(700px, calc(100vh - 72px - var(--title-bar-height)));
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  border-radius: 16px;
+  outline: none;
+  background: var(--bg);
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.32),
+    0 2px 8px rgba(0, 0, 0, 0.18);
+  transform: translate(-50%, -50%);
+  animation: rise 180ms cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 8px)) scale(0.985);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop,
+  .dialog {
+    animation: none;
+  }
+}
+
+/* Invisible grips: the window resizes from any of its four corners. */
+.corner {
+  position: absolute;
+  z-index: 5;
+  width: 14px;
+  height: 14px;
+  touch-action: none;
+}
+
+.corner[data-corner='nw'] {
+  top: 0;
+  left: 0;
+  cursor: nwse-resize;
+}
+
+.corner[data-corner='ne'] {
+  top: 0;
+  right: 0;
+  cursor: nesw-resize;
+}
+
+.corner[data-corner='sw'] {
+  bottom: 0;
+  left: 0;
+  cursor: nesw-resize;
+}
+
+.corner[data-corner='se'] {
+  right: 0;
+  bottom: 0;
+  cursor: nwse-resize;
+}
+
+.nav {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px 10px;
+  border-right: 1px solid var(--line);
+  background: var(--bg-panel);
+}
+
+.navEdge {
+  position: absolute;
+  z-index: 5;
+  top: 0;
+  right: -3px;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.navEdge:hover,
+.navEdge:active {
+  background: linear-gradient(90deg, var(--focus), var(--focus)) center / 2px 100% no-repeat;
+}
+
+.title {
+  padding: 4px 10px 14px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.navItem {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--ink-2);
+  font-size: var(--text-md);
+  text-align: left;
+}
+
+.navItem svg {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.navItem span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.navItem:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.navItem[aria-current='page'] {
+  background: var(--selected);
+  color: var(--ink);
+}
+
+.navItem:hover svg,
+.navItem[aria-current='page'] svg {
+  color: var(--ink);
+}
+
+.pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 16px 16px 28px;
+  border-bottom: 1px solid var(--line);
+}
+
+.heading {
+  margin: 0;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink-2);
+}
+
+.close:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 20px 28px 28px;
+  overflow-y: auto;
+}

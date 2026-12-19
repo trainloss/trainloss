@@ -20,7 +20,7 @@ import { notifyError } from '../../state/notifications';
 import { Button } from '../../ui/Button';
 import { notReady } from '../agent/picker';
 import styles from './Connections.module.css';
-import settingsStyles from './SettingsEditor.module.css';
+import settingsStyles from './SettingsForm.module.css';
 
 const STATUS_WORDS: Record<Connection['status'], string> = {
   ready: 'Ready',

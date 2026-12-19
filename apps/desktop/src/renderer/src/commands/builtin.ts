@@ -8,6 +8,7 @@ import { useLayout } from '../state/layout';
 import { notifyError } from '../state/notifications';
 import { useOutput } from '../state/output';
 import { useWorkspace } from '../state/workspace';
+import { openSettings } from '../views/settings/section';
 import { usePalette } from './palette';
 import { registerCommands } from './registry';
 
@@ -36,7 +37,7 @@ export function registerBuiltinCommands(): () => void {
       title: 'Open settings',
       category: 'Preferences',
       keybinding: 'Mod+,',
-      run: () => editors().open({ kind: 'settings' }),
+      run: () => openSettings(),
     },
     {
       id: 'workspace.openFolder',

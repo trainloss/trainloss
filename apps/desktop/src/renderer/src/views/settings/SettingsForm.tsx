@@ -1,7 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import {
   SETTINGS,
-  SETTINGS_SECTIONS,
   type NamedSecret,
   type SettingKey,
   type SettingSpec,
@@ -13,8 +12,7 @@ import { notifyError } from '../../state/notifications';
 import { useSettings } from '../../state/settings';
 import { Button } from '../../ui/Button';
 import { Connections } from './Connections';
-import { useSettingsSection } from './section';
-import styles from './SettingsEditor.module.css';
+import styles from './SettingsForm.module.css';
 
 const KEYS = Object.keys(SETTINGS) as SettingKey[];
 
@@ -298,40 +296,21 @@ function GitIdentity({ section }: { section: SettingsSection }) {
   );
 }
 
-export function SettingsEditor() {
-  const section = useSettingsSection((state) => state.section);
-  const setSection = (next: SettingsSection) => useSettingsSection.setState({ section: next });
+/** The settings in one section, which the Settings window shows beside its sections. */
+export function SettingsForm({ section }: { section: SettingsSection }) {
   const values = useSettings((state) => state.values);
   const keys = KEYS.filter(
     (key) => SETTINGS[key].section === section && (VISIBLE_WHEN[key]?.(values) ?? true),
   );
 
   return (
-    <div className={styles.settings}>
-      <nav className={styles.nav} aria-label="Settings sections">
-        {SETTINGS_SECTIONS.map((name) => (
-          <button
-            key={name}
-            type="button"
-            className={styles.navItem}
-            aria-current={name === section ? 'page' : undefined}
-            onClick={() => setSection(name)}
-          >
-            {name}
-          </button>
-        ))}
-      </nav>
-      <div className={styles.content}>
-        <h2 className={styles.heading}>{section}</h2>
-        <form className={styles.form} onSubmit={(event) => event.preventDefault()}>
-          {section === 'Connections' ? <Connections /> : null}
-          {keys.map((key) => (
-            <SettingRow key={key} settingKey={key} />
-          ))}
-          <HuggingFace section={section} />
-          <GitIdentity section={section} />
-        </form>
-      </div>
-    </div>
+    <form className={styles.form} onSubmit={(event) => event.preventDefault()}>
+      {section === 'Connections' ? <Connections /> : null}
+      {keys.map((key) => (
+        <SettingRow key={key} settingKey={key} />
+      ))}
+      <HuggingFace section={section} />
+      <GitIdentity section={section} />
+    </form>
   );
 }

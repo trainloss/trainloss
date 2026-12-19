@@ -1,8 +1,9 @@
-import { useEffect } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { CommandPalette } from '../commands/CommandPalette';
 import { dispatchKeyboardEvent } from '../commands/registry';
 import { useLayout } from '../state/layout';
 import { useWorkspace } from '../state/workspace';
+import { useSettingsSection } from '../views/settings/section';
 import { ActivityBar } from './ActivityBar';
 import { AgentPanel } from './AgentPanel';
 import { EditorArea } from './EditorArea';
@@ -13,6 +14,23 @@ import { Splitter } from './Splitter';
 import { StatusBar } from './StatusBar';
 import { TitleBar } from './TitleBar';
 import styles from './Workbench.module.css';
+
+const SettingsModal = lazy(() =>
+  import('../views/settings/SettingsModal').then((module) => ({
+    default: module.SettingsModal,
+  })),
+);
+
+/** The Settings window, loaded the first time it opens. */
+function SettingsHost() {
+  const open = useSettingsSection((state) => state.open);
+  if (!open) return null;
+  return (
+    <Suspense fallback={null}>
+      <SettingsModal />
+    </Suspense>
+  );
+}
 
 export function Workbench() {
   const sideVisible = useLayout((state) => state.sideVisible);
@@ -97,6 +115,7 @@ export function Workbench() {
       </div>
       <StatusBar />
       <CommandPalette />
+      <SettingsHost />
       <Notifications />
     </div>
   );

@@ -3,12 +3,6 @@ import type { EditorTab } from '../state/editors';
 import { EmptyState } from '../ui/EmptyState';
 import { isNotebookPath } from '../views/notebook/store';
 
-const SettingsEditor = lazy(() =>
-  import('../views/settings/SettingsEditor').then((module) => ({
-    default: module.SettingsEditor,
-  })),
-);
-
 const ModelEditor = lazy(() =>
   import('../views/model/ModelEditor').then((module) => ({ default: module.ModelEditor })),
 );
@@ -78,12 +72,6 @@ export function EditorHost({ tab }: { tab: EditorTab }) {
       return (
         <Suspense fallback={null}>
           <RunEditor key={tab.input.source} source={tab.input.source} />
-        </Suspense>
-      );
-    case 'settings':
-      return (
-        <Suspense fallback={null}>
-          <SettingsEditor />
         </Suspense>
       );
     case 'diff':

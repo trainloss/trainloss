@@ -6,7 +6,6 @@ import { documentedDataset } from '../views/dataset/composition';
 /** Everything that can be open in an editor tab. */
 export type EditorInput =
   | { kind: 'file'; path: string }
-  | { kind: 'settings' }
   | { kind: 'model'; source: string }
   | { kind: 'dataset'; source: string }
   | { kind: 'run'; source: string }
@@ -25,8 +24,6 @@ export function editorId(input: EditorInput): string {
   switch (input.kind) {
     case 'file':
       return `file:${input.path}`;
-    case 'settings':
-      return 'settings';
     case 'diff':
       return `diff:${input.staged ? 'staged' : 'changes'}:${input.root}:${input.path}`;
     case 'commit':
@@ -45,8 +42,6 @@ export function editorTitle(input: EditorInput): string {
   switch (input.kind) {
     case 'file':
       return basename(input.path);
-    case 'settings':
-      return 'Settings';
     case 'model': {
       // Models from notebooks are named by their class: notebook:<path>#<class>.
       if (input.source.startsWith('notebook:'))

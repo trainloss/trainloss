@@ -10,10 +10,10 @@ import {
   Settings,
 } from 'lucide-react';
 import { formatBinding } from '../commands/keybindings';
-import { useEditors } from '../state/editors';
 import { useGit } from '../state/git';
 import { useLayout, type SideView } from '../state/layout';
 import { IconButton } from '../ui/IconButton';
+import { openSettings } from '../views/settings/section';
 import styles from './ActivityBar.module.css';
 
 const VIEWS: { id: SideView; label: string; icon: typeof Files }[] = [
@@ -31,7 +31,6 @@ export function ActivityBar() {
   const showSideView = useLayout((state) => state.showSideView);
   const toggleSide = useLayout((state) => state.toggleSide);
   const toggleAgent = useLayout((state) => state.toggleAgent);
-  const openEditor = useEditors((state) => state.open);
   const changes = useGit((state) => {
     const view = state.overview;
     if (view?.state !== 'ready') return 0;
@@ -96,7 +95,7 @@ export function ActivityBar() {
           label="Settings"
           size="lg"
           className={styles.item}
-          onClick={() => openEditor({ kind: 'settings' })}
+          onClick={() => openSettings()}
         >
           <Settings size={20} strokeWidth={1.6} />
         </IconButton>
