@@ -34,7 +34,14 @@ export interface EnumSetting<V extends string = string> extends BaseSetting<V> {
 
 export type SettingSpec = BooleanSetting | NumberSetting | StringSetting | EnumSetting;
 
-export const SETTINGS_SECTIONS = ['Appearance', 'Editor', 'Python', 'Terminal', 'Agent'] as const;
+export const SETTINGS_SECTIONS = [
+  'Appearance',
+  'Editor',
+  'Python',
+  'Terminal',
+  'Agent',
+  'Git',
+] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 export const AGENT_PROVIDERS = [
@@ -132,6 +139,17 @@ export const SETTINGS = {
       { value: 'high', label: 'High' },
       { value: 'xhigh', label: 'Extra high' },
       { value: 'max', label: 'Max' },
+    ],
+  },
+  'git.pullUncommitted': {
+    section: 'Git',
+    type: 'enum',
+    label: 'Uncommitted changes when pulling',
+    default: 'ask',
+    options: [
+      { value: 'ask', label: 'Ask each time' },
+      { value: 'stash', label: 'Put them aside and bring them back' },
+      { value: 'commit', label: 'Commit them first' },
     ],
   },
 } as const satisfies Record<string, SettingSpec>;

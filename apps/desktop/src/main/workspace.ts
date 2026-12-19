@@ -29,6 +29,18 @@ const store = new JsonStore<WorkspaceState>('workspaces', { recent: [], last: nu
 
 let current: WorkspaceInfo | null = null;
 let watcher: TreeWatcher | null = null;
+const listeners = new Set<(workspace: WorkspaceInfo | null) => void>();
+
+/** Calls `listener` whenever a folder opens or closes in the main process. */
+export function onWorkspaceChange(listener: (workspace: WorkspaceInfo | null) => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function changed(workspace: WorkspaceInfo | null): void {
+  broadcast('workspace:changed', workspace);
+  for (const listener of listeners) listener(workspace);
+}
 
 export function currentWorkspace(): WorkspaceInfo | null {
   return current;
@@ -57,7 +69,7 @@ async function activate(folder: string): Promise<WorkspaceInfo> {
     recent: [root, ...state.recent.filter((entry) => entry !== root)].slice(0, MAX_RECENT),
     last: root,
   }));
-  broadcast('workspace:changed', current);
+  changed(current);
   return current;
 }
 
@@ -97,7 +109,7 @@ export async function closeWorkspace(): Promise<void> {
   watcher = null;
   current = null;
   await store.update((state) => ({ ...state, last: null }));
-  broadcast('workspace:changed', null);
+  changed(null);
 }
 
 export async function recentWorkspaces(): Promise<string[]> {

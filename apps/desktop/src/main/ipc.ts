@@ -4,6 +4,7 @@ import { isAllowedEngineMethod } from '@shared/engine';
 import { agentState, approveAgentCall, resetAgent, sendToAgent, stopAgent } from './agent';
 import { showContextMenu } from './context-menu';
 import { engine } from './engine/engine';
+import * as git from './git';
 import { chooseDataset, recentDatasets, scanDatasets } from './datasets';
 import { checkEngineParams } from './engine/params';
 import { installPackages } from './engine/install';
@@ -140,6 +141,29 @@ export function registerIpc(): void {
   handle('agent:approve', (_context, id, allow) => approveAgentCall(id, allow));
   handle('agent:stop', () => stopAgent());
   handle('agent:reset', () => resetAgent());
+  handle('git:overview', () => git.gitOverview());
+  handle('git:init', () => git.gitInit());
+  handle('git:stage', (_context, paths) => git.gitStage(paths));
+  handle('git:unstage', (_context, paths) => git.gitUnstage(paths));
+  handle('git:discard', (_context, paths) => git.gitDiscard(paths));
+  handle('git:commit', (_context, message, amend) => git.gitCommit(message, amend));
+  handle('git:uncommit', () => git.gitUncommit());
+  handle('git:reword', (_context, sha, message) => git.gitReword(sha, message));
+  handle('git:squash', (_context, count, message) => git.gitSquash(count, message));
+  handle('git:fetch', () => git.gitFetch());
+  handle('git:pull', (_context, choice, message) => git.gitPull(choice, message));
+  handle('git:push', () => git.gitPush());
+  handle('git:switch', (_context, branch, remote) => git.gitSwitch(branch, remote));
+  handle('git:branch', (_context, name) => git.gitBranch(name));
+  handle('git:resolve', (_context, path) => git.gitResolve(path));
+  handle('git:abort', () => git.gitAbort());
+  handle('git:continue', () => git.gitContinue());
+  handle('git:identity', (_context, name, email, everywhere) =>
+    git.gitIdentity(name, email, everywhere),
+  );
+  handle('git:globalIdentity', () => git.gitGlobalIdentity());
+  handle('git:diff', (_context, path, staged, from) => git.gitDiff(path, staged, from));
+  handle('git:commitDetail', (_context, sha) => git.gitCommitDetail(sha));
   handle('targets:list', () => readTargets());
   handle('targets:create', () => createTargets());
   handle('templates:list', () => listTemplates());

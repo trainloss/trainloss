@@ -2,6 +2,7 @@ import { join, resolve } from 'node:path';
 import { app, BrowserWindow } from 'electron';
 import { stopAgent } from './agent';
 import { engine } from './engine/engine';
+import { initGit } from './git';
 import { registerIpc } from './ipc';
 import { loadLoginPath } from './login-path';
 import { handleAppScheme, registerAppScheme } from './protocol';
@@ -38,6 +39,7 @@ if (!app.requestSingleInstanceLock()) {
     handleAppScheme(join(__dirname, '../renderer'));
     registerIpc();
     await initSettings();
+    initGit();
     await restoreLastWorkspace();
     createMainWindow();
 

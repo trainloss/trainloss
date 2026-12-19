@@ -1,5 +1,13 @@
 import type { AgentContext, AgentState, AgentUpdate } from './agent';
 import type { EngineCallResult, EngineStatus } from './engine';
+import type {
+  GitCommitDetail,
+  GitDiffFile,
+  GitIdentity,
+  GitOverview,
+  GitResult,
+  UncommittedChoice,
+} from './git';
 import type { ModelInfo } from './models';
 import type { RunChunk, RunEntry } from './runs';
 import type { SecretKey, Settings } from './settings';
@@ -129,6 +137,31 @@ export interface IpcRequests {
   'agent:approve': { args: [id: string, allow: boolean]; result: void };
   'agent:stop': { args: []; result: void };
   'agent:reset': { args: []; result: void };
+  'git:overview': { args: []; result: GitOverview };
+  'git:init': { args: []; result: GitResult };
+  'git:stage': { args: [paths: string[]]; result: GitResult };
+  'git:unstage': { args: [paths: string[]]; result: GitResult };
+  'git:discard': { args: [paths: string[]]; result: GitResult };
+  /** Commits what is staged, or everything when nothing is. */
+  'git:commit': { args: [message: string, amend: boolean]; result: GitResult };
+  /** Undoes the newest commit, keeping its changes staged. */
+  'git:uncommit': { args: []; result: GitResult };
+  'git:reword': { args: [sha: string, message: string]; result: GitResult };
+  /** Folds the newest `count` unpushed commits into one. */
+  'git:squash': { args: [count: number, message: string]; result: GitResult };
+  'git:fetch': { args: []; result: GitResult };
+  /** `choice` answers the uncommitted-changes question; null follows Settings. */
+  'git:pull': { args: [choice: UncommittedChoice | null, message: string]; result: GitResult };
+  'git:push': { args: []; result: GitResult };
+  'git:switch': { args: [branch: string, remote: boolean]; result: GitResult };
+  'git:branch': { args: [name: string]; result: GitResult };
+  'git:resolve': { args: [path: string]; result: GitResult };
+  'git:abort': { args: []; result: GitResult };
+  'git:continue': { args: []; result: GitResult };
+  'git:identity': { args: [name: string, email: string, everywhere: boolean]; result: GitResult };
+  'git:globalIdentity': { args: []; result: GitIdentity };
+  'git:diff': { args: [path: string, staged: boolean, from: string | null]; result: GitDiffFile };
+  'git:commitDetail': { args: [sha: string]; result: GitCommitDetail };
   'targets:list': { args: []; result: TargetsResult };
   'targets:create': { args: []; result: string };
   'templates:list': { args: []; result: ProjectTemplate[] };
@@ -145,6 +178,8 @@ export interface IpcEvents {
   'terminal:data': { payload: { id: number; data: string } };
   'terminal:exit': { payload: { id: number; exitCode: number } };
   'agent:update': { payload: AgentUpdate };
+  /** The repository changed: a command ran here or git ran elsewhere. */
+  'git:changed': { payload: null };
 }
 
 export type RequestChannel = keyof IpcRequests;
@@ -199,6 +234,27 @@ const REQUESTS: Record<RequestChannel, true> = {
   'agent:approve': true,
   'agent:stop': true,
   'agent:reset': true,
+  'git:overview': true,
+  'git:init': true,
+  'git:stage': true,
+  'git:unstage': true,
+  'git:discard': true,
+  'git:commit': true,
+  'git:uncommit': true,
+  'git:reword': true,
+  'git:squash': true,
+  'git:fetch': true,
+  'git:pull': true,
+  'git:push': true,
+  'git:switch': true,
+  'git:branch': true,
+  'git:resolve': true,
+  'git:abort': true,
+  'git:continue': true,
+  'git:identity': true,
+  'git:globalIdentity': true,
+  'git:diff': true,
+  'git:commitDetail': true,
   'targets:list': true,
   'targets:create': true,
   'templates:list': true,
@@ -215,6 +271,7 @@ const EVENTS: Record<EventChannel, true> = {
   'terminal:data': true,
   'terminal:exit': true,
   'agent:update': true,
+  'git:changed': true,
 };
 
 export const REQUEST_CHANNELS = Object.keys(REQUESTS) as RequestChannel[];
