@@ -1,12 +1,12 @@
 import { safeStorage } from 'electron';
-import { isSecretKey, SECRET_KEYS, type SecretKey } from '@shared/settings';
+import { isSecretKey, SECRET_KEYS, type NamedSecret, type SecretKey } from '@shared/settings';
 import { JsonStore } from './json-store';
 
 /**
  * API keys and tokens, encrypted with the operating system's credential store through
  * Electron's safeStorage. Values never leave the main process.
  */
-const store = new JsonStore<Partial<Record<SecretKey, string>>>('secrets', {});
+const store = new JsonStore<Partial<Record<string, string>>>('secrets', {});
 
 function encryptionAvailable(): boolean {
   if (!safeStorage.isEncryptionAvailable()) return false;
@@ -18,11 +18,15 @@ function encryptionAvailable(): boolean {
   return true;
 }
 
-export async function secretStatus(): Promise<Record<SecretKey, boolean>> {
+export async function secretStatus(): Promise<Record<NamedSecret, boolean>> {
   const stored = await store.read();
-  const status = {} as Record<SecretKey, boolean>;
+  const status = {} as Record<NamedSecret, boolean>;
   for (const key of SECRET_KEYS) status[key] = typeof stored[key] === 'string';
   return status;
+}
+
+export async function hasSecret(key: SecretKey): Promise<boolean> {
+  return typeof (await store.read())[key] === 'string';
 }
 
 export async function setSecret(key: string, value: string | null): Promise<void> {

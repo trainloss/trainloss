@@ -43,11 +43,16 @@ export class ChunkAccumulator {
   thinking = '';
   finish: string | null = null;
   model = '';
+  /** Tokens in and out, from the last chunk when the server sends usage. */
+  usage: number | null = null;
   /** Tool calls as the server sent them, keyed by index, extra fields included. */
   readonly calls = new Map<number, JsonObject>();
 
   add(chunk: Chunk): { text: string; thinking: string } {
     if (chunk.model) this.model = chunk.model;
+    if (chunk.usage) {
+      this.usage = (chunk.usage.prompt_tokens ?? 0) + (chunk.usage.completion_tokens ?? 0);
+    }
     const choice = chunk.choices[0];
     if (!choice) return { text: '', thinking: '' };
     if (choice.finish_reason) this.finish = choice.finish_reason;
@@ -139,6 +144,16 @@ export interface OpenAIOptions {
   apiKey: string;
   model: string;
   baseUrl: string;
+  /** Ask the server for usage on the last chunk. Not every compatible server takes it. */
+  usage?: boolean;
+}
+
+/** The models a key or server lists. */
+export async function openAIModels(apiKey: string, baseUrl: string): Promise<string[]> {
+  const client = new OpenAI({ apiKey, baseURL: baseUrl || undefined });
+  const ids: string[] = [];
+  for await (const model of client.models.list()) ids.push(model.id.replace(/^models\//, ''));
+  return ids.sort();
 }
 
 /** OpenAI, Google through its compatible endpoint, and other compatible servers. */
@@ -150,15 +165,22 @@ export function openAIProvider(options: OpenAIOptions): Provider {
         {
           model: options.model,
           stream: true,
+          ...(options.usage ? { stream_options: { include_usage: true } } : {}),
           messages: toChatMessages(request.system, request.history),
-          tools: request.tools.map((tool) => ({
-            type: 'function' as const,
-            function: {
-              name: tool.name,
-              description: tool.description,
-              parameters: { ...tool.schema },
-            },
-          })),
+          // A call with no tools, such as a handoff, sends none: some servers refuse an
+          // empty list.
+          ...(request.tools.length
+            ? {
+                tools: request.tools.map((tool) => ({
+                  type: 'function' as const,
+                  function: {
+                    name: tool.name,
+                    description: tool.description,
+                    parameters: { ...tool.schema },
+                  },
+                })),
+              }
+            : {}),
         },
         { signal: request.signal },
       );
@@ -178,9 +200,10 @@ export function openAIProvider(options: OpenAIOptions): Provider {
         calls,
         native: accumulator.native(),
       };
-      if (accumulator.finish === 'content_filter') return { turn, stop: 'refusal', model };
-      if (accumulator.finish === 'length') return { turn, stop: 'length', model };
-      return { turn, stop: calls.length ? 'tools' : 'end', model };
+      const usage = accumulator.usage;
+      if (accumulator.finish === 'content_filter') return { turn, stop: 'refusal', model, usage };
+      if (accumulator.finish === 'length') return { turn, stop: 'length', model, usage };
+      return { turn, stop: calls.length ? 'tools' : 'end', model, usage };
     },
   };
 }

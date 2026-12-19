@@ -293,17 +293,355 @@ summary.toolHead::-webkit-details-marker {
 .bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
   margin-top: 8px;
 }
 
-.model {
+.composer {
+  position: relative;
+}
+
+.input::placeholder {
+  color: var(--ink-3);
+}
+
+/* The account and model for the next message. */
+.picker {
+  display: inline-flex;
+  flex: 1;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.picker:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.picker:disabled {
+  opacity: 0.6;
+}
+
+.pickerLabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.contextButton {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.contextButton:hover {
+  background: var(--hover);
+  color: var(--ink-2);
+}
+
+/* How full the context is. */
+.meter {
+  position: relative;
+  flex: none;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-2);
+  overflow: hidden;
+}
+
+.meter > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 2px;
+  background: var(--ink-3);
+}
+
+.meter[data-over] > span {
+  background: var(--warn);
+}
+
+/* The slash commands, over the message box. */
+.commands {
+  position: absolute;
+  right: 14px;
+  bottom: calc(100% - 4px);
+  left: 14px;
+  z-index: 2;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-menu);
+  list-style: none;
+}
+
+.command {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.command[aria-selected='true'],
+.command:hover {
+  background: var(--selected);
+}
+
+.commandName {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.commandDetail {
   min-width: 0;
   overflow: hidden;
   color: var(--ink-3);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
+  font-size: var(--text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Lines from TrainLoss itself: a context reading, a compaction, a handoff. */
+.notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+.noticeText {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pill {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.user[data-waiting] {
+  opacity: 0.6;
+}
+
+.limit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid color-mix(in srgb, var(--warn) 55%, transparent);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+}
+
+.limitHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.limitText {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.earlier,
+.continued {
+  font-size: var(--text-sm);
+}
+
+.earlier > summary,
+.continued > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  list-style: none;
+  cursor: pointer;
+}
+
+.earlier > summary::-webkit-details-marker,
+.continued > summary::-webkit-details-marker {
+  display: none;
+}
+
+.earlier[open] .chevron,
+.continued[open] .chevron {
+  transform: rotate(90deg);
+}
+
+.earlierTitle {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.earlierMeta {
+  flex: none;
+}
+
+.earlierItems {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--text-md);
+  opacity: 0.65;
+}
+
+.continued strong {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.continued .earlier {
+  margin: 8px 0 0 12px;
+}
+
+.continuedText {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-left: 2px solid var(--line-2);
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.diffPath {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.emptyText {
+  max-width: 280px;
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+/* The project's conversations. */
+.history {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.historyHead {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 2px 10px 8px;
+}
+
+.historyTitle {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.historyFolder {
+  color: var(--ink-3);
+  font-weight: 400;
+}
+
+.historyList {
+  flex: 1;
+  margin: 0;
+  padding: 0 6px 12px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.historyRow {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: var(--radius-md);
+}
+
+.historyRow:hover,
+.historyRow[aria-current='true'] {
+  background: var(--hover);
+}
+
+.historyOpen {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+}
+
+.historyOpen:disabled {
+  opacity: 0.5;
+}
+
+.historyName,
+.historyMeta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.historyMeta {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.historyRemove {
+  flex: none;
+  opacity: 0;
+}
+
+.historyRow:hover .historyRemove,
+.historyRemove:focus-visible {
+  opacity: 1;
 }

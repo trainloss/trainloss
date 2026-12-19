@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AgentItem, AgentUpdate } from '@shared/agent';
-import { AgentSession } from './session';
+import type { AgentItem } from '@shared/agent';
+import { runApiTurn, type ApiTurnOptions } from './api-turn';
+import type { ToolItem } from './backend';
 import {
   SetupError,
   type Provider,
@@ -27,11 +28,12 @@ function tool(name: string, needsApproval: boolean, run = vi.fn(async () => `${n
   };
 }
 
-function reply(text: string, calls: ToolCall[] = []): TurnResult {
+function reply(text: string, calls: ToolCall[] = [], usage?: number): TurnResult {
   return {
     turn: { role: 'assistant', format: 'openai', model: 'm', text, calls, native: { text } },
     stop: calls.length ? 'tools' : 'end',
     model: 'm',
+    ...(usage === undefined ? {} : { usage }),
   };
 }
 
@@ -49,58 +51,58 @@ function scripted(turns: ((request: TurnRequest) => TurnResult | Promise<TurnRes
   return { provider, seen };
 }
 
-function setup(provider: Provider, tools: Tool[]) {
-  const updates: AgentUpdate[] = [];
-  const session = new AgentSession({
-    update: (update) => updates.push(update),
+function setup(
+  provider: Provider,
+  tools: Tool[],
+  approve: (item: ToolItem) => Promise<boolean> = async () => true,
+) {
+  const items = new Map<string, AgentItem>();
+  const history: Turn[] = [{ role: 'user', text: 'Hi' }];
+  const controller = new AbortController();
+  const options: ApiTurnOptions = {
+    provider,
+    model: 'm',
+    system: 'system',
+    history,
     tools,
-    provider: async () => ({ provider, model: 'm' }),
-    system: () => 'system',
+    signal: controller.signal,
+    sink: { put: (item) => items.set(item.id, item), approve },
     describeError: () => null,
-  });
-  const items = () => session.state().items;
-  const toolItems = () =>
-    items().filter((item): item is Extract<AgentItem, { kind: 'tool' }> => item.kind === 'tool');
-  return { session, updates, items, toolItems };
+  };
+  const list = () => [...items.values()];
+  const toolItems = () => list().filter((item): item is ToolItem => item.kind === 'tool');
+  return { options, history, controller, list, toolItems };
 }
 
-async function until(check: () => boolean): Promise<void> {
-  for (let i = 0; i < 100 && !check(); i += 1)
-    await new Promise((resolve) => setTimeout(resolve, 1));
-  expect(check()).toBe(true);
-}
-
-describe('AgentSession', () => {
+describe('runApiTurn', () => {
   it('runs read-only tools without asking and returns results to the provider', async () => {
     const read = tool('read_file', false);
+    const approve = vi.fn(async () => true);
     const { provider, seen } = scripted([
       () => reply('Reading', [{ id: 'c1', name: 'read_file', input: { path: 'a.py' } }]),
-      () => reply('Done'),
+      () => reply('Done', [], 1234),
     ]);
-    const { session, items } = setup(provider, [read]);
-    await session.send('What is in a.py?', { activeFile: 'a.py' });
+    const { options, list } = setup(provider, [read], approve);
+    const report = await runApiTurn(options);
 
     expect(read.run).toHaveBeenCalledOnce();
-    expect(seen[0]![0]).toEqual({ role: 'user', text: 'Open file: a.py\n\nWhat is in a.py?' });
+    expect(approve).not.toHaveBeenCalled();
     expect(seen[1]!.at(-1)).toEqual({
       role: 'tools',
       results: [{ id: 'c1', output: 'read_file ran', isError: false }],
     });
-    expect(items().map((item) => item.kind)).toEqual(['user', 'assistant', 'tool', 'assistant']);
-    expect(session.state().running).toBe(false);
+    expect(list().map((item) => item.kind)).toEqual(['assistant', 'tool', 'assistant']);
+    expect(report).toMatchObject({ error: null, usage: 1234 });
   });
 
-  it('waits for approval and reports a denied call to the model', async () => {
+  it('reports a denied call to the model', async () => {
     const write = tool('write_file', true);
     const { provider, seen } = scripted([
       () => reply('', [{ id: 'c1', name: 'write_file', input: { path: 'a.py' } }]),
       () => reply('Understood'),
     ]);
-    const { session, toolItems } = setup(provider, [write]);
-    const done = session.send('Write a.py', {});
-    await until(() => toolItems()[0]?.status === 'approval');
-    session.approve(toolItems()[0]!.id, false);
-    await done;
+    const { options, toolItems } = setup(provider, [write], async () => false);
+    await runApiTurn(options);
 
     expect(write.run).not.toHaveBeenCalled();
     expect(toolItems()[0]!.status).toBe('denied');
@@ -110,17 +112,19 @@ describe('AgentSession', () => {
     });
   });
 
-  it('runs an approved call', async () => {
+  it('runs an approved call after showing it for approval', async () => {
     const write = tool('write_file', true);
+    const statuses: string[] = [];
     const { provider } = scripted([
       () => reply('', [{ id: 'c1', name: 'write_file', input: { path: 'a.py' } }]),
       () => reply('Written'),
     ]);
-    const { session, toolItems } = setup(provider, [write]);
-    const done = session.send('Write a.py', {});
-    await until(() => toolItems()[0]?.status === 'approval');
-    session.approve(toolItems()[0]!.id, true);
-    await done;
+    const { options, toolItems } = setup(provider, [write], async (item) => {
+      statuses.push(item.status);
+      return true;
+    });
+    await runApiTurn(options);
+    expect(statuses).toEqual(['approval']);
     expect(write.run).toHaveBeenCalledOnce();
     expect(toolItems()[0]!.status).toBe('done');
   });
@@ -136,8 +140,8 @@ describe('AgentSession', () => {
         ]),
       () => reply('Sorry'),
     ]);
-    const { session } = setup(provider, [read]);
-    await session.send('Read', {});
+    const { options } = setup(provider, [read]);
+    await runApiTurn(options);
     expect(read.run).not.toHaveBeenCalled();
     expect(seen[1]!.at(-1)).toEqual({
       role: 'tools',
@@ -149,63 +153,47 @@ describe('AgentSession', () => {
     });
   });
 
-  it('answers open tool calls when the model declines, so the next request is valid', async () => {
+  it('answers open tool calls when the model declines, so the history stays valid', async () => {
     const read = tool('read_file', false);
     const refusal: TurnResult = {
       ...reply('', [{ id: 'c1', name: 'read_file', input: { path: 'a' } }]),
       stop: 'refusal',
     };
-    const { provider, seen } = scripted([() => refusal, () => reply('Hello')]);
-    const { session, items } = setup(provider, [read]);
-    await session.send('First', {});
+    const { provider } = scripted([() => refusal]);
+    const { options, history } = setup(provider, [read]);
+    const report = await runApiTurn(options);
     expect(read.run).not.toHaveBeenCalled();
-    expect(items().at(-1)).toMatchObject({
-      kind: 'error',
-      message: 'The model declined this request',
-    });
-
-    await session.send('Second', {});
-    expect(seen[1]!.map((turn) => turn.role)).toEqual(['user', 'assistant', 'tools', 'user']);
+    expect(report.error).toBe('The model declined this request');
+    expect(history.map((turn) => turn.role)).toEqual(['user', 'assistant', 'tools']);
   });
 
-  it('stops a pending approval and ends the run', async () => {
+  it('ends quietly when stopped during an approval', async () => {
     const write = tool('write_file', true);
     const { provider } = scripted([
       () => reply('', [{ id: 'c1', name: 'write_file', input: { path: 'a' } }]),
     ]);
-    const { session, toolItems } = setup(provider, [write]);
-    const done = session.send('Write', {});
-    await until(() => toolItems()[0]?.status === 'approval');
-    session.stop();
-    await done;
-    expect(write.run).not.toHaveBeenCalled();
-    expect(session.state().running).toBe(false);
-  });
-
-  it('shows provider errors', async () => {
-    const provider: Provider = {
-      turn: async () => {
-        throw new Error('Network down');
-      },
-    };
-    const { session, items } = setup(provider, []);
-    await session.send('Hi', {});
-    expect(items().at(-1)).toMatchObject({ kind: 'error', message: 'Network down' });
-  });
-
-  it('offers settings for setup errors', async () => {
-    const provider: Provider = {
-      turn: async () => {
-        throw new SetupError('No API key for Anthropic');
-      },
-    };
-    const { session, items } = setup(provider, []);
-    await session.send('Hi', {});
-    expect(items().at(-1)).toMatchObject({
-      kind: 'error',
-      message: 'No API key for Anthropic',
-      action: 'settings',
+    let stop = () => undefined as void;
+    const { options, controller } = setup(provider, [write], async () => {
+      stop();
+      return false;
     });
+    stop = () => controller.abort();
+    const report = await runApiTurn(options);
+    expect(write.run).not.toHaveBeenCalled();
+    expect(report.error).toBeNull();
+  });
+
+  it('shows provider errors and marks setup errors', async () => {
+    const failing = (error: Error): Provider => ({
+      turn: async () => {
+        throw error;
+      },
+    });
+    expect((await runApiTurn(setup(failing(new Error('Network down')), []).options)).error).toBe(
+      'Network down',
+    );
+    const report = await runApiTurn(setup(failing(new SetupError('No API key')), []).options);
+    expect(report).toMatchObject({ error: 'No API key', setup: true });
   });
 
   it('streams text into one assistant item and clears it on a restart', async () => {
@@ -217,17 +205,8 @@ describe('AgentSession', () => {
         return reply('Hello');
       },
     ]);
-    const { session, items } = setup(provider, []);
-    await session.send('Hi', {});
-    expect(items().filter((item) => item.kind === 'assistant')).toMatchObject([{ text: 'Hello' }]);
-  });
-
-  it('clears the conversation', async () => {
-    const { provider } = scripted([() => reply('Hello')]);
-    const { session, updates } = setup(provider, []);
-    await session.send('Hi', {});
-    session.reset();
-    expect(session.state().items).toEqual([]);
-    expect(updates.at(-1)).toMatchObject({ reset: true, items: [] });
+    const { options, list } = setup(provider, []);
+    await runApiTurn(options);
+    expect(list().filter((item) => item.kind === 'assistant')).toMatchObject([{ text: 'Hello' }]);
   });
 });

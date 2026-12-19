@@ -1,10 +1,8 @@
 import { useEffect, useId, useState } from 'react';
 import {
-  AGENT_PROVIDERS,
-  agentKeyName,
   SETTINGS,
   SETTINGS_SECTIONS,
-  type SecretKey,
+  type NamedSecret,
   type SettingKey,
   type SettingSpec,
   type Settings,
@@ -14,13 +12,23 @@ import { invoke } from '../../lib/bridge';
 import { notifyError } from '../../state/notifications';
 import { useSettings } from '../../state/settings';
 import { Button } from '../../ui/Button';
+import { Connections } from './Connections';
+import { useSettingsSection } from './section';
 import styles from './SettingsEditor.module.css';
 
 const KEYS = Object.keys(SETTINGS) as SettingKey[];
 
 /** Settings that only apply in some configurations. */
 const VISIBLE_WHEN: Partial<Record<SettingKey, (values: Settings) => boolean>> = {
-  'agent.baseUrl': (values) => values['agent.provider'] === 'openai-compatible',
+  'agent.askThreshold': (values) => values['agent.conversations'] === 'ask',
+};
+
+/** A line under a setting, where its label alone leaves a question. */
+const NOTES: Partial<Record<SettingKey, string>> = {
+  'agent.conversations':
+    'Auto hands a conversation off to a new one at 45% of the model’s context window, carrying your standing instructions and where the work stands. /new, /handoff, /compact and /context work in every mode.',
+  'agent.askThreshold':
+    'A message that would go on past this point waits for you to continue, compact, start fresh or hand off.',
 };
 
 function NumberField({ id, spec, value, onChange }: FieldProps<number>) {
@@ -145,6 +153,7 @@ function SettingRow({ settingKey }: { settingKey: SettingKey }) {
           onChange={update}
         />
       )}
+      {NOTES[settingKey] ? <span className={styles.status}>{NOTES[settingKey]}</span> : null}
     </div>
   );
 }
@@ -155,7 +164,7 @@ function SecretRow({
   stored,
   onChanged,
 }: {
-  secretKey: SecretKey;
+  secretKey: NamedSecret;
   label: string;
   stored: boolean;
   onChanged(): void;
@@ -203,32 +212,21 @@ function SecretRow({
   );
 }
 
-function Secrets({ section }: { section: SettingsSection }) {
-  const provider = useSettings((state) => state.values['agent.provider']);
-  const [status, setStatus] = useState<Record<SecretKey, boolean> | null>(null);
+/** The Hugging Face token, for downloading gated models. */
+function HuggingFace({ section }: { section: SettingsSection }) {
+  const [status, setStatus] = useState<Record<NamedSecret, boolean> | null>(null);
   const refresh = () => {
     invoke('secrets:status').then(setStatus).catch(notifyError);
   };
   useEffect(refresh, []);
-  if (!status || section !== 'Agent') return null;
-
-  const providerLabel = AGENT_PROVIDERS.find((option) => option.value === provider)?.label;
-  const key = agentKeyName(provider);
+  if (!status || section !== 'Connections') return null;
   return (
-    <>
-      <SecretRow
-        secretKey={key}
-        label={`${providerLabel ?? 'Provider'} API key`}
-        stored={status[key]}
-        onChanged={refresh}
-      />
-      <SecretRow
-        secretKey="huggingface.token"
-        label="Hugging Face token"
-        stored={status['huggingface.token']}
-        onChanged={refresh}
-      />
-    </>
+    <SecretRow
+      secretKey="huggingface.token"
+      label="Hugging Face token"
+      stored={status['huggingface.token']}
+      onChanged={refresh}
+    />
   );
 }
 
@@ -301,7 +299,8 @@ function GitIdentity({ section }: { section: SettingsSection }) {
 }
 
 export function SettingsEditor() {
-  const [section, setSection] = useState<SettingsSection>('Appearance');
+  const section = useSettingsSection((state) => state.section);
+  const setSection = (next: SettingsSection) => useSettingsSection.setState({ section: next });
   const values = useSettings((state) => state.values);
   const keys = KEYS.filter(
     (key) => SETTINGS[key].section === section && (VISIBLE_WHEN[key]?.(values) ?? true),
@@ -325,10 +324,11 @@ export function SettingsEditor() {
       <div className={styles.content}>
         <h2 className={styles.heading}>{section}</h2>
         <form className={styles.form} onSubmit={(event) => event.preventDefault()}>
+          {section === 'Connections' ? <Connections /> : null}
           {keys.map((key) => (
             <SettingRow key={key} settingKey={key} />
           ))}
-          <Secrets section={section} />
+          <HuggingFace section={section} />
           <GitIdentity section={section} />
         </form>
       </div>

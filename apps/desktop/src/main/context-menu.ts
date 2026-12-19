@@ -7,17 +7,25 @@ export function showContextMenu(
   items: (MenuItemSpec | typeof MENU_SEPARATOR)[],
 ): Promise<string | null> {
   return new Promise((resolve) => {
-    const template: MenuItemConstructorOptions[] = items.map((item) =>
-      item === MENU_SEPARATOR
-        ? { type: 'separator' }
-        : {
-            label: item.label,
-            enabled: item.enabled ?? true,
-            ...(item.accelerator ? { accelerator: item.accelerator } : {}),
-            click: () => resolve(item.id),
-          },
-    );
-    Menu.buildFromTemplate(template).popup({
+    const build = (
+      entries: (MenuItemSpec | typeof MENU_SEPARATOR)[],
+    ): MenuItemConstructorOptions[] =>
+      entries.map((item) => {
+        if (item === MENU_SEPARATOR) return { type: 'separator' };
+        if (item.submenu) {
+          return { label: item.label, enabled: item.enabled ?? true, submenu: build(item.submenu) };
+        }
+        return {
+          label: item.label,
+          enabled: item.enabled ?? true,
+          ...(item.checked !== undefined
+            ? { type: 'checkbox' as const, checked: item.checked }
+            : {}),
+          ...(item.accelerator ? { accelerator: item.accelerator } : {}),
+          click: () => resolve(item.id),
+        };
+      });
+    Menu.buildFromTemplate(build(items)).popup({
       window,
       // On some platforms the click arrives after the menu closes, so wait briefly
       // before reporting that nothing was chosen.

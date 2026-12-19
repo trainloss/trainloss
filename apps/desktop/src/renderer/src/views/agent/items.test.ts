@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentItem } from '@shared/agent';
-import { applyUpdate, editLines, isWaiting } from './items';
+import { applyUpdate, editLines, EMPTY_AGENT, isWaiting } from './items';
 
 const user = (id: string, text = 'hi'): AgentItem => ({ kind: 'user', id, text });
 const assistant = (id: string, text: string): AgentItem => ({
@@ -21,8 +21,10 @@ const tool = (status: Extract<AgentItem, { kind: 'tool' }>['status']): AgentItem
 });
 
 describe('applyUpdate', () => {
+  const base = (items: AgentItem[], running: boolean) => ({ ...EMPTY_AGENT, items, running });
+
   it('appends new items and replaces existing ones in place', () => {
-    const state = { items: [user('1'), assistant('2', 'Hel')], running: true };
+    const state = base([user('1'), assistant('2', 'Hel')], true);
     const next = applyUpdate(state, { items: [assistant('2', 'Hello'), user('3')] });
     expect(next.items.map((item) => item.id)).toEqual(['1', '2', '3']);
     expect(next.items[1]).toMatchObject({ text: 'Hello' });
@@ -30,12 +32,19 @@ describe('applyUpdate', () => {
     expect(state.items[1]).toMatchObject({ text: 'Hel' });
   });
 
-  it('clears items on reset and updates the running flag', () => {
-    const state = { items: [user('1')], running: true };
-    expect(applyUpdate(state, { reset: true, items: [], running: false })).toEqual({
-      items: [],
-      running: false,
+  it('replaces the whole state when another conversation is shown', () => {
+    const state = base([user('1')], true);
+    const shown = { ...EMPTY_AGENT, items: [user('9')] };
+    expect(applyUpdate(state, { state: shown, running: true })).toEqual({
+      ...shown,
+      running: true,
     });
+  });
+
+  it('keeps what an update leaves out', () => {
+    const state = { ...base([], false), status: 'Compacting…' };
+    expect(applyUpdate(state, { running: true }).status).toBe('Compacting…');
+    expect(applyUpdate(state, { status: null }).status).toBeNull();
   });
 });
 

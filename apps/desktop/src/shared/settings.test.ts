@@ -12,6 +12,8 @@ describe('settings schema', () => {
     expect(isSettingKey('editor.fontSize')).toBe(true);
     expect(isSettingKey('editor.unknown')).toBe(false);
     expect(isSecretKey('agent.apiKey.openai')).toBe(true);
+    expect(isSecretKey('connection.c-1a2b')).toBe(true);
+    expect(isSecretKey('connection.../x')).toBe(false);
     expect(isSecretKey('editor.fontSize')).toBe(false);
   });
 

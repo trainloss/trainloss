@@ -47,7 +47,9 @@
 }
 
 .action {
+  display: flex;
   align-self: center;
+  gap: 2px;
   margin-left: auto;
 }
 

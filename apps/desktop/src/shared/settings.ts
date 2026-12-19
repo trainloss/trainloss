@@ -40,18 +40,10 @@ export const SETTINGS_SECTIONS = [
   'Python',
   'Terminal',
   'Agent',
+  'Connections',
   'Git',
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
-
-export const AGENT_PROVIDERS = [
-  { value: 'anthropic', label: 'Anthropic' },
-  { value: 'openai', label: 'OpenAI' },
-  { value: 'google', label: 'Google Gemini' },
-  { value: 'openai-compatible', label: 'OpenAI-compatible endpoint' },
-] as const;
-
-export type AgentProviderId = (typeof AGENT_PROVIDERS)[number]['value'];
 
 export const SETTINGS = {
   'appearance.theme': {
@@ -109,29 +101,30 @@ export const SETTINGS = {
     default: '',
     browse: 'file',
   },
-  'agent.provider': {
+  'agent.conversations': {
     section: 'Agent',
     type: 'enum',
-    label: 'Provider',
-    default: 'anthropic',
-    options: AGENT_PROVIDERS,
+    label: 'Auto conversations',
+    default: 'auto',
+    options: [
+      { value: 'auto', label: 'Auto: start a new conversation with a handoff as context fills' },
+      { value: 'ask', label: 'Ask: let me choose when the context limit is reached' },
+      { value: 'off', label: 'Off: I manage conversations myself' },
+    ],
   },
-  'agent.model': {
+  'agent.askThreshold': {
     section: 'Agent',
-    type: 'string',
-    label: 'Model',
-    default: '',
-  },
-  'agent.baseUrl': {
-    section: 'Agent',
-    type: 'string',
-    label: 'Base URL',
-    default: '',
+    type: 'number',
+    label: 'Context limit for Ask',
+    default: 45,
+    min: 5,
+    max: 95,
+    unit: '% of the context window',
   },
   'agent.effort': {
     section: 'Agent',
     type: 'enum',
-    label: 'Effort (Anthropic)',
+    label: 'Effort, for models that take one',
     default: 'high',
     options: [
       { value: 'low', label: 'Low' },
@@ -193,21 +186,21 @@ export function validateSetting(key: SettingKey, value: unknown): unknown {
   }
 }
 
-/** Secrets are stored encrypted by the main process and never sent to the renderer. */
-export const SECRET_KEYS = [
-  'agent.apiKey.anthropic',
-  'agent.apiKey.openai',
-  'agent.apiKey.google',
-  'agent.apiKey.openai-compatible',
-  'huggingface.token',
-] as const;
+/** Secrets with a fixed name, whose status the Settings editor shows. */
+export const SECRET_KEYS = ['huggingface.token'] as const;
+export type NamedSecret = (typeof SECRET_KEYS)[number];
 
-export type SecretKey = (typeof SECRET_KEYS)[number];
+/**
+ * Secrets are stored encrypted by the main process and never sent to the renderer. Each
+ * connection keeps its key under its own name; `agent.apiKey.*` are keys from before
+ * connections, read once to move them into connections.
+ */
+export type SecretKey = NamedSecret | `connection.${string}` | `agent.apiKey.${string}`;
 
 export function isSecretKey(key: string): key is SecretKey {
-  return (SECRET_KEYS as readonly string[]).includes(key);
-}
-
-export function agentKeyName(provider: AgentProviderId): SecretKey {
-  return `agent.apiKey.${provider}`;
+  return (
+    (SECRET_KEYS as readonly string[]).includes(key) ||
+    /^connection\.[A-Za-z0-9_-]+$/.test(key) ||
+    /^agent\.apiKey\.[a-z-]+$/.test(key)
+  );
 }

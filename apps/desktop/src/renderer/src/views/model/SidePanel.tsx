@@ -1,8 +1,6 @@
-import { SquarePen } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { useLayout } from '../../state/layout';
-import { IconButton } from '../../ui/IconButton';
-import { AgentBody, resetAgent } from '../../workbench/AgentPanel';
+import { AgentActions, AgentBody } from '../../workbench/AgentPanel';
 import { Splitter } from '../../workbench/Splitter';
 import styles from './SidePanel.module.css';
 
@@ -50,14 +48,9 @@ export function SidePanel({ children }: { children: ReactNode }) {
             Agent
           </button>
           {agentVisible ? (
-            <IconButton
-              label="New conversation"
-              size="sm"
-              className={styles.action}
-              onClick={resetAgent}
-            >
-              <SquarePen size={14} strokeWidth={1.8} />
-            </IconButton>
+            <span className={styles.action}>
+              <AgentActions />
+            </span>
           ) : null}
         </div>
         {/* The details stay mounted under the agent, so switching back keeps their state. */}

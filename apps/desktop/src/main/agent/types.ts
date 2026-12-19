@@ -80,6 +80,9 @@ export interface TurnResult {
   /** The model that produced the turn, which differs after a fallback. */
   model: string;
   detail?: string;
+  /** Tokens in the context after this call, what went in and what came out, when the
+   *  provider reports usage. */
+  usage?: number | null;
 }
 
 export interface Provider {

@@ -9,6 +9,23 @@ const TOOL_LABELS: Record<string, string> = {
   run_command: 'Run command',
   inspect_model: 'Inspect model',
   read_run: 'Read run',
+  // Claude Code's and Codex's own tools.
+  Read: 'Read file',
+  Write: 'Write file',
+  Edit: 'Edit file',
+  MultiEdit: 'Edit file',
+  NotebookEdit: 'Edit notebook',
+  Bash: 'Run command',
+  Shell: 'Run command',
+  Grep: 'Search files',
+  Glob: 'Find files',
+  LS: 'List files',
+  WebFetch: 'Fetch page',
+  WebSearch: 'Search the web',
+  'Web search': 'Search the web',
+  TodoWrite: 'Update plan',
+  Task: 'Subagent',
+  Agent: 'Subagent',
 };
 
 export function toolLabel(name: string): string {
@@ -23,9 +40,20 @@ export const STATUS_LABELS: Record<ToolStatus, string> = {
   denied: 'Denied',
 };
 
+export const EMPTY_AGENT: AgentState = {
+  conversation: null,
+  choice: { connectionId: null, model: '' },
+  items: [],
+  running: false,
+  status: null,
+  waiting: null,
+  earlier: null,
+};
+
 /** Adds and replaces items by id, keeping their order. */
 export function applyUpdate(state: AgentState, update: AgentUpdate): AgentState {
-  let items = update.reset ? [] : state.items;
+  if (update.state) return applyUpdate(update.state, { ...update, state: undefined });
+  let items = state.items;
   if (update.items?.length) {
     items = [...items];
     const positions = new Map(items.map((item, index) => [item.id, index]));
@@ -39,7 +67,15 @@ export function applyUpdate(state: AgentState, update: AgentUpdate): AgentState 
       }
     }
   }
-  return { items, running: update.running ?? state.running };
+  return {
+    ...state,
+    items,
+    running: update.running ?? state.running,
+    ...(update.conversation !== undefined ? { conversation: update.conversation } : {}),
+    ...(update.choice !== undefined ? { choice: update.choice } : {}),
+    ...(update.status !== undefined ? { status: update.status } : {}),
+    ...(update.waiting !== undefined ? { waiting: update.waiting } : {}),
+  };
 }
 
 /** True while the agent works with nothing on screen showing progress. */

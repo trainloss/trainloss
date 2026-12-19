@@ -1,0 +1,318 @@
+.connections {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.intro,
+.note,
+.empty {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.note {
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card {
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+}
+
+.cardHead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 10px 6px;
+}
+
+.expand {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-3);
+}
+
+.expand:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.chevron {
+  transition: transform var(--duration-fast);
+}
+
+.expand[aria-expanded='true'] .chevron {
+  transform: rotate(90deg);
+}
+
+/* The service's first letter, in a colour per service. */
+.badge {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.badge[data-service='claude-code'],
+.badge[data-service='anthropic'] {
+  background: color-mix(in srgb, #d97757 30%, var(--bg-raised));
+}
+
+.badge[data-service='codex'],
+.badge[data-service='openai'] {
+  background: color-mix(in srgb, #10a37f 30%, var(--bg-raised));
+}
+
+.badge[data-service='google'] {
+  background: color-mix(in srgb, #4285f4 30%, var(--bg-raised));
+}
+
+.names {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.name {
+  width: fit-content;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.subtitle {
+  overflow: hidden;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tag,
+.state {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.state[data-status='ready'] {
+  border-color: color-mix(in srgb, var(--good) 50%, transparent);
+  color: var(--good);
+}
+
+.state[data-status='signing-in'] {
+  border-color: color-mix(in srgb, var(--focus) 50%, transparent);
+  color: var(--focus);
+}
+
+.state[data-status='missing-cli'] {
+  border-color: color-mix(in srgb, var(--warn) 50%, transparent);
+  color: var(--warn);
+}
+
+.state[data-status='error'] {
+  border-color: color-mix(in srgb, var(--bad) 50%, transparent);
+  color: var(--bad);
+}
+
+.detail {
+  margin: -4px 12px 10px 66px;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+
+.cardBody {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px 12px 14px 66px;
+  border-top: 1px solid var(--line);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.signIn {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 12px 12px 66px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--focus) 45%, transparent);
+  border-radius: var(--radius-md);
+}
+
+.signInText {
+  margin: 0;
+  color: var(--ink-2);
+}
+
+.output summary {
+  width: fit-content;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+
+.output pre {
+  max-height: 160px;
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  overflow: auto;
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.usage {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.usageRow {
+  display: grid;
+  grid-template-columns: 80px 120px 1fr;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--text-sm);
+}
+
+.usageLabel {
+  color: var(--ink-2);
+}
+
+.usageBar {
+  position: relative;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line-2);
+  overflow: hidden;
+}
+
+.usageBar > span {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 2px;
+  background: var(--ink-2);
+}
+
+.usageText {
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.add {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-lg);
+}
+
+.services {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 6px;
+}
+
+.service {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+}
+
+.service:hover {
+  background: var(--hover);
+}
+
+.service[aria-checked='true'] {
+  border-color: var(--focus);
+  background: color-mix(in srgb, var(--focus) 10%, transparent);
+}
+
+.serviceName {
+  font-weight: 600;
+}
+
+.serviceText {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.choice legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+/* An input on its own line in a settings row keeps its height. */
+.field {
+  flex: none;
+}

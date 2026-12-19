@@ -120,6 +120,38 @@ export function toMessages(history: Turn[]): MessageParam[] {
   return messages;
 }
 
+/** The context after a call: what went in, cached or not, and what came out. */
+export function usageOf(usage: Anthropic.Beta.BetaUsage | null | undefined): number | null {
+  if (!usage) return null;
+  return (
+    (usage.input_tokens ?? 0) +
+    (usage.cache_creation_input_tokens ?? 0) +
+    (usage.cache_read_input_tokens ?? 0) +
+    (usage.output_tokens ?? 0)
+  );
+}
+
+export interface AnthropicModel {
+  id: string;
+  name: string;
+  window: number | null;
+}
+
+/** The models the key can use, with their context windows. */
+export async function anthropicModels(apiKey: string, baseUrl: string): Promise<AnthropicModel[]> {
+  const client = new Anthropic({ apiKey, baseURL: baseUrl || undefined });
+  const models: AnthropicModel[] = [];
+  for await (const model of client.models.list({ limit: 100 })) {
+    if ((model as { lifecycle?: string }).lifecycle === 'retired') continue;
+    models.push({
+      id: model.id,
+      name: model.display_name,
+      window: (model as { max_input_tokens?: number | null }).max_input_tokens ?? null,
+    });
+  }
+  return models;
+}
+
 export interface AnthropicOptions {
   apiKey: string;
   model: string;
@@ -149,7 +181,7 @@ export function anthropicProvider(options: AnthropicOptions): Provider {
         max_tokens: MAX_TOKENS,
         stream: true,
         system: request.system,
-        tools,
+        ...(tools.length ? { tools } : {}),
         messages: toMessages(request.history),
         cache_control: { type: 'ephemeral' },
         ...(caps.adaptive ? { thinking: { type: 'adaptive', display: 'summarized' } } : {}),
@@ -198,6 +230,7 @@ export function anthropicProvider(options: AnthropicOptions): Provider {
           calls,
           native: content,
         };
+        const usage = usageOf(message.usage);
         switch (message.stop_reason) {
           case 'refusal':
             return {
@@ -205,14 +238,15 @@ export function anthropicProvider(options: AnthropicOptions): Provider {
               stop: 'refusal',
               model: message.model,
               detail: message.stop_details?.category ?? undefined,
+              usage,
             };
           case 'max_tokens':
           case 'model_context_window_exceeded':
-            return { turn, stop: 'length', model: message.model };
+            return { turn, stop: 'length', model: message.model, usage };
           case 'tool_use':
-            return { turn, stop: calls.length ? 'tools' : 'end', model: message.model };
+            return { turn, stop: calls.length ? 'tools' : 'end', model: message.model, usage };
           default:
-            return { turn, stop: 'end', model: message.model };
+            return { turn, stop: 'end', model: message.model, usage };
         }
       }
     },

@@ -1,6 +1,6 @@
 import { join, resolve } from 'node:path';
 import { app, BrowserWindow } from 'electron';
-import { stopAgent } from './agent';
+import { initAgent, stopAgent } from './agent';
 import { engine } from './engine/engine';
 import { initGit } from './git';
 import { registerIpc } from './ipc';
@@ -40,6 +40,7 @@ if (!app.requestSingleInstanceLock()) {
     registerIpc();
     await initSettings();
     initGit();
+    initAgent();
     await restoreLastWorkspace();
     createMainWindow();
 

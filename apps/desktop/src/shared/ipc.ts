@@ -1,4 +1,20 @@
-import type { AgentContext, AgentState, AgentUpdate } from './agent';
+import type {
+  AgentChoice,
+  AgentContext,
+  AgentState,
+  AgentUpdate,
+  ContextChoice,
+  ConversationSummary,
+} from './agent';
+import type {
+  Connection,
+  ConnectionChanges,
+  ConnectionsState,
+  ConnectionUsage,
+  ModelChoice,
+  NewConnection,
+  SignIn,
+} from './connections';
 import type { EngineCallResult, EngineStatus } from './engine';
 import type {
   GitCommitDetail,
@@ -10,7 +26,7 @@ import type {
 } from './git';
 import type { ModelInfo } from './models';
 import type { RunChunk, RunEntry } from './runs';
-import type { SecretKey, Settings } from './settings';
+import type { NamedSecret, Settings } from './settings';
 import type { TargetsResult } from './targets';
 
 /**
@@ -70,6 +86,10 @@ export interface MenuItemSpec {
   label: string;
   enabled?: boolean;
   accelerator?: string;
+  /** Shown with a check mark. */
+  checked?: boolean;
+  /** Items in a submenu; the item itself is then not chosen. */
+  submenu?: (MenuItemSpec | typeof MENU_SEPARATOR)[];
 }
 
 /** A separator between groups of menu items. */
@@ -104,7 +124,7 @@ export interface IpcRequests {
   'settings:all': { args: []; result: Settings };
   'settings:set': { args: [key: string, value: unknown]; result: Settings };
   /** Reports which secrets are stored. The values themselves stay in the main process. */
-  'secrets:status': { args: []; result: Record<SecretKey, boolean> };
+  'secrets:status': { args: []; result: Record<NamedSecret, boolean> };
   'secrets:set': { args: [key: string, value: string | null]; result: void };
   'engine:status': { args: []; result: EngineStatus };
   'engine:call': {
@@ -136,7 +156,35 @@ export interface IpcRequests {
   'agent:send': { args: [text: string, context: AgentContext]; result: void };
   'agent:approve': { args: [id: string, allow: boolean]; result: void };
   'agent:stop': { args: []; result: void };
-  'agent:reset': { args: []; result: void };
+  /** The next message starts a new conversation with nothing carried over. */
+  'agent:new': { args: []; result: void };
+  /** A new conversation that starts from a handoff of this one. */
+  'agent:handoff': { args: []; result: void };
+  /** What to do with a message waiting at the Ask threshold. */
+  'agent:choose': { args: [choice: ContextChoice]; result: void };
+  'agent:conversations': { args: []; result: ConversationSummary[] };
+  'agent:open': { args: [id: string]; result: void };
+  'agent:remove': { args: [id: string]; result: void };
+  'agent:choice': { args: [choice: AgentChoice]; result: void };
+  'connections:state': { args: []; result: ConnectionsState };
+  /** Checks every connection again: CLIs installed, who is signed in. */
+  'connections:refresh': { args: []; result: ConnectionsState };
+  'connections:add': { args: [input: NewConnection]; result: Connection };
+  'connections:update': { args: [id: string, changes: ConnectionChanges]; result: Connection };
+  'connections:remove': { args: [id: string]; result: void };
+  'connections:default': { args: [id: string]; result: void };
+  'connections:signIn': { args: [id: string]; result: void };
+  'connections:signInCode': { args: [id: string, code: string]; result: void };
+  'connections:cancelSignIn': { args: [id: string]; result: void };
+  'connections:openSignIn': { args: [id: string]; result: void };
+  'connections:signOut': { args: [id: string]; result: void };
+  'connections:models': { args: [id: string, fresh: boolean]; result: ModelChoice[] };
+  'connections:usage': { args: [id: string]; result: ConnectionUsage };
+  /** Whether Claude Code and Codex are installed here, and their versions. */
+  'connections:cli': {
+    args: [];
+    result: Record<'claude-code' | 'codex', { installed: boolean; version: string | null }>;
+  };
   'git:overview': { args: []; result: GitOverview };
   'git:init': { args: []; result: GitResult };
   'git:stage': { args: [paths: string[]]; result: GitResult };
@@ -178,6 +226,9 @@ export interface IpcEvents {
   'terminal:data': { payload: { id: number; data: string } };
   'terminal:exit': { payload: { id: number; exitCode: number } };
   'agent:update': { payload: AgentUpdate };
+  'connections:changed': { payload: ConnectionsState };
+  /** A sign-in moved on; `done` when it ended either way. */
+  'connections:signIn': { payload: SignIn & { done?: boolean } };
   /** The repository changed: a command ran here or git ran elsewhere. */
   'git:changed': { payload: null };
 }
@@ -233,7 +284,27 @@ const REQUESTS: Record<RequestChannel, true> = {
   'agent:send': true,
   'agent:approve': true,
   'agent:stop': true,
-  'agent:reset': true,
+  'agent:new': true,
+  'agent:handoff': true,
+  'agent:choose': true,
+  'agent:conversations': true,
+  'agent:open': true,
+  'agent:remove': true,
+  'agent:choice': true,
+  'connections:state': true,
+  'connections:refresh': true,
+  'connections:add': true,
+  'connections:update': true,
+  'connections:remove': true,
+  'connections:default': true,
+  'connections:signIn': true,
+  'connections:signInCode': true,
+  'connections:cancelSignIn': true,
+  'connections:openSignIn': true,
+  'connections:signOut': true,
+  'connections:models': true,
+  'connections:usage': true,
+  'connections:cli': true,
   'git:overview': true,
   'git:init': true,
   'git:stage': true,
@@ -271,6 +342,8 @@ const EVENTS: Record<EventChannel, true> = {
   'terminal:data': true,
   'terminal:exit': true,
   'agent:update': true,
+  'connections:changed': true,
+  'connections:signIn': true,
   'git:changed': true,
 };
 

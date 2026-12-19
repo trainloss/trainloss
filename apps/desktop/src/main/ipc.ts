@@ -1,7 +1,36 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { IpcRequests, Platform, RequestChannel } from '@shared/ipc';
 import { isAllowedEngineMethod } from '@shared/engine';
-import { agentState, approveAgentCall, resetAgent, sendToAgent, stopAgent } from './agent';
+import { SECRET_KEYS } from '@shared/settings';
+import {
+  agentState,
+  approveAgentCall,
+  chooseForContext,
+  handOffConversation,
+  listConversations,
+  newConversation,
+  openConversation,
+  removeConversation,
+  sendToAgent,
+  setAgentChoice,
+  stopAgent,
+} from './agent';
+import {
+  addConnection,
+  cancelSignIn,
+  cliInfo,
+  connectionModels,
+  connectionsState,
+  connectionUsage,
+  openSignInPage,
+  refreshConnections,
+  removeConnection,
+  setDefaultConnection,
+  signIn,
+  signInCode,
+  signOut,
+  updateConnection,
+} from './agent/connections';
 import { showContextMenu } from './context-menu';
 import { engine } from './engine/engine';
 import * as git from './git';
@@ -104,7 +133,12 @@ export function registerIpc(): void {
   handle('settings:all', () => allSettings());
   handle('settings:set', (_context, key, value) => setSetting(key, value));
   handle('secrets:status', () => secretStatus());
-  handle('secrets:set', (_context, key, value) => setSecret(key, value));
+  // Connection keys go through connections:update; only named secrets are set here.
+  handle('secrets:set', (_context, key, value) => {
+    if (!(SECRET_KEYS as readonly string[]).includes(key))
+      throw new Error(`Unknown secret: ${key}`);
+    return setSecret(key, value);
+  });
 
   handle('engine:status', () => engine.status);
   handle('engine:call', async (_context, method, params) => {
@@ -140,7 +174,27 @@ export function registerIpc(): void {
   handle('agent:send', (_context, text, context) => sendToAgent(text, context));
   handle('agent:approve', (_context, id, allow) => approveAgentCall(id, allow));
   handle('agent:stop', () => stopAgent());
-  handle('agent:reset', () => resetAgent());
+  handle('agent:new', () => newConversation());
+  handle('agent:handoff', () => handOffConversation());
+  handle('agent:choose', (_context, choice) => chooseForContext(choice));
+  handle('agent:conversations', () => listConversations());
+  handle('agent:open', (_context, id) => openConversation(id));
+  handle('agent:remove', (_context, id) => removeConversation(id));
+  handle('agent:choice', (_context, choice) => setAgentChoice(choice));
+  handle('connections:state', () => connectionsState());
+  handle('connections:refresh', () => refreshConnections());
+  handle('connections:add', (_context, input) => addConnection(input));
+  handle('connections:update', (_context, id, changes) => updateConnection(id, changes));
+  handle('connections:remove', (_context, id) => removeConnection(id));
+  handle('connections:default', (_context, id) => setDefaultConnection(id));
+  handle('connections:signIn', (_context, id) => signIn(id));
+  handle('connections:signInCode', (_context, id, code) => signInCode(id, code));
+  handle('connections:cancelSignIn', (_context, id) => cancelSignIn(id));
+  handle('connections:openSignIn', (_context, id) => openSignInPage(id));
+  handle('connections:signOut', (_context, id) => signOut(id));
+  handle('connections:models', (_context, id, fresh) => connectionModels(id, fresh === true));
+  handle('connections:usage', (_context, id) => connectionUsage(id));
+  handle('connections:cli', () => cliInfo());
   handle('git:overview', () => git.gitOverview());
   handle('git:init', () => git.gitInit());
   handle('git:stage', (_context, paths) => git.gitStage(paths));
