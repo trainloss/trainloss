@@ -22,7 +22,7 @@ function PaperItem({ paper }: { paper: Paper }) {
       </p>
       <p>{paper.contribution}</p>
       <IconButton
-        label="Copy the citation"
+        label="Copy citation"
         size="sm"
         onClick={() =>
           invoke('clipboard:write', citation(paper)).then(

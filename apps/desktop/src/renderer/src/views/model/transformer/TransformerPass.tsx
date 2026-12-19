@@ -14,6 +14,7 @@ import type { TransformerAblations } from '../../../state/model-edits';
 import { notify } from '../../../state/notifications';
 import { useSavedInputs } from '../../../state/saved-inputs';
 import { IconButton } from '../../../ui/IconButton';
+import { tip } from '../../../ui/Tooltip';
 import { CalcCard, PlainCalcView, ZoomTrail } from '../calc/PlainCalc';
 import { passKeys, PassLayout, Transport, type Speed } from '../CanvasOverlay';
 import overlay from '../CanvasOverlay.module.css';
@@ -334,9 +335,13 @@ export function useTransformerPass({
       setPlaying(false);
     });
 
-  const keys = useRef({ stepBy, togglePlay, ready: Boolean(trace) });
+  const toStart = () => {
+    setPlaying(false);
+    go(0);
+  };
+  const keys = useRef({ stepBy, togglePlay, toStart, ready: Boolean(trace) });
   useEffect(() => {
-    keys.current = { stepBy, togglePlay, ready: Boolean(trace) };
+    keys.current = { stepBy, togglePlay, toStart, ready: Boolean(trace) };
   });
   useEffect(() => {
     if (!active) return;
@@ -346,6 +351,7 @@ export function useTransformerPass({
         previous: () => keys.current.stepBy(-1),
         next: () => keys.current.stepBy(1),
         toggle: () => keys.current.togglePlay(),
+        start: () => keys.current.toStart(),
       });
     };
     window.addEventListener('keydown', onKeyDown);
@@ -489,11 +495,7 @@ function PassBar({ pass }: { pass: TransformerPassState }) {
           </IconButton>
         </form>
       ) : savedHere ? (
-        <IconButton
-          label={`Delete the saved input “${savedHere.name}”`}
-          size="sm"
-          onClick={() => remove(savedHere.id)}
-        >
+        <IconButton label="Delete saved input" size="sm" onClick={() => remove(savedHere.id)}>
           <Trash2 size={14} strokeWidth={1.8} />
         </IconButton>
       ) : (
@@ -510,7 +512,7 @@ function PassBar({ pass }: { pass: TransformerPassState }) {
         type="button"
         className={overlay.run}
         disabled={!canRun || running || !text.trim()}
-        title="Run the text through the model (Enter)"
+        {...tip('Run', { keys: 'Enter' })}
         onClick={() => pass.play(text)}
       >
         <Play size={13} strokeWidth={2} />
@@ -535,13 +537,10 @@ function PassBar({ pass }: { pass: TransformerPassState }) {
       >
         {trace?.next && !pass.depth ? (
           <IconButton
-            label={
-              pass.writing
-                ? 'Stop writing'
-                : 'Keep writing: add the predicted token after each pass'
-            }
+            label="Keep writing"
             size="sm"
             active={pass.writing}
+            aria-pressed={pass.writing}
             onClick={() => {
               pass.setWriting(!pass.writing);
               pass.setLoop(true);

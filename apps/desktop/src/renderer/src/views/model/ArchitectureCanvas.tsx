@@ -532,15 +532,15 @@ export function ArchitectureCanvas({
             id: 'weights',
             label: 'Weights',
             unavailable: !info?.tensors.length
-              ? 'The weights are not available'
+              ? 'No weights in this model'
               : edited
-                ? 'The weights fit the checkpoint’s settings; reset the architecture to see them'
+                ? 'Reset the architecture to see the weights'
                 : null,
           },
           {
             id: 'tokenizer',
             label: 'Tokenizer',
-            unavailable: info?.hasTokenizer ? null : 'The model has no tokenizer',
+            unavailable: info?.hasTokenizer ? null : 'No tokenizer in this model',
           },
           {
             id: 'pass',
@@ -548,7 +548,7 @@ export function ArchitectureCanvas({
             unavailable:
               info?.tensors.length && info.hasTokenizer
                 ? null
-                : 'A pass needs the weights and the tokenizer',
+                : 'Needs the weights and the tokenizer',
           },
         ]}
       />
@@ -583,7 +583,7 @@ export function ArchitectureCanvas({
         ) : null}
         {passView && !noWebGL ? (
           <IconButton
-            label={follow ? 'Stop following the pass' : 'Follow the pass with the camera'}
+            label="Follow the pass"
             size="sm"
             active={follow}
             aria-pressed={follow}

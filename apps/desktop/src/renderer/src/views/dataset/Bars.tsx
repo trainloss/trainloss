@@ -1,5 +1,6 @@
 import { formatShare } from './composition';
 import styles from './DatasetEditor.module.css';
+import { tip } from '../../ui/Tooltip';
 
 /** One bar per row, longest first, with the value and share written out. */
 export function Bars({
@@ -16,7 +17,7 @@ export function Bars({
     <ol className={styles.bars} aria-label={label}>
       {rows.map((row) => (
         <li key={row.name}>
-          <span className={styles.barLabel} title={row.name}>
+          <span className={styles.barLabel} {...tip(row.name, { overflow: true })}>
             {row.name}
           </span>
           <span className={styles.barTrack}>

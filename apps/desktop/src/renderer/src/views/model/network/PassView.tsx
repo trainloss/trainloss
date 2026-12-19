@@ -266,9 +266,13 @@ export function useNetworkPlayer({
     setPlaying(false);
   };
 
-  const keys = useRef({ stepBy, togglePlay });
+  const toStart = () => {
+    setPlaying(false);
+    go(0);
+  };
+  const keys = useRef({ stepBy, togglePlay, toStart });
   useEffect(() => {
-    keys.current = { stepBy, togglePlay };
+    keys.current = { stepBy, togglePlay, toStart };
   });
   useEffect(() => {
     if (!active) return;
@@ -277,6 +281,7 @@ export function useNetworkPlayer({
         previous: () => keys.current.stepBy(-1),
         next: () => keys.current.stepBy(1),
         toggle: () => keys.current.togglePlay(),
+        start: () => keys.current.toStart(),
       });
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -512,7 +517,6 @@ export function NetworkPassOverlay({
                 type="button"
                 className={styles.calcToggle}
                 aria-pressed={isOff}
-                title="Switch this map or unit off, and run the pass again"
                 onClick={() => onToggleUnit(offable.stepId, offable.unit)}
               >
                 <PowerOff size={12} strokeWidth={1.8} />

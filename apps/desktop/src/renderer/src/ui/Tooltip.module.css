@@ -1,0 +1,48 @@
+/* One small dark label beside the element it names, in both themes. */
+.tooltip {
+  position: fixed;
+  z-index: 10000;
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  max-width: 300px;
+  padding: 4px 8px;
+  border: 1px solid var(--tooltip-line);
+  border-radius: var(--radius-sm);
+  background: var(--tooltip-bg);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.24);
+  color: var(--tooltip-ink);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  line-height: 16px;
+  text-shadow: none;
+  pointer-events: none;
+  animation: appear 100ms ease-out;
+}
+
+.text {
+  min-width: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.keys {
+  flex: none;
+  color: var(--tooltip-ink-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tooltip {
+    animation: none;
+  }
+}

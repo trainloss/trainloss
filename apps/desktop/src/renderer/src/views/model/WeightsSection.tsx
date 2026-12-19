@@ -6,6 +6,7 @@ import { count } from './describe';
 import { InstallButton } from './InstallButton';
 import styles from './ModelEditor.module.css';
 import { loadMatrix, loadStats, type BlockMatrix, type TensorStats } from './weights';
+import { tip } from '../../ui/Tooltip';
 
 const MAX_TENSORS = 8;
 
@@ -203,7 +204,7 @@ function TensorStatsList({ info, tensors }: { info: ModelInfo; tensors: ModelTen
               aria-expanded={expanded}
               onClick={() => setOpen(expanded ? null : entry.name)}
             >
-              <span className={styles.tensorName} title={entry.name}>
+              <span className={styles.tensorName} {...tip(entry.name, { overflow: true })}>
                 {entry.name}
               </span>
               <span className={styles.tensorShape}>

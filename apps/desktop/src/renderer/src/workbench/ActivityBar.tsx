@@ -16,10 +16,10 @@ import { IconButton } from '../ui/IconButton';
 import { openSettings } from '../views/settings/section';
 import styles from './ActivityBar.module.css';
 
-const VIEWS: { id: SideView; label: string; icon: typeof Files }[] = [
-  { id: 'explorer', label: 'Explorer', icon: Files },
-  { id: 'git', label: 'Source control', icon: GitBranch },
-  { id: 'models', label: 'Models', icon: Boxes },
+const VIEWS: { id: SideView; label: string; icon: typeof Files; keys?: string }[] = [
+  { id: 'explorer', label: 'Explorer', icon: Files, keys: 'Mod+Shift+E' },
+  { id: 'git', label: 'Source control', icon: GitBranch, keys: 'Mod+Shift+G' },
+  { id: 'models', label: 'Models', icon: Boxes, keys: 'Mod+Shift+M' },
   { id: 'datasets', label: 'Datasets', icon: Database },
   { id: 'runs', label: 'Runs', icon: Activity },
 ];
@@ -43,7 +43,9 @@ export function ActivityBar() {
     <nav className={styles.bar} aria-label="Views">
       <div className={styles.group}>
         <IconButton
-          label={`${sideVisible ? 'Hide' : 'Show'} the side bar (${formatBinding('Mod+B')})`}
+          label={sideVisible ? 'Hide side bar' : 'Show side bar'}
+          keys={formatBinding('Mod+B')}
+          tooltipSide="right"
           size="lg"
           aria-pressed={sideVisible}
           aria-controls="side-bar"
@@ -57,13 +59,15 @@ export function ActivityBar() {
           )}
         </IconButton>
         <span className={styles.rule} aria-hidden="true" />
-        {VIEWS.map(({ id, label, icon: Icon }) => {
+        {VIEWS.map(({ id, label, icon: Icon, keys }) => {
           const active = sideVisible && sideView === id;
           const badge = id === 'git' && changes ? changes : 0;
           return (
             <IconButton
               key={id}
-              label={badge ? `${label} (${badge} changed)` : label}
+              label={badge ? `${label}, ${badge} changed` : label}
+              keys={keys ? formatBinding(keys) : null}
+              tooltipSide="right"
               size="lg"
               active={active}
               aria-pressed={active}
@@ -83,6 +87,8 @@ export function ActivityBar() {
       <div className={styles.group}>
         <IconButton
           label="Agent"
+          keys={formatBinding('Mod+Shift+A')}
+          tooltipSide="right"
           size="lg"
           active={agentVisible}
           aria-pressed={agentVisible}
@@ -93,6 +99,8 @@ export function ActivityBar() {
         </IconButton>
         <IconButton
           label="Settings"
+          keys={formatBinding('Mod+,')}
+          tooltipSide="right"
           size="lg"
           className={styles.item}
           onClick={() => openSettings()}

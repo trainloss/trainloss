@@ -243,7 +243,6 @@ export function UnitsField({
       className={styles.unitsField}
       value={text}
       placeholder="Off, e.g. 1, 3-4"
-      title={`${label} to switch off, from 1 to ${limit}, such as 1, 3-4`}
       aria-label={`${label} to switch off`}
       onChange={(event) => setText(event.target.value)}
       onBlur={() => onChange(parseUnits(text, limit))}

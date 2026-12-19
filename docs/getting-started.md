@@ -46,7 +46,7 @@ Each landmark network starts from an input like the one its authors used: a hand
 
 The 3D view shows the whole model from the side while the pass moves through it: the step it is at lights up and the layers it has not reached wait in the dark. Each step of a layered network draws its output on its layer, maps on the panels and values on the units. A short note above the part the pass is at names the step; at the end it shows how likely each answer is. The crosshair button makes the camera move in on each step instead.
 
-A pass waits at its first step. The arrows, or the Left and Right keys, move between steps; Space plays and pauses, and the loop button keeps the pass playing until you stop it.
+A pass waits at its first step. The arrows, or the Left and Right keys, move between steps; Home goes back to the first, Space plays and pauses, and the loop button keeps the pass playing until you stop it.
 
 The calculation along the bottom writes the current step out as plain arithmetic: the input, then each step with its numbers put in, line by line, and the output. Every number is written out, with nothing left out. Click a step's title to see why it is done and the rule it applies. Drag the line along the top of the calculation to give it more or less of the view; for a layered network, the line beside the input and the steps on the left drags the same way. Double-click a line to put it back. The model frames in the space they leave.
 

@@ -53,6 +53,10 @@
   --chart-seq-mid: #256abf;
   --chart-seq-high: #cde2fb;
   --shadow-menu: 0 6px 24px rgba(0, 0, 0, 0.45), 0 1px 3px rgba(0, 0, 0, 0.3);
+  --tooltip-bg: #2b3038;
+  --tooltip-line: rgba(246, 245, 242, 0.12);
+  --tooltip-ink: #f6f5f2;
+  --tooltip-ink-2: #a3abb8;
   --editor-selection: rgba(111, 183, 255, 0.22);
   --editor-active-line: rgba(246, 245, 242, 0.03);
   --editor-match: rgba(224, 146, 58, 0.22);
@@ -112,6 +116,10 @@
   --chart-seq-mid: #6da7ec;
   --chart-seq-high: #104281;
   --shadow-menu: 0 6px 24px rgba(21, 24, 30, 0.12), 0 1px 3px rgba(21, 24, 30, 0.08);
+  --tooltip-bg: #24292f;
+  --tooltip-line: transparent;
+  --tooltip-ink: #ffffff;
+  --tooltip-ink-2: #b4bcc8;
   --editor-selection: rgba(31, 111, 235, 0.18);
   --editor-active-line: rgba(21, 24, 30, 0.03);
   --editor-match: rgba(201, 118, 26, 0.18);

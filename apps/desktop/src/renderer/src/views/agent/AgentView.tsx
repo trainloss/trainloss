@@ -50,6 +50,7 @@ import {
   useAgent,
   useAgentPage,
 } from './store';
+import { tip } from '../../ui/Tooltip';
 
 type ToolItem = Extract<AgentItem, { kind: 'tool' }>;
 
@@ -338,10 +339,11 @@ function LimitCard({ text, size }: { text: string; size: ContextSize }) {
             <Button
               key={choice.id}
               variant={choice.id === 'handoff' ? 'primary' : 'secondary'}
-              title={choice.detail}
+              className={styles.choice}
               onClick={() => chooseForContext(choice.id)}
             >
-              {choice.label}
+              <span className={styles.choiceLabel}>{choice.label}</span>
+              <span className={styles.choiceDetail}>{choice.detail}</span>
             </Button>
           ))}
         </div>
@@ -399,7 +401,7 @@ function Picker({ disabled }: { disabled: boolean }) {
       disabled={disabled}
       onPointerEnter={warm}
       onClick={() => void open()}
-      title="The account and model for the next message"
+      {...tip(label, { overflow: true })}
     >
       <span className={styles.pickerLabel}>{label}</span>
       <ChevronDown size={12} strokeWidth={2} aria-hidden />
@@ -439,8 +441,8 @@ function ContextMeter() {
     <button
       type="button"
       className={styles.contextButton}
-      title={meterTitle(size, limit, mode)}
       aria-label={meterTitle(size, limit, mode)}
+      {...tip(meterTitle(size, limit, mode))}
       onClick={() => void open()}
     >
       <Meter size={size} limit={limit} />

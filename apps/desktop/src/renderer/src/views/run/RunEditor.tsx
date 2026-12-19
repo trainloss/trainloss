@@ -99,9 +99,7 @@ export function RunEditor({ source }: { source: string }) {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <h2 className={styles.title} title={source}>
-          {runName(source)}
-        </h2>
+        <h2 className={styles.title}>{runName(source)}</h2>
         <dl className={styles.facts}>
           <div>
             <dt>Records</dt>

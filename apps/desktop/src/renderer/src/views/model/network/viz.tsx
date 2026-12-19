@@ -1,6 +1,7 @@
 import { useEffect, useRef, type MouseEvent } from 'react';
 import { absMax, cssColor, diverging, formatValue, type Rgb } from './colors';
 import styles from './Network.module.css';
+import { tip } from '../../../ui/Tooltip';
 
 /** Pixels of a 2-D array drawn into a canvas, one canvas pixel per value. */
 function paint(
@@ -68,7 +69,7 @@ export function MapCanvas({
   }, [values, width, height, scale]);
   const pixel = size / width;
   return (
-    <div className={styles.map} data-dimmed={dimmed || undefined} title={label}>
+    <div className={styles.map} data-dimmed={dimmed || undefined} {...tip(label)}>
       <canvas
         ref={canvas}
         className={styles.pixels}
@@ -143,7 +144,7 @@ export function VectorView({
             className={styles.barUnit}
             data-selected={selected === index || undefined}
             data-dimmed={off.has(index) || undefined}
-            title={`${labels?.[index] ?? `Unit ${index + 1}`}: ${formatValue(value)}`}
+            {...tip(`${labels?.[index] ?? `Unit ${index + 1}`}: ${formatValue(value)}`)}
             onClick={(event) => onPick?.(index, event)}
           >
             <span className={styles.barTrack}>

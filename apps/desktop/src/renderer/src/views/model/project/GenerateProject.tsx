@@ -16,6 +16,7 @@ import { notify } from '../../../state/notifications';
 import { useWorkspace } from '../../../state/workspace';
 import styles from './GenerateProject.module.css';
 import { clashes, freeName, joinPath, scanWorkspace, type WorkspaceScan } from './workspaceScan';
+import { tip } from '../../../ui/Tooltip';
 
 /** What the dialog asks the model for. */
 export interface ProjectChoices {
@@ -346,6 +347,7 @@ export function GenerateProject({
             type="button"
             className={styles.close}
             aria-label="Close"
+            {...tip('Close', { keys: 'Esc' })}
             disabled={busy}
             onClick={onClose}
           >

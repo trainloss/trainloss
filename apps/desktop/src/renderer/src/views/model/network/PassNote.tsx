@@ -153,12 +153,7 @@ function PredictionRow({
       <span className={styles.bar}>
         <span style={{ width: `${Math.max(0, Math.min(1, share)) * 100}%` }} />
       </span>
-      <button
-        type="button"
-        className={styles.chip}
-        title="Show how this score is calculated"
-        onClick={onClick}
-      >
+      <button type="button" className={styles.chip} onClick={onClick}>
         <span className={styles.chipValue}>{value}</span>
       </button>
     </>

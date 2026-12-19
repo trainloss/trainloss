@@ -512,6 +512,19 @@ button.chip:hover {
   font-weight: 600;
 }
 
+.fieldName {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fieldKey {
+  color: var(--ink-3);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}
+
 .field input[type='number'],
 .field select {
   width: 118px;

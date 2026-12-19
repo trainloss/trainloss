@@ -1,5 +1,6 @@
 import { ArrowLeft, ChevronRight, ZoomIn } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { tip } from '../../../ui/Tooltip';
 import type { Calc, Line, Piece } from './plain';
 import styles from './PlainCalc.module.css';
 
@@ -20,12 +21,10 @@ function Pieces<Z>({
     <>
       {pieces.map((piece, index) => {
         if (typeof piece === 'string') return piece;
-        const title = piece.title ?? 'Show how this number is calculated';
         return light ? (
           <span
             key={index}
             className={styles.open}
-            title={title}
             onClick={(event) => {
               event.stopPropagation();
               onOpen(piece.open);
@@ -38,7 +37,6 @@ function Pieces<Z>({
             key={index}
             type="button"
             className={styles.open}
-            title={title}
             onClick={(event) => {
               event.stopPropagation();
               onOpen(piece.open);
@@ -118,7 +116,6 @@ export function PlainCalcView<Z>({
                   type="button"
                   className={styles.stepButton}
                   aria-expanded={why}
-                  title={why ? 'Hide why' : 'Show this step and why it is done'}
                   onClick={() => {
                     if (isCurrent) setExplained(why ? null : index);
                     else {
@@ -137,7 +134,7 @@ export function PlainCalcView<Z>({
                   <button
                     type="button"
                     className={styles.zoom}
-                    title={`Zoom into ${step.open.label}`}
+                    aria-label={`Zoom into ${step.open.label}`}
                     onClick={() => onOpen(step.open!.target)}
                   >
                     <ZoomIn size={12} strokeWidth={1.8} />
@@ -181,7 +178,8 @@ export function ZoomTrail({
       <button
         type="button"
         className={styles.back}
-        title={`Back to ${names[names.length - 2]}`}
+        aria-label={`Back to ${names[names.length - 2]}`}
+        {...tip(`Back to ${names[names.length - 2]}`)}
         onClick={() => onGo(names.length - 2)}
       >
         <ArrowLeft size={13} strokeWidth={1.8} />

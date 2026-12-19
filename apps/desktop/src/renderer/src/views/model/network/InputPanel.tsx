@@ -286,7 +286,7 @@ function ImagePad({
             onChange={(event) => setBrush(Number(event.target.value))}
           />
         </label>
-        <IconButton label="Open an image file" size="sm" onClick={() => file.current?.click()}>
+        <IconButton label="Open image" size="sm" onClick={() => file.current?.click()}>
           <ImageUp size={14} strokeWidth={1.8} />
         </IconButton>
         <input
@@ -523,7 +523,7 @@ export function InputPanel({ demo, spec, value, letters, onChange }: Props) {
       <div className={styles.inputActions}>
         {kind === 'digit' ? (
           <IconButton
-            label="Clear the drawing"
+            label="Clear drawing"
             size="sm"
             onClick={() => onChange({ kind: 'strokes', strokes: [] })}
           >
@@ -532,7 +532,7 @@ export function InputPanel({ demo, spec, value, letters, onChange }: Props) {
         ) : null}
         {kind === 'photocells' && value.kind === 'grid' ? (
           <IconButton
-            label="Clear the photocells"
+            label="Clear photocells"
             size="sm"
             onClick={() => onChange({ ...value, cells: new Float32Array(value.cells.length) })}
           >

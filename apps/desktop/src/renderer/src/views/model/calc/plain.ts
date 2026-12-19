@@ -9,8 +9,6 @@
 export interface Opener<Z> {
   text: string;
   open: Z;
-  /** What opening it shows, for the tooltip. */
-  title?: string;
 }
 
 export type Piece<Z> = string | Opener<Z>;
@@ -104,7 +102,7 @@ export function list(values: ArrayLike<number>, digits = 4): string {
  */
 export function vector<Z>(
   values: ArrayLike<number>,
-  opener?: (index: number) => { open: Z; title?: string } | null,
+  opener?: (index: number) => { open: Z } | null,
 ): Piece<Z>[] {
   if (!opener) return [list(values)];
   const pieces: Piece<Z>[] = ['['];
@@ -112,7 +110,7 @@ export function vector<Z>(
     if (i > 0) pieces.push(', ');
     const target = opener(i);
     const text = num(values[i]!);
-    pieces.push(target ? { text, open: target.open, title: target.title } : text);
+    pieces.push(target ? { text, open: target.open } : text);
   }
   pieces.push(']');
   return pieces;

@@ -840,12 +840,10 @@ function buildAttention(context: BuildContext, detail: LayerDetail): Built {
           {
             text: `head ${head + 1}`,
             open: { kind: 'head', layer, head },
-            title: `Zoom into head ${head + 1}`,
           },
           ': s = ',
           ...vector<Z>(attention.scores[head]!, (key) => ({
             open: { kind: 'score', layer, head, key },
-            title: `Score of ${tokenName(trace, key)}`,
           })),
         ),
       ),
@@ -861,7 +859,6 @@ function buildAttention(context: BuildContext, detail: LayerDetail): Built {
           {
             text: `head ${head + 1}`,
             open: { kind: 'head', layer, head },
-            title: `Zoom into head ${head + 1}`,
           },
           `: p = softmax(s) = ${list(attention.probs[head]!)}`,
         ),
@@ -878,7 +875,6 @@ function buildAttention(context: BuildContext, detail: LayerDetail): Built {
         const label = {
           text: `head ${head + 1}`,
           open: { kind: 'head', layer, head } as Z,
-          title: `Zoom into head ${head + 1}`,
         };
         if (attention.silenced.includes(head))
           return first(label, ': o = 0, switched off in the Model panel');
@@ -1092,7 +1088,6 @@ function buildHead(context: BuildContext, detail: LayerDetail, head: number): Bu
           {
             text: num(raws[key]!),
             open: { kind: 'score', layer, head, key },
-            title: 'Show the dot product',
           },
           ` × ${num(scale)} = ${num(scores[key]!)}`,
         ),
@@ -1212,7 +1207,6 @@ function buildMlp(context: BuildContext, detail: LayerDetail): Built {
   const lights: FocusPart[][] = [];
   const unitOpener = (index: number) => ({
     open: { kind: 'neuron', layer, unit: index } as Z,
-    title: `Zoom into unit ${index + 1}`,
   });
   const matrixStep = (
     matrix: Matrix,
@@ -1545,7 +1539,6 @@ function buildOutput(context: BuildContext, detail: OutputDetail): Built {
           first(`z(${quote(trace.texts.get(id) ?? '')}) = `, {
             text: num(detail.logits[rank]!),
             open: { kind: 'logit', rank },
-            title: 'Show the dot product',
           }),
         ),
         first(`the other ${count(detail.vocab - detail.ids.length)} tokens score lower`),

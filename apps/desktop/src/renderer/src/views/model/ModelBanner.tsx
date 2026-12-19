@@ -5,6 +5,7 @@ import { hubSource } from '@shared/models';
 import { useEditors } from '../../state/editors';
 import type { Cell } from '../notebook/nbformat';
 import styles from './NotebookModel.module.css';
+import { tip } from '../../ui/Tooltip';
 
 /** Models defined in a notebook or Python file open under `notebook:<path>#<class>`. */
 export const NOTEBOOK_MODEL_PREFIX = 'notebook:';
@@ -78,13 +79,11 @@ export function ModelBanner({ path, code }: { path: string; code: string }) {
           key={`${model.kind}:${foundLabel(model)}`}
           type="button"
           className={styles.open}
-          title={
-            model.kind === 'network'
-              ? model.error
-                ? `Its layers do not fit together yet: ${model.error}`
-                : 'Open it in the model view'
-              : `Loaded with ${model.call}; open it in the model view`
-          }
+          {...tip(
+            model.kind === 'network' && model.error
+              ? `Its layers do not fit together yet: ${model.error}`
+              : null,
+          )}
           onClick={() => openFound(path, model)}
         >
           {foundLabel(model)}

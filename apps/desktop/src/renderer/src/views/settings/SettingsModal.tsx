@@ -15,6 +15,7 @@ import { SETTINGS_SECTIONS, type SettingsSection } from '@shared/settings';
 import { closeSettings, useSettingsSection } from './section';
 import { SettingsForm } from './SettingsForm';
 import styles from './SettingsModal.module.css';
+import { tip } from '../../ui/Tooltip';
 
 const ICONS: Record<SettingsSection, LucideIcon> = {
   Appearance: Palette,
@@ -235,8 +236,8 @@ export function SettingsModal() {
             <button
               type="button"
               className={styles.close}
-              aria-label="Close settings (Escape)"
-              title="Close (Escape)"
+              aria-label="Close settings"
+              {...tip('Close', { keys: 'Esc' })}
               onClick={closeSettings}
             >
               <X size={16} strokeWidth={1.8} />

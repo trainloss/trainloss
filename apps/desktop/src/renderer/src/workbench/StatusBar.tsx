@@ -5,6 +5,7 @@ import { useLayout } from '../state/layout';
 import { useEngine } from '../state/engine';
 import { useStatus } from '../state/status';
 import styles from './StatusBar.module.css';
+import { tip } from '../ui/Tooltip';
 
 function CursorPosition() {
   const cursor = useStatus((state) => state.cursor);
@@ -37,7 +38,7 @@ function EngineItem() {
       type="button"
       className={styles.item}
       data-state={engine.state}
-      title={title}
+      {...tip(title, { side: 'top' })}
       onClick={() => void executeCommand('view.output')}
     >
       <span className={styles.dot} aria-hidden />
@@ -70,7 +71,7 @@ function GitItem() {
     <button
       type="button"
       className={styles.item}
-      title={title}
+      {...tip(title, { side: 'top' })}
       onClick={() => useLayout.setState({ sideView: 'git', sideVisible: true })}
     >
       <GitBranch size={12} strokeWidth={2} aria-hidden />

@@ -395,7 +395,6 @@ function NetworkPanel({
             type="button"
             className={inspector.secondary}
             disabled={!changes.length && !ablationLines.length}
-            title="Back to the published design, with nothing switched off"
             onClick={onReset}
           >
             <RotateCcw size={13} strokeWidth={1.8} />

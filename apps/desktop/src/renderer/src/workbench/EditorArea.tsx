@@ -1,5 +1,6 @@
 import { ChevronDown, Play, X } from 'lucide-react';
 import type { KeyboardEvent, MouseEvent } from 'react';
+import { formatBinding } from '../commands/keybindings';
 import { requestClose } from '../editor/actions';
 import { isPythonFile, runPythonFile } from '../editor/run';
 import { chooseTarget } from '../editor/targets';
@@ -8,6 +9,7 @@ import { IconButton } from '../ui/IconButton';
 import styles from './EditorArea.module.css';
 import { EditorHost } from './EditorHost';
 import { Shortcuts } from './Shortcuts';
+import { tip } from '../ui/Tooltip';
 
 function Tab({ tab, active }: { tab: EditorTab; active: boolean }) {
   const activate = useEditors((state) => state.activate);
@@ -32,7 +34,9 @@ function Tab({ tab, active }: { tab: EditorTab; active: boolean }) {
       aria-selected={active}
       className={styles.tab}
       data-active={active || undefined}
-      title={tab.input.kind === 'file' ? tab.input.path : tab.title}
+      {...tip(tab.input.kind === 'file' ? tab.input.path : tab.title, {
+        overflow: tab.input.kind !== 'file',
+      })}
       onClick={() => activate(tab.id)}
       onAuxClick={onAuxClick}
       onKeyDown={onKeyDown}
@@ -43,6 +47,7 @@ function Tab({ tab, active }: { tab: EditorTab; active: boolean }) {
         className={styles.tabClose}
         data-dirty={tab.dirty || undefined}
         aria-label={`Close ${tab.title}`}
+        {...tip('Close', { keys: formatBinding('Mod+W') })}
         tabIndex={-1}
         onClick={onClose}
       >

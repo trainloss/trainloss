@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import styles from './SideList.module.css';
+import { tip } from './Tooltip';
 
 /** A side view's body, with icon actions placed in the view's header. */
 export function SideView({ actions, children }: { actions?: ReactNode; children: ReactNode }) {
@@ -35,7 +36,12 @@ export function Item({
 }) {
   return (
     <li>
-      <button type="button" className={styles.item} title={title ?? name} onClick={onOpen}>
+      <button
+        type="button"
+        className={styles.item}
+        {...tip(title ?? name, { overflow: !title || title === name })}
+        onClick={onOpen}
+      >
         <span className={styles.name}>{name}</span>
         {detail ? <span className={styles.detail}>{detail}</span> : null}
       </button>

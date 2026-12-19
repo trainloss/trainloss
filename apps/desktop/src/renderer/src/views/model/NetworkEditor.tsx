@@ -20,6 +20,7 @@ import {
   networkLayerRows,
   networkTargetName,
 } from './network-describe';
+import { tip } from '../../ui/Tooltip';
 
 type Components = Partial<Record<NetworkComponent | 'other', number>>;
 
@@ -166,14 +167,14 @@ function CheckpointNetworkView({ info, reason }: { info: ModelInfo; reason: stri
       <aside className={styles.inspector} aria-label="Model details">
         {module ? (
           <section className={styles.section}>
-            <h3 className={styles.heading} title={module.path}>
+            <h3 className={styles.heading} {...tip(module.path, { overflow: true })}>
               {module.path}
             </h3>
             <Rows rows={moduleRows(module)} />
             <ul className={styles.tensors}>
               {module.tensors.map((tensor) => (
                 <li key={tensor.name}>
-                  <span className={styles.tensorName} title={tensor.name}>
+                  <span className={styles.tensorName} {...tip(tensor.name, { overflow: true })}>
                     {tensor.name}
                   </span>
                   <span className={styles.tensorShape}>

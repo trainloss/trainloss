@@ -9,6 +9,7 @@ import { openFile } from './actions';
 import { DiffBody } from './DiffBody';
 import { splitPath } from './diff';
 import styles from './Git.module.css';
+import { tip } from '../../ui/Tooltip';
 
 /** Files whose diffs open with the page; the rest open on a click. */
 const OPEN_FILES = 12;
@@ -49,7 +50,7 @@ export function CommitEditor({ root, sha }: { root: string; sha: string }) {
             {detail.author} · {when(detail.date)} ·{' '}
             <span className={styles.sha}>{detail.shortSha}</span>
             <IconButton
-              label="Copy the commit id"
+              label="Copy commit ID"
               size="sm"
               onClick={() => invoke('clipboard:write', detail.sha).catch(notifyError)}
             >
@@ -74,7 +75,7 @@ export function CommitEditor({ root, sha }: { root: string; sha: string }) {
             <details key={file.path} className={styles.fileBlock} open={index < OPEN_FILES}>
               <summary className={styles.fileHead}>
                 <ChevronRight size={12} strokeWidth={2} className={styles.chevron} aria-hidden />
-                <span className={styles.code} data-code={file.code} title={changeWord(file.code)}>
+                <span className={styles.code} data-code={file.code} {...tip(changeWord(file.code))}>
                   {file.code}
                 </span>
                 <span className={styles.fileHeadName}>

@@ -21,6 +21,7 @@ import { VirtualList } from '../../ui/VirtualList';
 import styles from './Explorer.module.css';
 import { FileIcon } from './FileIcon';
 import { newProject } from './newProject';
+import { tip } from '../../ui/Tooltip';
 
 const ROW_HEIGHT = 22;
 
@@ -105,7 +106,7 @@ function RecentList() {
             <button
               type="button"
               className={styles.recentItem}
-              title={path}
+              {...tip(path)}
               onClick={() => void open(path).catch(notifyError)}
             >
               {basename(path)}
@@ -288,7 +289,7 @@ export function Explorer() {
         aria-selected={entry.path === selected}
         className={styles.row}
         style={{ paddingLeft: 8 + depth * 12 }}
-        title={entry.path}
+        {...tip(entry.path)}
         onClick={() => activate(entry)}
         onContextMenu={(event) => void onContextMenu(event, entry)}
       >
@@ -312,7 +313,7 @@ export function Explorer() {
   return (
     <div className={styles.explorer}>
       <div className={styles.folderHeader}>
-        <span className={styles.folderName} title={workspace.root}>
+        <span className={styles.folderName} {...tip(workspace.root)}>
           {workspace.name}
         </span>
         <div className={styles.actions}>

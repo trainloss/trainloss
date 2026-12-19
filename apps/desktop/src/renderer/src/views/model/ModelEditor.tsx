@@ -55,6 +55,7 @@ import { TransformerPassNote } from './transformer/PassNote';
 import { PRESETS, TransformerPassOverlay, useTransformerPass } from './transformer/TransformerPass';
 import { useTokenizer } from './useTokenizer';
 import { WeightsSection } from './WeightsSection';
+import { tip } from '../../ui/Tooltip';
 
 const COMPONENT_LABELS: Record<Component | 'other', string> = {
   embedding: 'Embeddings',
@@ -196,7 +197,7 @@ function Inspector({
             <ul className={styles.tensors}>
               {selectedTensors.map((tensor) => (
                 <li key={tensor.name}>
-                  <span className={styles.tensorName} title={tensor.name}>
+                  <span className={styles.tensorName} {...tip(tensor.name, { overflow: true })}>
                     {tensor.name}
                   </span>
                   <span className={styles.tensorShape}>

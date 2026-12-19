@@ -32,7 +32,7 @@ export function RunsView() {
       actions={
         <>
           <IconButton
-            label="Fetch runs from a target"
+            label="Fetch runs"
             size="sm"
             disabled={!workspace}
             onClick={() => void chooseTarget()}

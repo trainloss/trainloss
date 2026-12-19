@@ -20,6 +20,7 @@ import {
   type DatasetProfile,
   type ProfileMeasure,
 } from './profile';
+import { tip } from '../../ui/Tooltip';
 
 interface Failure {
   message: string;
@@ -121,9 +122,7 @@ export function LocalDataset({ path }: { path: string }) {
   return (
     <div className={styles.page}>
       <header className={styles.header}>
-        <h2 className={styles.title} title={path}>
-          {basename(path)}
-        </h2>
+        <h2 className={styles.title}>{basename(path)}</h2>
         {profile ? (
           <dl className={`${styles.facts} ${loading ? styles.stale : ''}`}>
             <div>
@@ -279,7 +278,12 @@ export function LocalDataset({ path }: { path: string }) {
               <tbody>
                 {profile.files.map((file) => (
                   <tr key={file.path}>
-                    <th scope="row" title={file.path}>
+                    <th
+                      scope="row"
+                      {...tip(relativeTo(path, file.path) || basename(file.path), {
+                        overflow: true,
+                      })}
+                    >
                       {relativeTo(path, file.path) || basename(file.path)}
                     </th>
                     <td>{count(file.documents)}</td>

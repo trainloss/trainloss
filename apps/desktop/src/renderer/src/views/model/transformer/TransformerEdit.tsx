@@ -11,6 +11,7 @@ import { NumberInput } from '../../../ui/NumberInput';
 import { count } from '../describe';
 import inspector from '../ModelEditor.module.css';
 import own from './Transformer.module.css';
+import { tip } from '../../../ui/Tooltip';
 
 interface Field {
   /** Names the setting goes by in different families; the first one the config has is used. */
@@ -204,7 +205,6 @@ export function ArchitectureSettings({
           type="button"
           className={inspector.secondary}
           disabled={!changes.length && !ablationLines.length}
-          title="Back to the checkpoint’s settings, with nothing switched off"
           onClick={onReset}
         >
           <RotateCcw size={13} strokeWidth={1.8} />
@@ -222,8 +222,9 @@ export function ArchitectureSettings({
               className={inspector.field}
               data-changed={key in overrides || undefined}
             >
-              <span title={`${key}, ${show(config[key], field.fallback)} in the checkpoint`}>
+              <span className={inspector.fieldName}>
                 {field.label}
+                <code className={inspector.fieldKey}>{key}</code>
               </span>
               {field.kind === 'boolean' ? (
                 <input
@@ -328,11 +329,11 @@ export function ArchitectureSettings({
                         key={head}
                         type="button"
                         aria-pressed={off.includes(head)}
-                        title={
+                        {...tip(
                           off.includes(head)
                             ? `Switch head ${head + 1} back on`
-                            : `Switch head ${head + 1} off`
-                        }
+                            : `Switch head ${head + 1} off`,
+                        )}
                         onClick={() => toggleHead(layer, head)}
                       >
                         {head + 1}

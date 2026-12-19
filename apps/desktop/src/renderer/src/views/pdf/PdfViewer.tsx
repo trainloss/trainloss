@@ -16,6 +16,7 @@ import { IconButton } from '../../ui/IconButton';
 import styles from './PdfViewer.module.css';
 import type { PDFDocumentProxy } from './pdfjs';
 import { CSS_UNITS, fitPercent, nextZoom, type PageSize, type Zoom } from './zoom';
+import { tip } from '../../ui/Tooltip';
 
 /** The width of a page thumbnail, in pixels. */
 const THUMB_WIDTH = 108;
@@ -232,7 +233,7 @@ export function PdfViewer({ path }: { path: string }) {
       <div className={styles.bar} role="toolbar" aria-label="PDF">
         <div className={styles.left}>
           <IconButton
-            label={thumbnails ? 'Hide page thumbnails' : 'Show page thumbnails'}
+            label="Page thumbnails"
             size="sm"
             active={thumbnails}
             aria-pressed={thumbnails}
@@ -240,7 +241,7 @@ export function PdfViewer({ path }: { path: string }) {
           >
             <PanelLeft size={15} strokeWidth={1.8} />
           </IconButton>
-          <span className={styles.title} title={path}>
+          <span className={styles.title} {...tip(baseName(path), { overflow: true })}>
             {baseName(path)}
           </span>
         </div>
@@ -258,19 +259,19 @@ export function PdfViewer({ path }: { path: string }) {
           />
           <span className={styles.count}>/ {sizes.length}</span>
           <span className={styles.separator} aria-hidden="true" />
-          <IconButton label="Zoom out (Ctrl+wheel)" size="sm" onClick={() => zoomBy(-1)}>
+          <IconButton label="Zoom out" keys="Ctrl+Wheel" size="sm" onClick={() => zoomBy(-1)}>
             <ZoomOut size={15} strokeWidth={1.8} />
           </IconButton>
           <span className={styles.percent} aria-live="polite">
             {percent}%
           </span>
-          <IconButton label="Zoom in (Ctrl+wheel)" size="sm" onClick={() => zoomBy(1)}>
+          <IconButton label="Zoom in" keys="Ctrl+Wheel" size="sm" onClick={() => zoomBy(1)}>
             <ZoomIn size={15} strokeWidth={1.8} />
           </IconButton>
         </div>
         <div className={styles.right}>
           <IconButton
-            label={zoom === 'fit-width' ? 'Fit the whole page' : 'Fit the page width'}
+            label={zoom === 'fit-width' ? 'Fit page' : 'Fit width'}
             size="sm"
             active={fitted}
             onClick={() => setZoom(zoom === 'fit-width' ? 'fit-page' : 'fit-width')}

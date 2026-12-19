@@ -3,6 +3,7 @@ import { CommandPalette } from '../commands/CommandPalette';
 import { dispatchKeyboardEvent } from '../commands/registry';
 import { useLayout } from '../state/layout';
 import { useWorkspace } from '../state/workspace';
+import { TooltipLayer } from '../ui/Tooltip';
 import { useSettingsSection } from '../views/settings/section';
 import { ActivityBar } from './ActivityBar';
 import { AgentPanel } from './AgentPanel';
@@ -117,6 +118,7 @@ export function Workbench() {
       <CommandPalette />
       <SettingsHost />
       <Notifications />
+      <TooltipLayer />
     </div>
   );
 }

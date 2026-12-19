@@ -33,6 +33,7 @@ import { SideView } from '../../ui/SideList';
 import { confirmDiscard, openChange, openCommit, openFile } from './actions';
 import { compactAge, splitPath } from './diff';
 import styles from './Git.module.css';
+import { tip } from '../../ui/Tooltip';
 
 /** Chooses a branch from a menu, or asks for the name of a new one. */
 async function pickBranch(view: ReadyOverview, onNew: () => void): Promise<void> {
@@ -118,7 +119,7 @@ function BranchBar({ view }: { view: ReadyOverview }) {
         <button
           type="button"
           className={styles.branchButton}
-          title="Switch or create a branch"
+          {...tip('Switch branch')}
           onClick={() => void pickBranch(view, () => setNaming(true))}
         >
           <GitBranch size={14} strokeWidth={1.8} aria-hidden />
@@ -128,7 +129,7 @@ function BranchBar({ view }: { view: ReadyOverview }) {
         <div className={styles.syncButtons}>
           {view.remotes.length ? (
             <IconButton
-              label={working ?? 'Fetch from the remote'}
+              label={working ?? 'Fetch'}
               size="sm"
               disabled={Boolean(working)}
               onClick={() => void runGit('Fetching', () => invoke('git:fetch'))}
@@ -145,7 +146,7 @@ function BranchBar({ view }: { view: ReadyOverview }) {
               type="button"
               className={styles.syncButton}
               disabled={Boolean(busy)}
-              title={`Pull from ${view.upstream}`}
+              {...tip(`Pull from ${view.upstream}`)}
               onClick={() => void pullWith(null)}
             >
               <ArrowDown size={13} strokeWidth={2} aria-hidden />
@@ -158,11 +159,11 @@ function BranchBar({ view }: { view: ReadyOverview }) {
               className={styles.syncButton}
               data-primary={view.ahead > 0 || !view.upstream || undefined}
               disabled={Boolean(busy)}
-              title={
+              {...tip(
                 view.upstream
                   ? `Push to ${view.upstream}`
-                  : `Publish ${view.branch ?? 'this branch'}`
-              }
+                  : `Publish ${view.branch ?? 'this branch'}`,
+              )}
               onClick={() => void runGit('Pushing', () => invoke('git:push'))}
             >
               <ArrowUp size={13} strokeWidth={2} aria-hidden />
@@ -370,10 +371,7 @@ function CommitBox({ view }: { view: ReadyOverview }) {
         {busy === 'Committing' || busy === 'Amending' ? busy : label}
       </Button>
       {canAmend ? (
-        <label
-          className={styles.check}
-          title="Change the newest commit instead of making a new one"
-        >
+        <label className={styles.check}>
           <input
             type="checkbox"
             checked={amend}
@@ -425,7 +423,9 @@ function ChangeRow({ root, change, bucket }: { root: string; change: GitChange; 
       <button
         type="button"
         className={styles.rowMain}
-        title={`${changeWord(change.code)}: ${change.path}${change.from ? ` (from ${change.from})` : ''}`}
+        {...tip(
+          `${changeWord(change.code)}: ${change.path}${change.from ? ` (from ${change.from})` : ''}`,
+        )}
         onClick={() => openChange(root, change, bucket === 'staged')}
       >
         <span className={styles.code} data-code={change.code} aria-label={changeWord(change.code)}>
@@ -596,7 +596,7 @@ function RewordRow({ commit, onDone }: { commit: GitCommit; onDone(): void }) {
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => event.key === 'Escape' && onDone()}
       />
-      <IconButton label="Save the message" size="sm" type="submit" disabled={!text.trim()}>
+      <IconButton label="Save message" size="sm" type="submit" disabled={!text.trim()}>
         <Check size={13} strokeWidth={2} />
       </IconButton>
       <IconButton label="Cancel" size="sm" onClick={onDone}>
@@ -700,7 +700,7 @@ function History({ view }: { view: ReadyOverview }) {
       actions={
         foldable >= 2 && !view.stopped ? (
           <IconButton
-            label="Fold unpushed commits into one"
+            label="Fold unpushed commits"
             size="sm"
             active={folding}
             disabled={Boolean(busy)}
@@ -730,7 +730,9 @@ function History({ view }: { view: ReadyOverview }) {
                 <button
                   type="button"
                   className={styles.commitMain}
-                  title={`${entry.subject}\n${entry.author} · ${entry.shortSha}${entry.pushed ? '' : ' · not pushed'}`}
+                  {...tip(
+                    `${entry.subject}\n${entry.author} · ${entry.shortSha}${entry.pushed ? '' : ' · not pushed'}`,
+                  )}
                   onClick={() => openCommit(view.root, entry.sha)}
                   onDoubleClick={() => entry.sha === editable && setRewording(true)}
                 >
@@ -739,16 +741,12 @@ function History({ view }: { view: ReadyOverview }) {
                 </button>
                 {entry.sha === editable ? (
                   <span className={styles.rowActions}>
-                    <IconButton
-                      label="Change the message"
-                      size="sm"
-                      onClick={() => setRewording(true)}
-                    >
+                    <IconButton label="Edit message" size="sm" onClick={() => setRewording(true)}>
                       <Pencil size={12} strokeWidth={1.8} />
                     </IconButton>
                     {!entry.merge ? (
                       <IconButton
-                        label="Undo this commit (its changes stay staged)"
+                        label="Undo commit"
                         size="sm"
                         disabled={Boolean(busy)}
                         onClick={() => void runGit('Undoing', () => invoke('git:uncommit'))}

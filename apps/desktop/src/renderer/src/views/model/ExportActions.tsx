@@ -4,6 +4,7 @@ import { useWorkspace } from '../../state/workspace';
 import type { DetailRow } from './describe';
 import { Rows } from './InspectorParts';
 import styles from './ModelEditor.module.css';
+import { tip } from '../../ui/Tooltip';
 
 interface Props {
   /** The model can be written out: its code generated without an error. */
@@ -67,7 +68,7 @@ export function ExportActions({
           type="button"
           className={styles.secondary}
           disabled={!ready || writing || !workspace}
-          title={workspace ? undefined : 'Open a folder first; the notebook goes in it.'}
+          {...tip(workspace ? null : 'Open a folder first')}
           onClick={onNotebook}
         >
           <FileCode2 size={14} strokeWidth={1.8} />

@@ -347,7 +347,7 @@ export function NetworkCanvas({
       <div className={styles.toolbar}>
         {passView && !noWebGL ? (
           <IconButton
-            label={follow ? 'Stop following the pass' : 'Follow the pass with the camera'}
+            label="Follow the pass"
             size="sm"
             active={follow}
             aria-pressed={follow}

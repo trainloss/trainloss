@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { IconButton } from '../../ui/IconButton';
+import { tip } from '../../ui/Tooltip';
 import styles from './CanvasOverlay.module.css';
 
 /** What a view can show: its structure, weights, tokenizer or a pass. */
@@ -42,7 +43,7 @@ export function ModeSwitch({
           aria-selected={mode === id}
           className={styles.mode}
           disabled={Boolean(unavailable)}
-          title={unavailable ?? undefined}
+          {...tip(unavailable)}
           onClick={() => onMode(id)}
         >
           {label}
@@ -133,7 +134,6 @@ function Edge({
       aria-label={label}
       aria-valuenow={Math.round(value)}
       tabIndex={0}
-      title={`${label}. Drag to resize; double-click to reset.`}
       className={vertical ? styles.edgeX : styles.edgeY}
       onPointerDown={(event) => {
         event.preventDefault();
@@ -333,11 +333,18 @@ export function Transport({
 }) {
   return (
     <div className={styles.transport} role="toolbar" aria-label="Pass controls">
-      <IconButton label="Back to the start" size="sm" disabled={!ready} onClick={() => onGo(0)}>
+      <IconButton
+        label="Back to the start"
+        keys="Home"
+        size="sm"
+        disabled={!ready}
+        onClick={() => onGo(0)}
+      >
         <SkipBack size={14} strokeWidth={1.8} />
       </IconButton>
       <IconButton
-        label="Previous step (Left arrow)"
+        label="Previous step"
+        keys="←"
         size="sm"
         disabled={!ready || index === 0}
         onClick={() => onGo(index - 1)}
@@ -348,30 +355,26 @@ export function Transport({
         type="button"
         className={styles.play}
         disabled={!ready}
-        aria-label={playing ? 'Pause (Space)' : 'Play (Space)'}
-        title={playing ? 'Pause (Space)' : 'Play (Space)'}
+        aria-label={playing ? 'Pause' : 'Play'}
+        {...tip(playing ? 'Pause' : 'Play', { keys: 'Space' })}
         onClick={onPlay}
       >
         {playing ? <Pause size={15} strokeWidth={2} /> : <Play size={15} strokeWidth={2} />}
       </button>
       <IconButton
-        label="Next step (Right arrow)"
+        label="Next step"
+        keys="→"
         size="sm"
         disabled={!ready || !canNext}
         onClick={() => onGo(index + 1)}
       >
         <ChevronRight size={16} strokeWidth={1.8} />
       </IconButton>
-      <IconButton
-        label={loop ? 'Stop after one pass' : 'Keep looping'}
-        size="sm"
-        active={loop}
-        onClick={onLoop}
-      >
+      <IconButton label="Loop" size="sm" active={loop} aria-pressed={loop} onClick={onLoop}>
         <Repeat size={14} strokeWidth={1.8} />
       </IconButton>
       {children}
-      <label className={styles.speed}>
+      <label className={styles.speed} {...tip('Speed')}>
         <span className={styles.hidden}>Speed</span>
         <select value={speed} onChange={(event) => onSpeed(Number(event.target.value) as Speed)}>
           {SPEEDS.map((option) => (
@@ -386,10 +389,10 @@ export function Transport({
   );
 }
 
-/** The Left and Right keys step and Space plays, unless a field has the focus. */
+/** Left and Right step, Home goes back to the start and Space plays, unless a field has the focus. */
 export function passKeys(
   event: KeyboardEvent,
-  actions: { previous(): void; next(): void; toggle(): void },
+  actions: { previous(): void; next(): void; toggle(): void; start(): void },
 ): void {
   if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
   const target = event.target instanceof Element ? event.target : null;
@@ -402,6 +405,9 @@ export function passKeys(
   } else if (event.key === 'ArrowLeft') {
     event.preventDefault();
     actions.previous();
+  } else if (event.key === 'Home') {
+    event.preventDefault();
+    actions.start();
   } else if (event.key === ' ') {
     event.preventDefault();
     actions.toggle();
