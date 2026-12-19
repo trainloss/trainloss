@@ -22,3 +22,4 @@ export * from './sim/perceptron';
 export * from './sim/demos';
 export * from './edits';
 export * from './notebook-models';
+export * from './codegen/project/index';
