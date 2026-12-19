@@ -188,6 +188,24 @@ def test_files_missing_locally_come_from_the_hub() -> None:
     assert calls == [{"revision": "main", "local_files_only": True}, {"revision": "main"}]
 
 
+def test_a_partly_cached_model_comes_from_the_hub() -> None:
+    """With only config.json cached, the Qwen2 tokenizer fails with a TypeError offline."""
+    calls: list[dict[str, Any]] = []
+
+    class Kind:
+        @staticmethod
+        def from_pretrained(reference: str, **options: Any) -> str:
+            calls.append(options)
+            if options.get("local_files_only"):
+                raise TypeError("expected str, bytes or os.PathLike object, not NoneType")
+            return reference
+
+    assert inference._pretrained(Kind, "Qwen/Qwen2.5-0.5B", {"revision": "abc"}) == (
+        "Qwen/Qwen2.5-0.5B"
+    )
+    assert calls[-1] == {"revision": "abc"}
+
+
 def test_long_text_is_truncated(causal_model: dict[str, str]) -> None:
     result = inference.trace(causal_model, "the cat sat on the mat " * 60)
     assert result["truncated"] is True

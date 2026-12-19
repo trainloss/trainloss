@@ -263,11 +263,15 @@ def _pretrained(kind: Any, reference: str, options: dict[str, Any], **extra: Any
     """Loads from the local cache when the files are there, and only then from the Hub.
 
     Asking the Hub first costs a request per file on every load, even for files on disk.
+    Any failure of the cached load falls back to the Hub: with only some files cached,
+    Transformers fails in different ways, such as a TypeError from the Qwen2 tokenizer
+    when its vocabulary is missing.
     """
     if not options.get("local_files_only"):
         try:
             return kind.from_pretrained(reference, **options, **extra, local_files_only=True)
-        except (OSError, ValueError):
+        except Exception:
+            # The load from the Hub below reports its own errors.
             pass
     return kind.from_pretrained(reference, **options, **extra)
 
