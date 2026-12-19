@@ -223,16 +223,18 @@ export function ArchitectureCanvas({
     };
   }, [spec, replaced]);
 
-  // Panels over the view report the edges they cover: the camera frames the model in the
-  // rest, and notes in the scene keep out from under them.
+  // Text over the view reports the edges it covers: the camera frames the model in the
+  // rest, and notes in the scene keep out from under it.
   const root = useRef<HTMLDivElement>(null);
   const setInsets = useCallback((insets: Insets | null) => {
     const edges = insets ?? { top: 0, right: 0, bottom: 0, left: 0 };
     hologram.current?.setInsets(edges);
     const element = root.current;
     if (element) {
-      for (const side of ['top', 'right', 'bottom', 'left'] as const)
+      for (const side of ['top', 'right', 'bottom', 'left'] as const) {
         element.dataset[`inset${side[0]!.toUpperCase()}${side.slice(1)}`] = String(edges[side]);
+        element.style.setProperty(`--inset-${side}`, `${edges[side]}px`);
+      }
     }
   }, []);
 

@@ -49,19 +49,6 @@ export const PRESETS = [
 
 const BASE_DELAY = 1500;
 
-function stepTitle(step: Step): string {
-  switch (step.kind) {
-    case 'tokens':
-      return 'Tokens';
-    case 'embed':
-      return 'Embedding';
-    case 'layer':
-      return `Layer ${step.layer + 1}`;
-    case 'output':
-      return 'Next token';
-  }
-}
-
 interface RunState {
   trace: InferenceTrace | null;
   /** The text the trace ran. */
@@ -521,7 +508,7 @@ function PassBar({ pass }: { pass: TransformerPassState }) {
       )}
       <button
         type="button"
-        className={styles.primary}
+        className={overlay.run}
         disabled={!canRun || running || !text.trim()}
         title="Run the text through the model (Enter)"
         onClick={() => pass.play(text)}
@@ -569,79 +556,29 @@ function PassBar({ pass }: { pass: TransformerPassState }) {
   );
 }
 
-/** The steps of the part shown, down the left side, with the way back up above them. */
-function StepRail({
+/**
+ * The calculation of the step the pass is at, along the bottom of the view: every step of
+ * the part shown, each with a note, the current one written out with its numbers.
+ */
+function CalcSide({
   pass,
   ablations,
 }: {
   pass: TransformerPassState;
   ablations: TransformerAblations;
 }) {
-  const { trace, steps, index, playing, built, depth } = pass;
-  const list = useRef<HTMLOListElement>(null);
-  useEffect(() => {
-    list.current?.querySelector('[aria-current="step"]')?.scrollIntoView({ block: 'nearest' });
-  }, [index, depth]);
-  if (!trace) return null;
-  const titles = depth
-    ? (built?.calc.steps.map((entry) => entry.title) ?? [])
-    : steps.map((entry) => stepTitle(entry));
-  return (
-    <div className={`${overlay.card} ${own.rail}`}>
-      {depth ? (
-        <div className={own.trail}>
-          <ZoomTrail names={pass.trail} onGo={pass.zoomTo} />
-        </div>
-      ) : null}
-      <ol ref={list} className={styles.steps} aria-label="Steps">
-        {depth && !built ? <li className={own.reading}>Reading the numbers…</li> : null}
-        {titles.map((title, at) => (
-          <li key={at}>
-            <button
-              type="button"
-              className={styles.stepItem}
-              aria-current={at === index ? 'step' : undefined}
-              data-passed={at < index || undefined}
-              data-playing={(playing && at === index) || undefined}
-              onClick={() => {
-                pass.setPlaying(false);
-                pass.go(at);
-              }}
-            >
-              <span className={styles.stepMark}>
-                <span>{at + 1}</span>
-              </span>
-              <span className={styles.stepText}>
-                <span className={styles.stepTitle}>{title}</span>
-                {depth ? null : (
-                  <span className={styles.stepShape}>
-                    {stepCaption(trace, steps[at]!, ablations)}
-                  </span>
-                )}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ol>
-      <p className={styles.weightsNote}>
-        {weightsNote(trace)} The pass took {trace.elapsedMs.toLocaleString('en-US')} ms.
-      </p>
-    </div>
-  );
-}
-
-/** The calculation of the step the pass is at, down the right side. */
-function CalcSide({ pass }: { pass: TransformerPassState }) {
-  const { trace, built, scope, position } = pass;
+  const { trace, built, scope, position, steps, depth } = pass;
   if (!trace) return null;
   const followsToken =
     scope.kind !== 'model' &&
     scope.kind !== 'output' &&
     scope.kind !== 'finalNorm' &&
     scope.kind !== 'logit';
+  const elapsed = trace.elapsedMs.toLocaleString('en-US');
   return (
     <CalcCard
       title={`${scopeName(scope, trace)}${followsToken ? ` for ${tokenName(trace, position)}` : ''}`}
+      trail={depth ? <ZoomTrail names={pass.trail} onGo={pass.zoomTo} /> : null}
       subtitle={
         <label className={own.tokenPick}>
           Token
@@ -659,6 +596,11 @@ function CalcSide({ pass }: { pass: TransformerPassState }) {
           <span>Click a step to see why it is done. Underlined numbers open their sums.</span>
         </label>
       }
+      note={`${weightsNote(trace)} ${
+        trace.cached
+          ? `Read back from an earlier run of this text, which took ${elapsed} ms.`
+          : `The pass took ${elapsed} ms.`
+      }`}
       busy={pass.detailBusy}
       error={pass.detailError}
     >
@@ -666,6 +608,7 @@ function CalcSide({ pass }: { pass: TransformerPassState }) {
         <PlainCalcView
           calc={built.calc}
           current={pass.index}
+          captions={depth ? null : steps.map((step) => stepCaption(trace, step, ablations))}
           onStep={(at) => {
             pass.setPlaying(false);
             pass.go(at);
@@ -680,8 +623,8 @@ function CalcSide({ pass }: { pass: TransformerPassState }) {
 }
 
 /**
- * The pass drawn over the 3D view: the input and controls on top, the steps on the left
- * and the calculation of the current step on the right.
+ * The pass written over the 3D view: the input and controls along the top, and the
+ * calculation of the current step along the bottom, with the whole model between them.
  */
 export function TransformerPassOverlay({
   pass,
@@ -692,11 +635,9 @@ export function TransformerPassOverlay({
 }): ReactNode {
   return (
     <PassLayout
-      leftWidth={220}
+      kind="transformer"
       top={<PassBar pass={pass} />}
-      left={<StepRail pass={pass} ablations={ablations} />}
-      right={pass.trace ? <CalcSide pass={pass} /> : null}
-      wide
+      calc={pass.trace ? <CalcSide pass={pass} ablations={ablations} /> : null}
     />
   );
 }

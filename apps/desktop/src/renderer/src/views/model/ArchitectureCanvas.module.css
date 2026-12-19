@@ -129,9 +129,8 @@
   background: linear-gradient(to right, #f0915a, #0b0f15, #6fd3ff);
 }
 
-/* During a pass the side columns cover the corners, so the key sits under the model. */
+/* During a pass the calculation runs along the bottom, so the key sits just above it. */
 .canvas[data-mode='pass'] .legend {
-  right: auto;
-  left: 50%;
-  transform: translateX(-50%);
+  right: 14px;
+  bottom: calc(var(--inset-bottom, 0px) + 4px);
 }

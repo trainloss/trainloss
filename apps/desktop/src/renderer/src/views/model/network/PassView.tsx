@@ -369,8 +369,8 @@ interface Props {
 }
 
 /**
- * The pass drawn over the 3D view: controls on top, the input and the steps of the part
- * shown on the left, and the calculation of the current step on the right.
+ * The pass written over the 3D view: controls on top, the input and the steps of the part
+ * shown down the left, and the calculation of the current step along the bottom.
  */
 export function NetworkPassOverlay({
   spec,
@@ -422,7 +422,7 @@ export function NetworkPassOverlay({
     : plan.map((entry) => entry.title);
 
   const left = (
-    <div className={`${overlay.card} ${styles.passRail}`}>
+    <div className={styles.passRail}>
       <InputPanel
         demo={demo}
         spec={spec}
@@ -542,5 +542,5 @@ export function NetworkPassOverlay({
       </CalcCard>
     ) : null;
 
-  return <PassLayout leftWidth={232} top={top} left={left} right={right} wide />;
+  return <PassLayout kind="network" stepsWidth={232} top={top} steps={left} calc={right} />;
 }

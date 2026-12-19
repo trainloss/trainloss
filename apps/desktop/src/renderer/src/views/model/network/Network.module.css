@@ -1244,11 +1244,19 @@ label.check {
   display: flex;
   flex-direction: column;
   max-height: 100%;
+  overflow-x: hidden;
   overflow-y: auto;
 }
 
 .passRail .steps {
-  flex: 1 0 160px;
+  flex: none;
+  padding: 8px 0;
+  overflow: visible;
+}
+
+/* Over the 3D view the input is written straight onto it, like the steps under it. */
+.passRail .inputPanel {
+  padding: 4px 0 14px;
 }
 
 .passPanel {

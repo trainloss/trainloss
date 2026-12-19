@@ -81,12 +81,15 @@ export function PlainCalcView<Z>({
   current,
   onStep,
   onOpen,
+  captions = null,
 }: {
   calc: Calc<Z>;
   /** The step being looked at, or -1 for none. */
   current: number;
   onStep(index: number): void;
   onOpen(target: Z): void;
+  /** A short note after each step's title, such as how many heads are switched off. */
+  captions?: (string | null)[] | null;
 }) {
   const [explained, setExplained] = useState<number | null>(null);
   const list = useRef<HTMLOListElement>(null);
@@ -126,6 +129,9 @@ export function PlainCalcView<Z>({
                 >
                   <span className={styles.stepNo}>Step {index + 1}</span>
                   <span className={styles.stepTitle}>{step.title}</span>
+                  {captions?.[index] ? (
+                    <span className={styles.caption}>{captions[index]}</span>
+                  ) : null}
                 </button>
                 {step.open ? (
                   <button
@@ -196,16 +202,22 @@ export function ZoomTrail({
   );
 }
 
-/** The calculation card down the right side of a pass. */
+/** The calculation of a pass, written along the bottom of the 3D view. */
 export function CalcCard({
   title,
+  trail = null,
   subtitle,
+  note = null,
   children,
   busy = false,
   error = null,
 }: {
   title: string;
+  /** The way back up from a part zoomed into. */
+  trail?: ReactNode;
   subtitle?: ReactNode;
+  /** A line under the calculation, such as where the numbers came from. */
+  note?: ReactNode;
   children: ReactNode;
   busy?: boolean;
   error?: string | null;
@@ -213,6 +225,7 @@ export function CalcCard({
   return (
     <section className={styles.card} aria-label={`Calculation: ${title}`}>
       <header className={styles.header}>
+        {trail}
         <h3 className={styles.title}>{title}</h3>
         {subtitle ? <div className={styles.subtitle}>{subtitle}</div> : null}
       </header>
@@ -220,6 +233,7 @@ export function CalcCard({
         {error ? <p className={styles.warning}>{error}</p> : null}
         {children}
       </div>
+      {note ? <p className={styles.note}>{note}</p> : null}
     </section>
   );
 }
