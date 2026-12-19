@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
-export type SideView = 'explorer' | 'models' | 'datasets' | 'runs';
+export type SideView = 'explorer' | 'git' | 'models' | 'datasets' | 'runs';
 export type PanelView = 'terminal' | 'output';
 
 interface LayoutState {

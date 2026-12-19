@@ -42,3 +42,21 @@
   margin: 3px 0;
   background: var(--line-2);
 }
+
+.badge {
+  position: absolute;
+  right: 3px;
+  bottom: 4px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--focus);
+  color: var(--bg);
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}

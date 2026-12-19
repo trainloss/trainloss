@@ -232,6 +232,74 @@ function Secrets({ section }: { section: SettingsSection }) {
   );
 }
 
+/** The name and email git signs commits with, in every repository on this computer. */
+function GitIdentity({ section }: { section: SettingsSection }) {
+  const nameId = useId();
+  const emailId = useId();
+  const [saved, setSaved] = useState<{ name: string; email: string } | null>(null);
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  useEffect(() => {
+    if (section !== 'Git') return;
+    invoke('git:globalIdentity')
+      .then((identity) => {
+        const next = { name: identity.name ?? '', email: identity.email ?? '' };
+        setSaved(next);
+        setName(next.name);
+        setEmail(next.email);
+      })
+      .catch(notifyError);
+  }, [section]);
+  if (section !== 'Git' || !saved) return null;
+  const changed = name.trim() !== saved.name || email.trim() !== saved.email;
+  const save = async () => {
+    try {
+      const result = await invoke('git:identity', name, email, true);
+      if (!result.ok) throw new Error(result.message);
+      setSaved({ name: name.trim(), email: email.trim() });
+    } catch (error) {
+      notifyError(error);
+    }
+  };
+  return (
+    <>
+      <div className={styles.row}>
+        <label htmlFor={nameId} className={styles.label}>
+          Commit name
+        </label>
+        <input
+          id={nameId}
+          className={styles.input}
+          value={name}
+          spellCheck={false}
+          onChange={(event) => setName(event.target.value)}
+        />
+      </div>
+      <div className={styles.row}>
+        <label htmlFor={emailId} className={styles.label}>
+          Commit email
+        </label>
+        <div className={styles.inline}>
+          <input
+            id={emailId}
+            className={styles.input}
+            type="email"
+            value={email}
+            spellCheck={false}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+          <Button disabled={!changed || !name.trim() || !email.trim()} onClick={() => void save()}>
+            Save
+          </Button>
+        </div>
+        <span className={styles.status}>
+          Saved in Git’s own settings for every repository. A repository can still set its own.
+        </span>
+      </div>
+    </>
+  );
+}
+
 export function SettingsEditor() {
   const [section, setSection] = useState<SettingsSection>('Appearance');
   const values = useSettings((state) => state.values);
@@ -261,6 +329,7 @@ export function SettingsEditor() {
             <SettingRow key={key} settingKey={key} />
           ))}
           <Secrets section={section} />
+          <GitIdentity section={section} />
         </form>
       </div>
     </div>

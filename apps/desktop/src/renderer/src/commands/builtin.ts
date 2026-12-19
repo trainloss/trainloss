@@ -3,6 +3,7 @@ import { activePythonFile, runPythonFile } from '../editor/run';
 import { invoke } from '../lib/bridge';
 import { useEditors } from '../state/editors';
 import { useEngine } from '../state/engine';
+import { commitFromBox, pullWith, readyOverview, runGit, useGit } from '../state/git';
 import { useLayout } from '../state/layout';
 import { notifyError } from '../state/notifications';
 import { useOutput } from '../state/output';
@@ -95,6 +96,51 @@ export function registerBuiltinCommands(): () => void {
       category: 'View',
       keybinding: 'Mod+Shift+A',
       run: () => layout().toggleAgent(),
+    },
+    {
+      id: 'view.git',
+      title: 'Show source control',
+      category: 'View',
+      keybinding: 'Mod+Shift+G',
+      run: () => layout().showSideView('git'),
+    },
+    {
+      id: 'git.commit',
+      title: 'Commit',
+      category: 'Git',
+      enabled: () => Boolean(readyOverview() && useGit.getState().message.trim()),
+      run: () => commitFromBox(),
+    },
+    {
+      id: 'git.pull',
+      title: 'Pull',
+      category: 'Git',
+      enabled: () => Boolean(readyOverview()?.upstream),
+      run: () => {
+        useLayout.setState({ sideView: 'git', sideVisible: true });
+        return pullWith(null);
+      },
+    },
+    {
+      id: 'git.push',
+      title: 'Push',
+      category: 'Git',
+      enabled: () => Boolean(readyOverview()?.remotes.length),
+      run: () => runGit('Pushing', () => invoke('git:push')),
+    },
+    {
+      id: 'git.fetch',
+      title: 'Fetch',
+      category: 'Git',
+      enabled: () => Boolean(readyOverview()?.remotes.length),
+      run: () => runGit('Fetching', () => invoke('git:fetch')),
+    },
+    {
+      id: 'git.init',
+      title: 'Create repository',
+      category: 'Git',
+      enabled: () => useGit.getState().overview?.state === 'no-repo',
+      run: () => runGit('Creating', () => invoke('git:init')),
     },
     {
       id: 'view.explorer',

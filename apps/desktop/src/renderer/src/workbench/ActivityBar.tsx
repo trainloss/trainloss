@@ -3,6 +3,7 @@ import {
   Boxes,
   Database,
   Files,
+  GitBranch,
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
@@ -10,12 +11,14 @@ import {
 } from 'lucide-react';
 import { formatBinding } from '../commands/keybindings';
 import { useEditors } from '../state/editors';
+import { useGit } from '../state/git';
 import { useLayout, type SideView } from '../state/layout';
 import { IconButton } from '../ui/IconButton';
 import styles from './ActivityBar.module.css';
 
 const VIEWS: { id: SideView; label: string; icon: typeof Files }[] = [
   { id: 'explorer', label: 'Explorer', icon: Files },
+  { id: 'git', label: 'Source control', icon: GitBranch },
   { id: 'models', label: 'Models', icon: Boxes },
   { id: 'datasets', label: 'Datasets', icon: Database },
   { id: 'runs', label: 'Runs', icon: Activity },
@@ -29,6 +32,13 @@ export function ActivityBar() {
   const toggleSide = useLayout((state) => state.toggleSide);
   const toggleAgent = useLayout((state) => state.toggleAgent);
   const openEditor = useEditors((state) => state.open);
+  const changes = useGit((state) => {
+    const view = state.overview;
+    if (view?.state !== 'ready') return 0;
+    return new Set(
+      [...view.staged, ...view.unstaged, ...view.conflicted].map((change) => change.path),
+    ).size;
+  });
 
   return (
     <nav className={styles.bar} aria-label="Views">
@@ -50,10 +60,11 @@ export function ActivityBar() {
         <span className={styles.rule} aria-hidden="true" />
         {VIEWS.map(({ id, label, icon: Icon }) => {
           const active = sideVisible && sideView === id;
+          const badge = id === 'git' && changes ? changes : 0;
           return (
             <IconButton
               key={id}
-              label={label}
+              label={badge ? `${label} (${badge} changed)` : label}
               size="lg"
               active={active}
               aria-pressed={active}
@@ -61,6 +72,11 @@ export function ActivityBar() {
               onClick={() => showSideView(id)}
             >
               <Icon size={20} strokeWidth={1.6} />
+              {badge ? (
+                <span className={styles.badge} aria-hidden>
+                  {badge > 99 ? '99+' : badge}
+                </span>
+              ) : null}
             </IconButton>
           );
         })}

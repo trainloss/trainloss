@@ -53,3 +53,18 @@ button.item:hover {
 .item[data-state='error'] .dot {
   background: var(--bad);
 }
+
+.sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-variant-numeric: tabular-nums;
+}
+
+.warn {
+  color: var(--warn);
+}
+
+.muted {
+  color: var(--ink-3);
+}

@@ -9,7 +9,10 @@ export type EditorInput =
   | { kind: 'settings' }
   | { kind: 'model'; source: string }
   | { kind: 'dataset'; source: string }
-  | { kind: 'run'; source: string };
+  | { kind: 'run'; source: string }
+  /** One file's uncommitted changes: staged, or not yet staged. `root` is the repository's. */
+  | { kind: 'diff'; root: string; path: string; staged: boolean; from?: string }
+  | { kind: 'commit'; root: string; sha: string };
 
 export interface EditorTab {
   id: string;
@@ -24,6 +27,10 @@ export function editorId(input: EditorInput): string {
       return `file:${input.path}`;
     case 'settings':
       return 'settings';
+    case 'diff':
+      return `diff:${input.staged ? 'staged' : 'changes'}:${input.root}:${input.path}`;
+    case 'commit':
+      return `commit:${input.root}:${input.sha}`;
     default:
       return `${input.kind}:${input.source}`;
   }
@@ -50,6 +57,10 @@ export function editorTitle(input: EditorInput): string {
       return documentedDataset(input.source)?.name ?? basename(input.source);
     case 'run':
       return runName(input.source);
+    case 'diff':
+      return `${basename(input.path.replace(/\/$/, ''))} (${input.staged ? 'staged' : 'changes'})`;
+    case 'commit':
+      return `Commit ${input.sha.slice(0, 7)}`;
   }
 }
 

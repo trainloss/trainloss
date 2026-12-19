@@ -35,6 +35,14 @@ const PdfViewer = lazy(() =>
   import('../views/pdf/PdfViewer').then((module) => ({ default: module.PdfViewer })),
 );
 
+const DiffEditor = lazy(() =>
+  import('../views/git/DiffEditor').then((module) => ({ default: module.DiffEditor })),
+);
+
+const CommitEditor = lazy(() =>
+  import('../views/git/CommitEditor').then((module) => ({ default: module.CommitEditor })),
+);
+
 function isPdfPath(path: string): boolean {
   return path.toLowerCase().endsWith('.pdf');
 }
@@ -76,6 +84,24 @@ export function EditorHost({ tab }: { tab: EditorTab }) {
       return (
         <Suspense fallback={null}>
           <SettingsEditor />
+        </Suspense>
+      );
+    case 'diff':
+      return (
+        <Suspense fallback={null}>
+          <DiffEditor
+            key={tab.id}
+            root={tab.input.root}
+            path={tab.input.path}
+            staged={tab.input.staged}
+            {...(tab.input.from ? { from: tab.input.from } : {})}
+          />
+        </Suspense>
+      );
+    case 'commit':
+      return (
+        <Suspense fallback={null}>
+          <CommitEditor key={tab.id} root={tab.input.root} sha={tab.input.sha} />
         </Suspense>
       );
     default:
