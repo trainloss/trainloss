@@ -284,6 +284,7 @@ export function useNetworkPlayer({
 
   return {
     plan,
+    steps: pass.steps,
     shown,
     /** The whole network's step, which the 3D view paints up to. */
     modelIndex,
@@ -341,12 +342,17 @@ export function usePreparedInput(
 }
 
 /** The map or unit a part of the pass is about, when it can be switched off. */
-function switchable(player: NetworkPlayer): { stepId: string; unit: number } | null {
-  const { scope, plan, built, index } = player;
-  if (scope.kind === 'unit') return { stepId: plan[scope.step]!.id, unit: scope.pick.channel };
+function switchable(player: NetworkPlayer): { stepId: string; unit: number; name: string } | null {
+  const { scope, plan, built, index, steps } = player;
+  if (scope.kind !== 'unit' && scope.kind !== 'layer') return null;
+  const maps = steps[scope.step]?.output.shape.length === 3;
+  if (scope.kind === 'unit') {
+    const unit = scope.pick.channel;
+    return { stepId: plan[scope.step]!.id, unit, name: `${maps ? 'map' : 'unit'} ${unit + 1}` };
+  }
   // A layer of maps shows one map per step.
-  if (scope.kind === 'layer' && built && built.calc.steps[index]?.title.startsWith('Map '))
-    return { stepId: plan[scope.step]!.id, unit: index };
+  if (built && built.calc.steps[index]?.title.startsWith('Map '))
+    return { stepId: plan[scope.step]!.id, unit: index, name: `map ${index + 1}` };
   return null;
 }
 
@@ -510,7 +516,7 @@ export function NetworkPassOverlay({
                 onClick={() => onToggleUnit(offable.stepId, offable.unit)}
               >
                 <PowerOff size={12} strokeWidth={1.8} />
-                {isOff ? 'Switch back on' : 'Switch off'}
+                {isOff ? `Switch ${offable.name} back on` : `Switch off ${offable.name}`}
               </button>
             ) : null}
             <span>Click a step to see why it is done. Underlined numbers open their sums.</span>

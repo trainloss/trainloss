@@ -59,12 +59,11 @@ const UNTRAINED =
 
 const NO_PAINT: NetworkPaint[] = [];
 
-function Legend({ mode }: { mode: ViewMode }) {
+/** The color key for the weights drawn on the network. */
+function WeightsLegend() {
   return (
     <div className={canvas.rampRow}>
-      <span>
-        {mode === 'weights' ? 'Filter weights and unit weight sizes' : 'Values at each step'}
-      </span>
+      <span>Filter weights and unit weight sizes</span>
       <span className={canvas.ramp} data-tone="diverging" />
       <span className={canvas.rampLabels}>
         <span>Below 0</span>
@@ -251,7 +250,8 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
         }}
         active={active}
         paint={mode === 'pass' ? passPaint : weightsPaint}
-        legend={mode === 'architecture' ? null : <Legend mode={mode} />}
+        // In a pass the calculation card holds the numbers; the key is for the weights.
+        legend={mode === 'weights' ? <WeightsLegend /> : null}
         focus={player.focus}
         onPick={player.pick}
         note={

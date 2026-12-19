@@ -135,7 +135,7 @@ export function PlainCalcView<Z>({
                     onClick={() => onOpen(step.open!.target)}
                   >
                     <ZoomIn size={12} strokeWidth={1.8} />
-                    {step.open.label}
+                    Zoom in
                   </button>
                 ) : null}
               </div>
