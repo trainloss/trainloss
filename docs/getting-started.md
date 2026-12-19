@@ -63,7 +63,31 @@ LeNet-5 and the 1989 LeNet run with weights trained by TrainLoss on MNIST, and t
 
 The architecture in the model panel is editable. The 3D view keeps its camera as you change it, and added layers, heads and units grow in. For a transformer, change the layers, heads, widths and other settings; for a layered network, select a layer to change its settings, skip it, switch off some of its units, add a layer after it or remove it. Changes apply to a copy of the model, which starts from the trained weights. In a transformer, tensors that keep their shape are copied, and added layers, heads and feed-forward units copy trained ones with the weights that write into the stream at zero, so the model still predicts what the checkpoint does; removed ones are dropped, and a changed width keeps what fits and predicts differently. In a layered network with trained weights, a resized layer keeps its weights the same way, and an added layer starts untrained. Skipping a layer passes its input straight through, and switching off units or heads sets their outputs to zero. Reset returns to the published design.
 
-Export, in the model panel, writes the model as it stands: PyTorch code for a layered network, or Hugging Face Transformers code for a transformer, with every change. Copy code puts it on the clipboard, and Create notebook saves a notebook in `notebooks/` in the project, with the weights and input the app ran with, so it reproduces the pass. An edited transformer's notebook starts from the checkpoint's weights with the same code the app uses.
+Export, in the model panel, writes the model as it stands, with every change: PyTorch for a layered network, or Hugging Face Transformers for a transformer.
+
+Generate project writes a Python project. The model becomes a package with one module for each part:
+
+- `model.py`: the network, with the app's layer names, so its weights load.
+- `layers.py`: layers PyTorch lacks.
+- `config.py`: sizes, file locations and training settings.
+- `data.py`: the dataset the paper used, or your own examples.
+- `train.py`: the training loop.
+- `predict.py`, or `generate.py` for a transformer: runs the model.
+- `runs.py`, `weights.py`: shared helpers for runs and for saving weights.
+
+The project also holds tests, a README with the commands, and the weights and input the app ran with, so `predict` gives the answer the pass showed. Each training run writes `metrics.jsonl` to a folder in `runs/`, which the Runs view charts as it goes. An edited transformer starts from the checkpoint's weights with the same code the app uses.
+
+Where the project goes depends on what is open:
+
+- **No folder open:** choose a location. An empty folder holds the project; any other folder gets a new folder for it. The project then opens as the workspace.
+- **An empty folder open:** the project can fill it.
+- **Any other folder open:** a new folder inside it.
+- **A Python project open** (one with `pyproject.toml`, `setup.py`, `setup.cfg`, `requirements.txt` or a `Pipfile`): the model can be added as a package under `src/` or at the top. Its tests go in `tests/`. The project's own files are not changed, and the README lists the dependencies to add.
+- **In every case:** somewhere else, chosen in a dialog.
+
+Names that clash with files already there are reported before anything is written.
+
+Create notebook saves a notebook in `notebooks/` in the open folder, with the same weights and input.
 
 ### Models in your own code
 
