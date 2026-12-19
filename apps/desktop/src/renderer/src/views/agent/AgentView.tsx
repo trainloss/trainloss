@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileText, Paperclip, X } from 'lucide-react';
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   CONTEXT_CHOICES,
@@ -24,6 +24,7 @@ import { useSettings } from '../../state/settings';
 import { useWorkspace } from '../../state/workspace';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
+import { IconButton } from '../../ui/IconButton';
 import { renderMarkdown } from '../notebook/render';
 import { openSettings } from '../settings/section';
 import styles from './AgentView.module.css';
@@ -38,16 +39,21 @@ import {
   pickerMenu,
   readPick,
 } from './picker';
+import { paperChoices, paperMenu } from './references';
 import {
   approveCall,
   chooseForContext,
+  dropReference,
   handOff,
   newConversation,
+  referenceKey,
+  referencePdf,
   sendMessage,
   setChoice,
   stopAgent,
   syncAgent,
   useAgent,
+  useAgentDraft,
   useAgentPage,
 } from './store';
 import { tip } from '../../ui/Tooltip';
@@ -257,7 +263,21 @@ function Notice({ item }: { item: Extract<AgentItem, { kind: 'notice' }> }) {
 function Item({ item }: { item: AgentItem }) {
   switch (item.kind) {
     case 'user':
-      return <div className={styles.user}>{item.text}</div>;
+      return (
+        <div className={styles.user}>
+          {item.text}
+          {item.papers?.length ? (
+            <ul className={styles.userPapers} aria-label="Papers sent with this message">
+              {item.papers.map((title) => (
+                <li key={title}>
+                  <FileText size={12} strokeWidth={1.8} aria-hidden />
+                  <span>{title}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      );
     case 'assistant':
       return <AssistantMessage item={item} />;
     case 'tool':
@@ -451,6 +471,51 @@ function ContextMeter() {
   );
 }
 
+/** Attaches an open PDF or one of the open model's papers to the next message. */
+function AttachButton() {
+  const attach = async () => {
+    const choices = paperChoices();
+    const picked = await invoke('menu:context', paperMenu(choices)).catch(notifyError);
+    const choice = [...choices.pdfs, ...choices.papers].find((entry) => entry.id === picked);
+    if (choice) referencePdf(choice.source, choice.title);
+  };
+  return (
+    <IconButton label="Attach a paper" size="sm" onClick={() => void attach()}>
+      <Paperclip size={14} strokeWidth={1.8} />
+    </IconButton>
+  );
+}
+
+/** The papers attached to the next message, each with a button to take it off. */
+function References() {
+  const references = useAgentDraft((state) => state.references);
+  if (!references.length) return null;
+  return (
+    <ul className={styles.references} aria-label="Attached papers">
+      {references.map((reference) => {
+        const key = referenceKey(reference);
+        return (
+          <li key={key} className={styles.reference}>
+            <FileText size={12} strokeWidth={1.8} aria-hidden />
+            <span className={styles.referenceTitle} {...tip(reference.title, { overflow: true })}>
+              {reference.title}
+            </span>
+            <button
+              type="button"
+              className={styles.referenceRemove}
+              aria-label={`Remove ${reference.title}`}
+              {...tip('Remove')}
+              onClick={() => dropReference(key)}
+            >
+              <X size={12} strokeWidth={2} />
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function Composer({ busy, onSend }: { busy: boolean; onSend(): void }) {
   const [text, setText] = useState('');
   const [highlight, setHighlight] = useState(0);
@@ -505,6 +570,7 @@ function Composer({ busy, onSend }: { busy: boolean; onSend(): void }) {
       <label htmlFor="agent-message" className={styles.label}>
         Message
       </label>
+      <References />
       <textarea
         id="agent-message"
         ref={input}
@@ -537,6 +603,7 @@ function Composer({ busy, onSend }: { busy: boolean; onSend(): void }) {
         }}
       />
       <div className={styles.bar}>
+        <AttachButton />
         <Picker disabled={running} />
         <ContextMeter />
         {running || waiting ? (

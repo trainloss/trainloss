@@ -3,7 +3,6 @@ import { app } from 'electron';
 import {
   CONTEXT_CHOICES,
   type AgentChoice,
-  type AgentContext,
   type AgentState,
   type ContextChoice,
   type ConversationSummary,
@@ -13,6 +12,7 @@ import { getSetting } from '../settings';
 import { currentWorkspace, onWorkspaceChange } from '../workspace';
 import { stopSignIns } from './connections';
 import { ConversationStore } from './conversations';
+import { readContext } from './preface';
 import { compactConversation, oneShot, runTurn } from './runner';
 import { AgentService } from './service';
 
@@ -64,11 +64,9 @@ export async function agentState(): Promise<AgentState> {
 
 export function sendToAgent(text: unknown, context: unknown): void {
   if (typeof text !== 'string') return;
-  const active =
-    context && typeof context === 'object' ? (context as AgentContext).activeFile : null;
   // Runs in the background; progress and errors arrive as updates.
   void agent()
-    .send(text, { activeFile: typeof active === 'string' ? active : null })
+    .send(text, readContext(context))
     .catch(() => undefined);
 }
 

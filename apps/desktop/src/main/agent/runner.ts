@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { app } from 'electron';
 import type { AgentContext, AgentItem, ContextSize } from '@shared/agent';
 import { connectionModel, SERVICES, type Connection } from '@shared/connections';
+import { messagePreface } from './preface';
 import { getSetting } from '../settings';
 import { apiOneShot, runApiTurn } from './api-turn';
 import type { CompactReport, OneShot, TurnOutcome, TurnSink } from './backend';
@@ -209,7 +210,7 @@ export async function runTurn(
     };
   }
   const model = record.model || connectionModel(connection);
-  const preface = context.activeFile ? `Open file: ${context.activeFile}\n\n` : '';
+  const preface = messagePreface(context);
   const api = SERVICES[connection.service].kind !== 'subscription';
   const base = { connectionId: connection.id, model, api };
 

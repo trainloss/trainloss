@@ -1,6 +1,7 @@
 import {
   FolderOpen,
   Maximize2,
+  MessageSquarePlus,
   MoveHorizontal,
   PanelLeft,
   RotateCcw,
@@ -18,6 +19,7 @@ import styles from './PdfViewer.module.css';
 import type { PDFDocumentProxy } from './pdfjs';
 import { CSS_UNITS, fitPercent, nextZoom, type PageSize, type Zoom } from './zoom';
 import { tip } from '../../ui/Tooltip';
+import { referencePdf } from '../agent/store';
 import { readPdf } from './read';
 
 /** The width of a page thumbnail, in pixels. */
@@ -300,6 +302,9 @@ export function PdfViewer({ source, title }: { source: PdfSource; title: string 
             onClick={() => setRotation((value) => (value + 90) % 360)}
           >
             <RotateCw size={15} strokeWidth={1.8} />
+          </IconButton>
+          <IconButton label="Ask the agent" size="sm" onClick={() => referencePdf(source, title)}>
+            <MessageSquarePlus size={15} strokeWidth={1.8} />
           </IconButton>
           {path ? (
             <IconButton

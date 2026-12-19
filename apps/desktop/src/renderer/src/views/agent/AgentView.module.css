@@ -665,3 +665,79 @@ summary.toolHead::-webkit-details-marker {
 .historyRemove:focus-visible {
   opacity: 1;
 }
+
+/* Papers attached to the next message. */
+.references {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+}
+
+.reference {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  height: 22px;
+  padding: 0 2px 0 6px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.referenceTitle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.referenceRemove {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-3);
+}
+
+.referenceRemove:hover,
+.referenceRemove:focus-visible {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+/* The papers that went with a message. */
+.userPapers {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 6px 0 0;
+  padding: 0;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+  list-style: none;
+}
+
+.userPapers li {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.userPapers span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

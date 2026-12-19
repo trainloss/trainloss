@@ -1,11 +1,12 @@
 import { paperPdf, type Paper } from '@trainloss/models';
-import { Copy } from 'lucide-react';
+import { Copy, MessageSquarePlus } from 'lucide-react';
 import { paperKey, type PaperRef } from '@shared/papers';
 import { errorMessage, invoke } from '../../lib/bridge';
 import { papersOfSource, paperRef, useCustomModels } from '../../state/custom-models';
 import { useEditors } from '../../state/editors';
 import { notify } from '../../state/notifications';
 import { IconButton } from '../../ui/IconButton';
+import { referencePdf } from '../agent/store';
 import styles from './ModelEditor.module.css';
 
 function citation(paper: Paper): string {
@@ -51,6 +52,15 @@ function PaperItem({
       </p>
       <p>{paper.contribution}</p>
       <div className={styles.paperActions}>
+        {readable ? (
+          <IconButton
+            label="Ask the agent"
+            size="sm"
+            onClick={() => referencePdf({ kind: 'paper', ref }, paper.title)}
+          >
+            <MessageSquarePlus size={13} strokeWidth={1.8} />
+          </IconButton>
+        ) : null}
         <IconButton
           label="Copy citation"
           size="sm"

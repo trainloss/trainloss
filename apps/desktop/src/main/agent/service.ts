@@ -287,7 +287,13 @@ export class AgentService {
     const record = this.ensure();
     const before = [...record.items];
     if (!record.items.some((item) => item.kind === 'user')) record.title = titleFrom(message);
-    this.put({ kind: 'user', id: randomUUID(), text: message });
+    const papers = context.references?.map((reference) => reference.title) ?? [];
+    this.put({
+      kind: 'user',
+      id: randomUUID(),
+      text: message,
+      ...(papers.length ? { papers } : {}),
+    });
     record.updatedAt = new Date().toISOString();
     await this.save();
     const sink: TurnSink = {

@@ -1,3 +1,5 @@
+import type { PaperRef } from './papers';
+
 /** Used when an Anthropic API connection names no model. */
 export const DEFAULT_ANTHROPIC_MODEL = 'claude-opus-5-5';
 
@@ -17,7 +19,13 @@ export interface ContextSize {
 }
 
 export type AgentItem =
-  | { kind: 'user'; id: string; text: string }
+  | {
+      kind: 'user';
+      id: string;
+      text: string;
+      /** Titles of the papers attached to the message. */
+      papers?: string[];
+    }
   | {
       kind: 'assistant';
       id: string;
@@ -138,9 +146,14 @@ export interface AgentUpdate {
   waiting?: AgentState['waiting'];
 }
 
-/** What the user is looking at when they send a message. */
+/** A paper the user attached to a message, for the agent to read. */
+export type AgentReference =
+  { kind: 'paper'; ref: PaperRef; title: string } | { kind: 'pdf'; path: string; title: string };
+
+/** What the user is looking at when they send a message, and the papers they attached. */
 export interface AgentContext {
   activeFile?: string | null;
+  references?: AgentReference[];
 }
 
 /** Commands the composer takes. */
