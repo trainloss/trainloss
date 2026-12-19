@@ -28,8 +28,9 @@ export default function PrivacyPage() {
           <li>
             <strong>Agent providers.</strong> When you send a message to the agent, the App sends
             the conversation, the path of the open file and the output of the tools the agent ran to
-            the provider chosen in Settings. That provider&apos;s terms and privacy policy apply to
-            this data.
+            the service of the connection you chose. For a Claude or ChatGPT plan, Claude Code or
+            Codex on your computer sends it under your sign-in. That service&apos;s terms and
+            privacy policy apply to this data.
           </li>
           <li>
             <strong>Python Package Index.</strong> When you choose Install for a missing package,

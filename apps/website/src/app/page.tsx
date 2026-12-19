@@ -52,7 +52,7 @@ const COMPATIBILITY: { title: string; text: string }[] = [
   },
   {
     title: 'Agent providers',
-    text: 'Anthropic, OpenAI, Google Gemini and OpenAI-compatible endpoints, with your own API key.',
+    text: 'Claude and ChatGPT plans through Claude Code and Codex, or Anthropic, OpenAI, Google Gemini and OpenAI-compatible servers with your own API key.',
   },
   {
     title: 'Remote machines',
@@ -357,8 +357,9 @@ export default function Home() {
           >
             <p>
               The agent reads and edits project files, runs commands, and summarizes models and
-              training runs. It uses Anthropic, OpenAI, Google Gemini or an OpenAI-compatible
-              endpoint through an API key you add in Settings.
+              training runs. It runs on a Claude or ChatGPT plan you sign in to, or on an API key
+              for Anthropic, OpenAI, Google Gemini or an OpenAI-compatible server, and several
+              accounts can be connected at once.
             </p>
             <p>
               Every file change and command waits for your approval. While a model is open, the

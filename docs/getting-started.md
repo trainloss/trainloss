@@ -79,4 +79,34 @@ A `metrics.jsonl` file holds one JSON object per line. Numeric fields become cha
 
 ## Use the agent
 
-The agent panel opens from the activity bar. While a model is open, the agent opens as a tab in the model panel. It needs a provider and an API key, which you add under Agent in Settings. The agent reads files in the project, edits them, runs commands, and summarizes models and training runs. Every file change and command waits for your approval.
+The agent panel opens from the activity bar. While a model is open, the agent opens as a tab in the model panel. The agent reads files in the project, edits them, runs commands, and summarizes models and training runs. Every file change and command waits for your approval.
+
+### Connect an account
+
+The agent runs on a connection, which you add under Connections in Settings:
+
+- **Claude** and **ChatGPT** plans run through Claude Code and Codex, which must be installed on the computer. Adding one opens the sign-in page in your browser. The CLI keeps the sign-in in a folder of the connection's own, so several accounts of one service can be connected side by side. A connection can instead use the sign-in the CLI already has on the computer.
+- **Anthropic API**, **OpenAI API** and **Gemini API** take an API key, which the operating system stores encrypted.
+- **OpenAI-compatible server** takes a base URL, such as a server running on this computer, and a key if the server needs one.
+
+The first connection becomes the default. The account and model under the message box choose where the next message goes. A conversation can move to another connection at any point, and the connection it moves to receives the conversation so far.
+
+### Conversations
+
+Each project keeps its conversations with the agent. The clock button at the top of the agent panel lists them, and any of them can be opened again.
+
+As a conversation grows, it fills the model's context window. Auto conversations, under Agent in Settings, decides what happens:
+
+- **Auto**: once a reply leaves the conversation past 45% of the window, the same connection writes a handoff, and the next message starts a new conversation from it. The handoff carries the standing instructions you gave, in your own words, and where the work stands. The top of the new conversation shows what it continued from.
+- **Ask**: a message that would go on past the limit you set waits, and you choose to continue, compact the conversation, start a new one or hand off.
+- **Off**: conversations go on until you change them.
+
+In every mode the message box takes `/new` to start a new conversation, `/handoff` to start one that carries the work over, `/compact` to shrink the conversation to a summary and `/context` to show how full it is. The bar beside the account shows the same and offers the same actions.
+
+## Use source control
+
+The Source control view in the activity bar shows the Git repository of the open folder, or creates one. It lists conflicts, staged changes and other changes, opens each as a diff, and stages, unstages or discards them. The commit box commits what is staged, or every change when nothing is staged, and can amend the last commit. TrainLoss never commits by itself.
+
+The history lists the branch's commits and marks the last one the remote branch has. A commit that is not pushed yet can be reworded or undone, which returns its changes staged, and several can be folded into one. The branch name in the bar switches or creates branches, and the buttons beside it fetch, pull and push.
+
+When a pull meets uncommitted changes, TrainLoss asks whether to put them aside and bring them back after the pull, commit them first, or add them to the last commit. Uncommitted changes when pulling, under Git in Settings, makes one of these the default. A merge that stops on conflicts lists the conflicted files, and Finish or Abort completes it.

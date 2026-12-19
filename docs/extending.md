@@ -2,25 +2,27 @@
 
 Each step of the workflow has a defined place where another provider can be added. Some take configuration only. Others take code in this repository.
 
-| Step           | Built in                                                             | Adding another                                                                                                                 |
-| -------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| Compute        | The terminal on this computer                                        | A [run target](run-targets.md) in the project, or code                                                                         |
-| Training logs  | JSON Lines, CSV, Hugging Face Trainer output folders                 | A log format in code                                                                                                           |
-| Agent model    | Anthropic, OpenAI, Google Gemini, OpenAI-compatible endpoint         | Any server that accepts the OpenAI Chat Completions API, through OpenAI-compatible endpoint in Settings, or a provider in code |
-| Agent tools    | Files, commands, model inspection, run summaries                     | A tool in code                                                                                                                 |
-| Engine methods | `system`, `weights`, `tokenizer`, `inference`, `dataset`, `notebook` | A Python module in code                                                                                                        |
+| Step           | Built in                                                                                                                                  | Adding another                                                                                             |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Compute        | The terminal on this computer                                                                                                             | A [run target](run-targets.md) in the project, or code                                                     |
+| Training logs  | JSON Lines, CSV, Hugging Face Trainer output folders                                                                                      | A log format in code                                                                                       |
+| Agent model    | Claude and ChatGPT plans through Claude Code and Codex; Anthropic, OpenAI, Google Gemini and OpenAI-compatible servers through an API key | Any server that accepts the OpenAI Chat Completions API, as a connection in Settings, or a service in code |
+| Agent tools    | Files, commands, model inspection, run summaries                                                                                          | A tool in code                                                                                             |
+| Engine methods | `system`, `weights`, `tokenizer`, `inference`, `dataset`, `notebook`                                                                      | A Python module in code                                                                                    |
 
 Paths below are relative to the repository root.
 
-## Agent providers
+## Agent services
 
-A provider streams one model turn at a time. It implements `Provider` from `apps/desktop/src/main/agent/types.ts`, whose single method, `turn`, receives the conversation and the tool definitions and returns the assistant turn with the reason it stopped.
+The agent runs on connections. Each connection belongs to a service in `SERVICES` in `apps/desktop/src/shared/connections.ts`, and `runTurn` in `apps/desktop/src/main/agent/runner.ts` runs a message on it in one of two ways.
 
-1. Add the provider's id and label to `AGENT_PROVIDERS` and its API key name to `SECRET_KEYS`, both in `apps/desktop/src/shared/settings.ts`.
-2. Implement `Provider` in a new file in `apps/desktop/src/main/agent/`. Store the provider's own message in the turn's `native` field. The session sends it back unchanged on later requests, so reasoning blocks and signatures survive.
-3. Create the provider in `createProvider` in `apps/desktop/src/main/agent/index.ts`. Load its SDK with a dynamic `import()` so the SDK takes no memory until the first message.
+A service with an API runs through TrainLoss's own tool loop. Its provider streams one model turn at a time and implements `Provider` from `apps/desktop/src/main/agent/types.ts`, whose single method, `turn`, receives the conversation and the tool definitions and returns the assistant turn, the reason it stopped and the tokens it used.
 
-`anthropic.ts` and `openai.ts` in the same folder are complete examples.
+1. Add the service to `ConnectionService`, `SERVICES` and `SERVICE_ORDER` in `apps/desktop/src/shared/connections.ts`.
+2. Implement `Provider` in a new file in `apps/desktop/src/main/agent/`. Store the provider's own message in the turn's `native` field. The loop sends it back unchanged on later requests, so reasoning blocks and signatures survive.
+3. Create the provider in `apiProvider` in `runner.ts`. Load its SDK with a dynamic `import()` so the SDK takes no memory until the first message.
+
+`anthropic.ts` and `openai.ts` in the same folder are complete examples. A service that is an agent of its own, such as Claude Code or Codex, runs through its program instead: `claude-code.ts` and `codex.ts` start it, answer its permission requests with the user's approvals, and report the conversation's size after each turn so auto conversations can measure it.
 
 ## Agent tools
 

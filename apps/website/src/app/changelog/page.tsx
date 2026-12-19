@@ -21,7 +21,15 @@ const RELEASES: Release[] = [
     title: 'Introducing TrainLoss',
     intro:
       'TrainLoss is the workbench for machine learning workloads: training code, notebooks, training runs and views of the models they produce, in one app.',
-    tags: ['Model views', 'Notebooks', 'Runs', 'Templates', 'Agent', 'Run targets'],
+    tags: [
+      'Model views',
+      'Notebooks',
+      'Runs',
+      'Templates',
+      'Agent',
+      'Source control',
+      'Run targets',
+    ],
     changes: [
       'Model views: the structure in 3D from config.json and safetensors headers, or from tensor names and shapes for other architectures; a pass that sends an input through the model step by step, drawn over the 3D view with the step it is at lit, and the calculation inside each step; weights as 3D norms, filters drawn on their maps, histograms and matrices; and the tokenizer stage by stage.',
       'Edit and export: change a model’s settings in the model panel and watch it rebuild in 3D, add, remove or skip layers and switch off units or heads, then write PyTorch or Hugging Face Transformers code and a notebook with the same changes.',
@@ -31,7 +39,9 @@ const RELEASES: Release[] = [
       'Projects: a code editor, a PDF viewer, Jupyter notebooks on a local kernel and a built-in terminal.',
       'Runs: charts of metrics.jsonl files, Lightning CSV logs and Hugging Face Trainer folders that update while training writes to them.',
       'Templates: pretrain a Llama-style model with 134.5 million parameters by default, or fine-tune a model with the Hugging Face Trainer.',
-      'Agent: reads and edits project files and runs commands with Anthropic, OpenAI, Google Gemini or OpenAI-compatible endpoints, with your approval for every change.',
+      'Agent: reads and edits project files and runs commands, with your approval for every change, on Claude and ChatGPT plans through Claude Code and Codex or on an API key for Anthropic, OpenAI, Google Gemini or an OpenAI-compatible server. Several accounts can be connected at once.',
+      'Conversations: each project keeps its conversations with the agent, and a long one hands off to a new conversation that carries your standing instructions and where the work stands, by itself or when you choose.',
+      'Source control: Git changes, diffs and history, with staging, commits, amending, undoing and folding commits that are not pushed, branches, and fetch, pull and push.',
       'Run targets: run a file on another computer through a command such as ssh and fetch its logs back to the Runs view.',
     ],
   },

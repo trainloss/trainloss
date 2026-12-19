@@ -15,7 +15,7 @@ A report should include:
 These are in scope:
 
 - A project file, model, dataset, notebook or response from an agent provider that runs code, changes files or reads files outside the project without the user's approval.
-- Access to the API keys and tokens stored in Settings by another user or program.
+- Access to the API keys and tokens stored in Settings, or to the sign-in folders that Claude Code and Codex keep for connections inside TrainLoss's data folder, by another user or program.
 - Script in notebook output or Markdown that runs in the app's window.
 
 These are out of scope:

@@ -32,10 +32,10 @@ export default function AboutPage() {
         <p>
           Around those views are the tools of a project: a code editor, Jupyter notebooks on a local
           kernel, a terminal and a Runs view that charts training logs as they are written. New
-          project starts from a pretraining or a fine-tuning template. An agent that works with your
-          own API key can read and edit the project, with your approval for every change. Run
-          targets send a file to another computer, such as a cloud GPU machine, through the command
-          you give, and fetch its logs back.
+          project starts from a pretraining or a fine-tuning template. An agent that runs on your
+          Claude or ChatGPT plan or your own API key can read and edit the project, with your
+          approval for every change. Run targets send a file to another computer, such as a cloud
+          GPU machine, through the command you give, and fetch its logs back.
         </p>
         <p>
           The <Link href="/docs/">docs</Link> describe each part.

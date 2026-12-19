@@ -32,8 +32,8 @@ const NEEDS = [
     text: 'The model views work without a GPU, and a pass through a Hugging Face model uses an NVIDIA GPU when PyTorch finds one. For training, use a GPU that PyTorch supports, on this computer or on a run target.',
   },
   {
-    title: 'An API key, for the agent',
-    text: 'The agent works with Anthropic, OpenAI, Google Gemini or an OpenAI-compatible endpoint, through a key you add in Settings. Everything else works without one.',
+    title: 'A plan or an API key, for the agent',
+    text: 'The agent runs on a Claude or ChatGPT plan through Claude Code or Codex, or on an API key for Anthropic, OpenAI, Google Gemini or an OpenAI-compatible server, added under Connections in Settings. Everything else works without one.',
   },
 ];
 
