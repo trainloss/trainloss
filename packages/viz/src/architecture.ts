@@ -66,6 +66,74 @@ export function sameTarget(a: ElementTarget | null, b: ElementTarget | null): bo
   return a.kind === b.kind && a.layer === b.layer && a.index === b.index && a.part === b.part;
 }
 
+/**
+ * A part of the model that can be shown alone, or lit within what is shown: a layer, its
+ * attention heads (all of them, one query head with its key/value group, or one kind),
+ * one of its norms, its MLP (or one of the MLP's matrices or drawn units), the input
+ * tables or the output end.
+ */
+export type FocusPart =
+  | { kind: 'layer'; layer: number }
+  | { kind: 'heads'; layer: number; head?: number; only?: 'query' | 'kv' }
+  | { kind: 'norm'; layer: number | null; role?: string }
+  | { kind: 'mlp'; layer: number; matrix?: 'gate' | 'up' | 'down'; point?: number }
+  | { kind: 'embedding' }
+  | { kind: 'output' };
+
+/** What a zoomed-in view keeps on screen, and what its current step lights. */
+export interface PartFocus {
+  keep: FocusPart[];
+  lit: FocusPart[];
+}
+
+/** How long hidden parts take to fade out, in seconds. */
+const FADE_SECONDS = 0.35;
+
+/** Whether an element belongs to a part. `group` is a query head's key/value group. */
+export function partHas(
+  part: FocusPart,
+  target: ElementTarget,
+  group: number | null = null,
+): boolean {
+  switch (part.kind) {
+    case 'layer':
+      return target.layer === part.layer && target.kind !== 'stream';
+    case 'heads': {
+      if (target.layer !== part.layer) return false;
+      if (target.kind !== 'head' && target.kind !== 'kv') return false;
+      if (part.only === 'query' && target.kind !== 'head') return false;
+      if (part.only === 'kv' && target.kind !== 'kv') return false;
+      if (part.head === undefined) return true;
+      return target.kind === 'head' ? target.index === part.head : target.index === group;
+    }
+    case 'norm':
+      if (part.layer === null) return target.kind === 'final_norm';
+      return (
+        target.kind === 'norm' &&
+        target.layer === part.layer &&
+        (part.role === undefined || target.part === part.role)
+      );
+    case 'mlp':
+      if (target.layer !== part.layer) return false;
+      if (target.kind === 'mlp') return part.matrix === undefined;
+      return (
+        target.kind === 'mlp_matrix' && (part.matrix === undefined || target.part === part.matrix)
+      );
+    case 'embedding':
+      return target.kind === 'embedding' || target.kind === 'positions';
+    case 'output':
+      return target.kind === 'output' || target.kind === 'final_norm';
+  }
+}
+
+/** Whether a ring or link line of a layer belongs to a part. */
+function partHasLine(part: FocusPart, layer: number, line: 'attention' | 'mlp'): boolean {
+  if (part.kind === 'layer') return part.layer === layer;
+  if (part.kind === 'heads') return part.layer === layer && line === 'attention';
+  if (part.kind === 'mlp') return part.layer === layer && line === 'mlp';
+  return false;
+}
+
 export interface ArchitectureOptions {
   spacing?: number;
   pixelRatio?: number;
@@ -76,8 +144,8 @@ export interface ArchitectureOptions {
 const UP = new Vector3(0, 1, 0);
 const MLP_POINTS_PER_LAYER = { min: 72, max: 520 };
 
-/** MLP points drawn per layer for a feed-forward width. */
-function mlpPointsPerLayer(intermediateSize: number): number {
+/** MLP points drawn per layer for a feed-forward width; each stands for a run of units. */
+export function mlpPointsPerLayer(intermediateSize: number): number {
   return Math.round(
     Math.min(MLP_POINTS_PER_LAYER.max, Math.max(MLP_POINTS_PER_LAYER.min, intermediateSize / 8)),
   );
@@ -122,18 +190,20 @@ class LayerLines {
   private readonly positions: number[] = [];
   private readonly colors: number[] = [];
   private readonly layers: number[] = [];
+  private readonly parts: ('attention' | 'mlp')[] = [];
   private base: Float32Array = new Float32Array();
   object: LineSegments | null = null;
 
-  segment(a: Vector3, b: Vector3, layer: number, color: Color): void {
+  segment(a: Vector3, b: Vector3, layer: number, color: Color, part: 'attention' | 'mlp'): void {
     this.positions.push(a.x, a.y, a.z, b.x, b.y, b.z);
     this.colors.push(color.r, color.g, color.b, color.r, color.g, color.b);
     this.layers.push(layer, layer);
+    this.parts.push(part, part);
   }
 
-  loop(points: Vector3[], layer: number, color: Color): void {
+  loop(points: Vector3[], layer: number, color: Color, part: 'attention' | 'mlp'): void {
     for (let i = 0; i < points.length - 1; i += 1)
-      this.segment(points[i]!, points[i + 1]!, layer, color);
+      this.segment(points[i]!, points[i + 1]!, layer, color, part);
   }
 
   build(opacity: number, track: <T extends { dispose(): void }>(item: T) => T): LineSegments {
@@ -147,12 +217,12 @@ class LayerLines {
     return this.object;
   }
 
-  setFactors(factor: (layer: number) => number): void {
+  setFactors(factor: (layer: number, part: 'attention' | 'mlp') => number): void {
     if (!this.object) return;
     const colors = this.object.geometry.getAttribute('color') as Float32BufferAttribute;
     const array = colors.array as Float32Array;
     for (let vertex = 0; vertex < this.layers.length; vertex += 1) {
-      const scale = factor(this.layers[vertex] ?? 0);
+      const scale = factor(this.layers[vertex] ?? 0, this.parts[vertex] ?? 'attention');
       for (let channel = 0; channel < 3; channel += 1) {
         array[vertex * 3 + channel] = (this.base[vertex * 3 + channel] ?? 0) * scale;
       }
@@ -206,6 +276,20 @@ export class ArchitectureModel {
   private readonly inputObjects = new Set<Object3D>();
   private readonly layerTags = new Map<number, HTMLElement>();
   private growing: Growth | null = null;
+  /** The grid of points drawn on each table plane. */
+  private readonly planePoints: { points: Points; kind: ElementKind }[] = [];
+  /** Names written beside the tables, and the rail that joins tied ones. */
+  private readonly sideLabels: { element: HTMLElement; kind: ElementKind }[] = [];
+  private tiedRail: Line | null = null;
+  /** A part shown alone, and how far what is outside it has faded, from 0 to 1. */
+  private focus: PartFocus | null = null;
+  private fade = 1;
+  private emphasisArgs: {
+    hover: ElementTarget | null;
+    selected: ElementTarget | null;
+    focusLayer: number | null;
+    progress: number | null;
+  } = { hover: null, selected: null, focusLayer: null, progress: null };
 
   constructor(spec: ArchitectureSpec, options: ArchitectureOptions = {}) {
     this.spec = spec;
@@ -311,6 +395,7 @@ export class ArchitectureModel {
           ),
           layer,
           PALETTE.kv,
+          'attention',
         );
       }
     }
@@ -389,6 +474,7 @@ export class ArchitectureModel {
           circlePoints(block.mlp.outerRadius, block.mlp.y + offsets[part]),
           block.layer,
           PALETTE.mlp,
+          'mlp',
         );
       });
       mesh.userData['pick'] = 'matrix';
@@ -402,11 +488,13 @@ export class ArchitectureModel {
         circlePoints(block.mlp.innerRadius, block.mlp.y),
         block.layer,
         PALETTE.mlp,
+        'mlp',
       );
       this.ringLines.loop(
         circlePoints(ATTENTION_RADIUS + 0.04, block.attention.y, 96),
         block.layer,
         PALETTE.query,
+        'attention',
       );
     }
     tower.add(this.ringLines.build(0.09, this.track.bind(this)));
@@ -487,6 +575,7 @@ export class ArchitectureModel {
     pointGeometry.setAttribute('emphasis', new Float32BufferAttribute(new Float32Array(count), 1));
     const points = new Points(pointGeometry, this.track(pointsMaterial(1, opacity * 0.7)));
     tower.add(points);
+    this.planePoints.push({ points, kind });
     if (kind === 'embedding' || kind === 'positions') {
       this.inputObjects.add(mesh);
       this.inputObjects.add(points);
@@ -534,6 +623,7 @@ export class ArchitectureModel {
       const rail = new Line(geometry, material);
       rail.computeLineDistances();
       tower.add(rail);
+      this.tiedRail = rail;
     }
   }
 
@@ -548,15 +638,22 @@ export class ArchitectureModel {
     const tokenLabel = label('Token embedding', 'trainloss-viz-label');
     add(tokenLabel, new Vector3(below, layout.embedding.y, 0));
     this.inputObjects.add(tokenLabel);
+    this.sideLabels.push({ element: tokenLabel.element, kind: 'embedding' });
     if (layout.positions) {
       const positionLabel = label('Position embedding', 'trainloss-viz-label');
       add(positionLabel, new Vector3(below * 0.62 + 0.3, layout.positions.y - 0.25, 0));
       this.inputObjects.add(positionLabel);
+      this.sideLabels.push({ element: positionLabel.element, kind: 'positions' });
     }
+    const outputLabel = label(
+      layout.output.kind === 'pooler' ? 'Pooler' : 'LM head',
+      'trainloss-viz-label',
+    );
     add(
-      label(layout.output.kind === 'pooler' ? 'Pooler' : 'LM head', 'trainloss-viz-label'),
+      outputLabel,
       new Vector3(layout.output.kind === 'pooler' ? 1.1 : below, layout.output.y, 0),
     );
+    this.sideLabels.push({ element: outputLabel.element, kind: 'output' });
 
     const step = layout.blocks.length > 36 ? 2 : 1;
     const radius = (layout.blocks[0]?.mlp.outerRadius ?? 2) + 0.35;
@@ -675,6 +772,87 @@ export class ArchitectureModel {
     return new Vector3(along, 0, 0).applyMatrix4(this.group.matrixWorld);
   }
 
+  /** A box around parts of the model, in world space: what the camera frames to zoom in. */
+  focusBox(parts: FocusPart[]): Box3 {
+    const { layout } = this;
+    const local = new Box3();
+    const ring = (y0: number, y1: number, radius: number) => {
+      local.expandByPoint(new Vector3(-radius, y0, -radius));
+      local.expandByPoint(new Vector3(radius, y1, radius));
+    };
+    for (const part of parts) {
+      if (part.kind === 'embedding') {
+        const y = layout.positions
+          ? Math.min(layout.embedding.y, layout.positions.y)
+          : layout.embedding.y;
+        ring(y - 0.2, layout.embedding.y + 0.2, PLANE_SIZE / 2);
+        continue;
+      }
+      if (part.kind === 'output' || (part.kind === 'norm' && part.layer === null)) {
+        const top = layout.output.y + 0.2;
+        const bottom = (layout.finalNorm?.y ?? layout.output.y) - 0.2;
+        ring(bottom, top, part.kind === 'output' ? PLANE_SIZE / 2 : 0.5);
+        continue;
+      }
+      if (part.layer === null) continue;
+      const block = layout.blocks[part.layer];
+      if (!block) continue;
+      if (part.kind === 'layer') {
+        const ys = [block.attention.y, block.mlp.y, ...block.norms.map((norm) => norm.y)];
+        ring(Math.min(...ys) - 0.25, Math.max(...ys) + 0.25, block.mlp.outerRadius + 0.1);
+      } else if (part.kind === 'heads') {
+        const y = block.attention.y;
+        if (part.head === undefined) {
+          ring(y - 0.25, y + 0.25, ATTENTION_RADIUS + 0.15);
+        } else {
+          const group = this.groupOf(part.layer, part.head);
+          for (const { layer, slot } of this.headSlots) {
+            if (layer !== part.layer) continue;
+            const mine =
+              (slot.kind === 'query' && slot.index === part.head) ||
+              (slot.kind === 'kv' && slot.index === group);
+            if (!mine) continue;
+            const radius = slot.kind === 'kv' ? KV_RADIUS : ATTENTION_RADIUS;
+            const x = Math.cos(slot.angle) * radius;
+            const z = Math.sin(slot.angle) * radius;
+            local.expandByPoint(new Vector3(x - 0.3, y - 0.25, z - 0.3));
+            local.expandByPoint(new Vector3(x + 0.3, y + 0.25, z + 0.3));
+          }
+        }
+      } else if (part.kind === 'norm') {
+        const norm = block.norms.find(
+          (entry) => part.role === undefined || entry.role === part.role,
+        );
+        if (norm) ring(norm.y - 0.15, norm.y + 0.15, norm.radius + 0.15);
+      } else {
+        ring(block.mlp.y - 0.2, block.mlp.y + 0.2, block.mlp.outerRadius + 0.1);
+      }
+    }
+    this.group.updateMatrixWorld(true);
+    const world = new Box3();
+    if (local.isEmpty()) return world;
+    for (const x of [local.min.x, local.max.x])
+      for (const y of [local.min.y, local.max.y])
+        for (const z of [local.min.z, local.max.z])
+          world.expandByPoint(new Vector3(x, y, z).applyMatrix4(this.tower.matrixWorld));
+    return world;
+  }
+
+  /** The point above parts of the model, where a note about them is written. */
+  focusTop(parts: FocusPart[]): Vector3 {
+    const box = this.focusBox(parts);
+    if (box.isEmpty()) return this.stageTop(0);
+    const center = box.getCenter(new Vector3());
+    return new Vector3(center.x, box.max.y + 0.15, center.z);
+  }
+
+  /** Which drawn MLP unit of its layer a hit is, if it hit one. */
+  pointFor(hit: Intersection): number | null {
+    if (hit.object.userData['pick'] !== 'neurons' || hit.index === undefined) return null;
+    const layer = this.neuronLayers[hit.index] ?? 0;
+    return hit.index - layer * this.neuronsPerLayerCount;
+  }
+
   /** The stage of a pass an element belongs to; null for the stream, which runs through all. */
   private stageOf(kind: ElementKind, layer: number | null): number | null {
     if (layer !== null) return layer;
@@ -695,7 +873,72 @@ export class ArchitectureModel {
     focusLayer: number | null,
     progress: number | null = null,
   ): void {
+    this.emphasisArgs = { hover, selected, focusLayer, progress };
+    this.applyEmphasis();
+  }
+
+  /**
+   * Shows one part of the model alone: everything outside `focus.keep` fades away, and
+   * `focus.lit` lights up like the stage of a pass. Null shows the whole model again.
+   */
+  setFocus(focus: PartFocus | null): void {
+    const before = this.focus;
+    this.focus = focus;
+    const sameKeep =
+      before !== null &&
+      focus !== null &&
+      JSON.stringify(before.keep) === JSON.stringify(focus.keep);
+    if (focus && !sameKeep) this.fade = 0;
+    if (!focus) this.fade = 1;
+    this.applyEmphasis();
+  }
+
+  /** Whether a part is shown alone. */
+  get focused(): boolean {
+    return this.focus !== null;
+  }
+
+  private groupOf(layer: number | null, head: number | null): number | null {
+    if (layer === null || head === null) return null;
+    const entry = this.headSlots.find(
+      (item) => item.layer === layer && item.slot.kind === 'query' && item.slot.index === head,
+    );
+    return entry?.slot.group ?? null;
+  }
+
+  private applyEmphasis(): void {
+    const { hover, selected, focusLayer, progress } = this.emphasisArgs;
+    const focus = this.focus;
+    const hidden = -2 - this.fade;
+    const kept = (target: ElementTarget) =>
+      !focus ||
+      focus.keep.some((part) =>
+        partHas(
+          part,
+          target,
+          part.kind === 'heads' && part.head !== undefined
+            ? this.groupOf(part.layer, part.head)
+            : null,
+        ),
+      );
+    const lit = (target: ElementTarget) =>
+      focus !== null &&
+      focus.lit.some((part) =>
+        partHas(
+          part,
+          target,
+          part.kind === 'heads' && part.head !== undefined
+            ? this.groupOf(part.layer, part.head)
+            : null,
+        ),
+      );
     const level = (target: ElementTarget, layer: number | null) => {
+      if (focus) {
+        if (!kept(target)) return hidden;
+        if (selected && sameTarget(target, selected)) return 2;
+        if (hover && sameTarget(target, hover)) return 1;
+        return lit(target) ? 2 : 0;
+      }
       if (selected && sameTarget(target, selected)) return 2;
       if (hover && sameTarget(target, hover)) return 1;
       // Selecting a whole sublayer lights all of its parts.
@@ -740,15 +983,32 @@ export class ArchitectureModel {
     const pointEmphasis = this.neuronPoints.geometry.getAttribute(
       'emphasis',
     ) as Float32BufferAttribute;
+    // A focus on one drawn unit lights that point alone.
+    const unit = focus?.lit.find(
+      (part): part is Extract<FocusPart, { kind: 'mlp' }> =>
+        part.kind === 'mlp' && part.point !== undefined,
+    );
+    const perLayer = this.neuronsPerLayerCount;
     for (let i = 0; i < this.neuronLayers.length; i += 1) {
       const layer = this.neuronLayers[i] ?? 0;
-      pointEmphasis.setX(i, level({ kind: 'mlp', layer, index: null, part: null }, layer));
+      let value = level({ kind: 'mlp', layer, index: null, part: null }, layer);
+      if (unit && unit.layer === layer && value > hidden)
+        value = i - layer * perLayer === unit.point ? 2 : -1;
+      pointEmphasis.setX(i, value);
     }
     pointEmphasis.needsUpdate = true;
 
     const scaled = new Color();
     const factor = (value: number) =>
-      value === 2 ? 2.6 : value === 1 ? 1.8 : value === -1 ? 0.18 : 1;
+      value === 2
+        ? 2.6
+        : value === 1
+          ? 1.8
+          : value < -1.5
+            ? 0.18 * Math.min(1, Math.max(0, value + 3))
+            : value === -1
+              ? 0.18
+              : 1;
     for (const { mesh, part, base } of this.matrixMeshes) {
       for (let layer = 0; layer < mesh.count; layer += 1) {
         const value = level({ kind: 'mlp_matrix', layer, index: null, part }, layer);
@@ -775,6 +1035,25 @@ export class ArchitectureModel {
       emphasis.setX(0, level({ kind, layer: null, index: null, part: null }, null));
       emphasis.needsUpdate = true;
     }
+    for (const { points, kind } of this.planePoints) {
+      const emphasis = points.geometry.getAttribute('emphasis') as Float32BufferAttribute;
+      const shown = kept({ kind, layer: null, index: null, part: null });
+      (emphasis.array as Float32Array).fill(shown ? 0 : hidden);
+      emphasis.needsUpdate = true;
+    }
+
+    // Names and notes outside the part go with it.
+    const visible = (shown: boolean) => (shown ? '' : '0');
+    for (const [layer, element] of this.layerTags) {
+      element.style.opacity = visible(
+        !focus || focus.keep.some((part) => 'layer' in part && part.layer === layer),
+      );
+    }
+    for (const { element, kind } of this.sideLabels) {
+      element.style.opacity = visible(kept({ kind, layer: null, index: null, part: null }));
+    }
+    for (const note of this.notes) note.visible = !focus;
+    if (this.tiedRail) this.tiedRail.visible = !focus;
   }
 
   /**
@@ -837,6 +1116,16 @@ export class ArchitectureModel {
 
   /** Advances growing parts by `delta` seconds; true while some are still growing. */
   update(delta: number): boolean {
+    let fading = false;
+    if (this.fade < 1) {
+      this.fade = Math.min(1, this.fade + delta / FADE_SECONDS);
+      this.applyEmphasis();
+      fading = true;
+    }
+    return this.grow(delta) || fading;
+  }
+
+  private grow(delta: number): boolean {
     const state = this.growing;
     if (!state) return false;
     state.elapsed += delta;
@@ -876,7 +1165,13 @@ export class ArchitectureModel {
         ? 1
         : Math.min(1, Math.max(0, growth(growing.elapsed, delay)));
     };
-    const lineFactor = (layer: number) => {
+    const shown = this.focus;
+    const lineFactor = (layer: number, part: 'attention' | 'mlp') => {
+      if (shown) {
+        if (!shown.keep.some((entry) => partHasLine(entry, layer, part)))
+          return 0.18 * (1 - this.fade);
+        return shown.lit.some((entry) => partHasLine(entry, layer, part)) ? 1.8 : 1;
+      }
       const focus =
         progress !== null
           ? layer === progress

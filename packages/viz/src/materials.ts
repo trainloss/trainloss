@@ -36,7 +36,8 @@ const OVER = {
 
 /**
  * Translucent panels with crisp one-pixel edges, drawn as instances. Each instance has
- * a color and an emphasis: -1 dimmed, 0 normal, 1 hovered, 2 selected.
+ * a color and an emphasis: -1 dimmed, 0 normal, 1 hovered, 2 selected. From -2 to -3 it
+ * fades from dimmed to gone.
  */
 export function panelMaterial(opacity = 1): ShaderMaterial {
   return new ShaderMaterial({
@@ -65,7 +66,11 @@ export function panelMaterial(opacity = 1): ShaderMaterial {
       void main() {
         vec2 distanceToEdge = min(vUv, 1.0 - vUv) / max(fwidth(vUv), vec2(1e-5));
         float edge = 1.0 - clamp(min(distanceToEdge.x, distanceToEdge.y) / 1.25, 0.0, 1.0);
-        float dim = vEmphasis < -0.5 ? 0.16 : 1.0;
+        // Below -2 an element fades out entirely, as far as -3: hidden while a part of
+        // the model is shown alone.
+        float dim = vEmphasis < -1.5
+          ? 0.16 * clamp(vEmphasis + 3.0, 0.0, 1.0)
+          : (vEmphasis < -0.5 ? 0.16 : 1.0);
         float boost = vEmphasis > 1.5 ? 2.4 : (vEmphasis > 0.5 ? 1.7 : 1.0);
         float alpha = (0.06 + 0.75 * edge) * dim * uOpacity;
         // Custom shaders skip three's output conversion, so convert to the canvas color space here.
@@ -110,7 +115,9 @@ export function pointsMaterial(pixelRatio: number, opacity = 1): ShaderMaterial 
       void main() {
         float radius = length(gl_PointCoord - 0.5);
         float alpha = smoothstep(0.5, 0.05, radius);
-        float dim = vEmphasis < -0.5 ? 0.15 : 1.0;
+        float dim = vEmphasis < -1.5
+          ? 0.15 * clamp(vEmphasis + 3.0, 0.0, 1.0)
+          : (vEmphasis < -0.5 ? 0.15 : 1.0);
         float boost = vEmphasis > 0.5 ? 1.8 : 1.0;
         float a = alpha * dim * uOpacity;
         vec3 color = linearToOutputTexel(vec4(vColor * boost, 1.0)).rgb;

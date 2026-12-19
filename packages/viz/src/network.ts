@@ -43,6 +43,15 @@ export function sameNetworkTarget(a: NetworkTarget | null, b: NetworkTarget | nu
   return a.layer === b.layer && a.part === b.part;
 }
 
+/** What a zoomed-in view of a network keeps on screen, and what its current step lights. */
+export interface NetworkFocus {
+  keep: NetworkTarget[];
+  lit: NetworkTarget[];
+}
+
+/** How long hidden layers take to fade out, in seconds. */
+const FADE_SECONDS = 0.35;
+
 export const TONE_COLORS: Record<Tone, Color> = {
   input: PALETTE.embedding,
   conv: PALETTE.query,
@@ -77,6 +86,18 @@ export interface MapImage {
    * range; without it, values use the diverging ramp: orange below zero, cyan above.
    */
   tint?: 'red' | 'green' | 'blue';
+  /** Which map of its layer this is, so a click on it can name the map. */
+  index?: number;
+}
+
+/** One value on a painted map, where the pointer hit it. */
+export interface MapPoint {
+  layer: number;
+  part: number | null;
+  /** The map's index in its layer, and the row and column on it. */
+  map: number;
+  y: number;
+  x: number;
 }
 
 const NEGATIVE = new Color(0xf0915a);
@@ -211,6 +232,11 @@ export class NetworkModel {
   private selected: NetworkTarget | null = null;
   private active: NetworkTarget | null = null;
   private readonly layerLabels: { layer: number; element: HTMLElement }[] = [];
+  /** Names over groups of layers, and the dashed rails between layers. */
+  private readonly groupLabels: HTMLElement[] = [];
+  private rails: LineSegments | null = null;
+  private focus: NetworkFocus | null = null;
+  private fade = 1;
   private growing: {
     elapsed: number;
     lastDelay: number;
@@ -325,6 +351,7 @@ export class NetworkModel {
       const rails = new LineSegments(geometry, material);
       rails.computeLineDistances();
       this.group.add(rails);
+      this.rails = rails;
     }
 
     // Invisible boxes are what the pointer hits, so thin panels and points are easy to pick.
@@ -349,6 +376,7 @@ export class NetworkModel {
       );
       tag.position.set(...entry.position);
       if (entry.layer !== null) this.layerLabels.push({ layer: entry.layer, element: tag.element });
+      else this.groupLabels.push(tag.element);
       if (entry.kind === 'layer' && entry.layer !== null && options.onLabel) {
         const layer = entry.layer;
         tag.element.style.pointerEvents = 'auto';
@@ -441,8 +469,44 @@ export class NetworkModel {
     this.update(0);
   }
 
-  /** Advances growing parts by `delta` seconds; true while some are still growing. */
+  /** Advances growing and fading parts by `delta` seconds; true while some still move. */
   update(delta: number): boolean {
+    let fading = false;
+    if (this.fade < 1) {
+      this.fade = Math.min(1, this.fade + delta / FADE_SECONDS);
+      this.applyEmphasis();
+      fading = true;
+    }
+    return this.grow(delta) || fading;
+  }
+
+  /**
+   * Shows some layers alone: the others fade away, and `focus.lit` lights up like the
+   * step of a pass. Null shows the whole network again.
+   */
+  setFocus(focus: NetworkFocus | null): void {
+    const before = this.focus;
+    this.focus = focus;
+    const sameKeep =
+      before !== null &&
+      focus !== null &&
+      JSON.stringify(before.keep) === JSON.stringify(focus.keep);
+    if (focus && !sameKeep) this.fade = 0;
+    if (!focus) this.fade = 1;
+    this.applyEmphasis();
+  }
+
+  /** A box around some layers or parts, in world space: what the camera frames to zoom in. */
+  focusBox(targets: NetworkTarget[]): Box3 {
+    const box = new Box3();
+    for (const target of targets) {
+      const part = this.layersBox(target.layer, target.layer);
+      if (!part.isEmpty()) box.union(part);
+    }
+    return box;
+  }
+
+  private grow(delta: number): boolean {
     const state = this.growing;
     if (!state) return false;
     state.elapsed += delta;
@@ -571,10 +635,34 @@ export class NetworkModel {
       mesh.position.set(...sheet.center);
       mesh.rotation.set(sheet.angle, 0, 0);
       mesh.renderOrder = 2;
+      mesh.userData = {
+        layer,
+        part,
+        map: image.index ?? pick,
+        width: image.width,
+        height: image.height,
+      };
       this.group.add(mesh);
       meshes.push(mesh);
     });
     this.painted.set(`${layer}:${part ?? ''}`, meshes);
+    if (this.focus && !this.focus.keep.some((target) => matches(target, layer, part)))
+      for (const mesh of meshes) mesh.visible = false;
+  }
+
+  /** The painted maps on screen, which the pointer can hit to pick one value. */
+  get mapTargets(): Mesh[] {
+    return [...this.painted.values()].flat().filter((mesh) => mesh.visible);
+  }
+
+  /** The value of a painted map under a hit, or null when the hit is not on a map. */
+  mapPointFor(hit: Intersection): MapPoint | null {
+    const data = hit.object.userData as Partial<MapPoint & { width: number; height: number }>;
+    if (!hit.uv || data.map === undefined || !data.width || !data.height) return null;
+    // Texture rows run from the bottom up.
+    const x = Math.min(data.width - 1, Math.max(0, Math.floor(hit.uv.x * data.width)));
+    const y = Math.min(data.height - 1, Math.max(0, Math.floor((1 - hit.uv.y) * data.height)));
+    return { layer: data.layer!, part: data.part ?? null, map: data.map, y, x };
   }
 
   /** Colors a layer's units by value, on the diverging ramp. */
@@ -635,8 +723,16 @@ export class NetworkModel {
   }
 
   private applyEmphasis(): void {
-    const { hover, selected, active } = this;
+    const { hover, selected, active, focus } = this;
+    const hidden = -2 - this.fade;
+    const kept = (layer: number, part: number | null) =>
+      !focus || focus.keep.some((target) => matches(target, layer, part));
     const level = (layer: number, part: number | null) => {
+      if (focus) {
+        if (!kept(layer, part)) return hidden;
+        if (matches(hover, layer, part)) return 1;
+        return focus.lit.some((target) => matches(target, layer, part)) ? 2 : 0;
+      }
       if (matches(selected, layer, part)) return 2;
       if (matches(active, layer, part)) return 2;
       if (matches(hover, layer, part)) return 1;
@@ -668,13 +764,35 @@ export class NetworkModel {
     };
     const factor = (layer: number, part: number | null) => {
       const value = level(layer, part);
-      return (value === 2 ? 2.4 : value === 1 ? 1.7 : value === -1 ? 0.25 : 1) * grownBy(layer);
+      const scale =
+        value === 2
+          ? 2.4
+          : value === 1
+            ? 1.7
+            : value < -1.5
+              ? 0.25 * Math.min(1, Math.max(0, value + 3))
+              : value === -1
+                ? 0.25
+                : 1;
+      return scale * grownBy(layer);
     };
     for (const lines of this.lines) lines.setFactors(factor);
     for (const [layer, tag] of this.labels) {
       tag.element.classList.toggle('is-selected', selected?.layer === layer);
       tag.element.classList.toggle('is-active', active?.layer === layer);
     }
+    // Painted maps, names and rails outside the shown layers go with them.
+    for (const [key, meshes] of this.painted) {
+      const [layer, part] = key.split(':');
+      const shown = kept(Number(layer), part ? Number(part) : null);
+      for (const mesh of meshes) mesh.visible = shown || this.fade < 0.5;
+    }
+    if (focus || this.growing === null) {
+      for (const { layer, element } of this.layerLabels)
+        element.style.opacity = !focus || kept(layer, null) ? '' : '0';
+    }
+    for (const element of this.groupLabels) element.style.opacity = focus ? '0' : '';
+    if (this.rails) this.rails.visible = !focus;
   }
 
   dispose(): void {
