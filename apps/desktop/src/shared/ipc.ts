@@ -15,6 +15,7 @@ import type {
   NewConnection,
   SignIn,
 } from './connections';
+import type { CustomModel } from '@trainloss/models';
 import type { EngineCallResult, EngineStatus } from './engine';
 import type {
   GitCommitDetail,
@@ -25,6 +26,7 @@ import type {
   UncommittedChoice,
 } from './git';
 import type { ModelInfo } from './models';
+import type { PaperRef } from './papers';
 import type { RunChunk, RunEntry } from './runs';
 import type { NamedSecret, Settings } from './settings';
 import type { TargetsResult } from './targets';
@@ -151,6 +153,11 @@ export interface IpcRequests {
   'engine:install': { args: [packages: string[]]; result: boolean };
   'output:history': { args: []; result: string[] };
   'models:inspect': { args: [source: string]; result: ModelInfo };
+  /** The model entries made from papers. */
+  'models:custom': { args: []; result: CustomModel[] };
+  'models:customDelete': { args: [id: string]; result: boolean };
+  /** A paper's PDF, downloaded from its open copy the first time. */
+  'papers:read': { args: [ref: PaperRef]; result: Uint8Array };
   'models:open': { args: []; result: string | null };
   'models:recent': { args: []; result: string[] };
   'models:scan': {
@@ -254,6 +261,7 @@ export interface IpcEvents {
   'connections:signIn': { payload: SignIn & { done?: boolean } };
   /** The repository changed: a command ran here or git ran elsewhere. */
   'git:changed': { payload: null };
+  'models:customChanged': { payload: CustomModel[] };
 }
 
 export type RequestChannel = keyof IpcRequests;
@@ -290,6 +298,9 @@ const REQUESTS: Record<RequestChannel, true> = {
   'engine:install': true,
   'output:history': true,
   'models:inspect': true,
+  'models:custom': true,
+  'models:customDelete': true,
+  'papers:read': true,
   'models:open': true,
   'models:recent': true,
   'models:scan': true,
@@ -362,6 +373,7 @@ const EVENTS: Record<EventChannel, true> = {
   'settings:changed': true,
   'workspace:changed': true,
   'fs:changed': true,
+  'models:customChanged': true,
   'engine:status': true,
   'engine:notification': true,
   'output:append': true,

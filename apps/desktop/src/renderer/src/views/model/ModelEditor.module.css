@@ -629,3 +629,30 @@ button.chip:hover {
   grid-row: 1 / span 3;
   grid-column: 2;
 }
+
+/* A paper's title opens it when there is a copy to read. */
+.paperTitle {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.paperTitle:hover {
+  text-decoration: underline;
+}
+
+.paperTitle:focus-visible {
+  border-radius: 2px;
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.paperActions {
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+}

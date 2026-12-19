@@ -1,5 +1,7 @@
 import {
   countParameters,
+  customIdOf,
+  customSource,
   formatParameters,
   LANDMARK_MODELS,
   networkLandmarkFor,
@@ -7,6 +9,7 @@ import {
   summarizeTensors,
   type ArchitectureSpec,
   type Component,
+  type CustomModel,
   type LandmarkModel,
   type NetworkLandmark,
 } from '@trainloss/models';
@@ -14,6 +17,7 @@ import type { ElementTarget } from '@trainloss/viz';
 import { useEffect, useMemo, useState } from 'react';
 import { hubSource, parseModelSource, type ModelInfo } from '@shared/models';
 import { errorMessage, invoke } from '../../lib/bridge';
+import { useCustomModels } from '../../state/custom-models';
 import {
   NO_TRANSFORMER_ABLATIONS,
   useModelEdits,
@@ -96,29 +100,50 @@ function ParameterBreakdown({ counts, total }: { counts: Record<string, number>;
   );
 }
 
-function SourceSection({ landmark }: { landmark: LandmarkModel }) {
+/** Who made a model and on what, for the Source section. */
+interface SourceFacts {
+  rows: DetailRow[];
+  /** A model entry's summary, written from its paper. */
+  summary: string | null;
+}
+
+function sourceFacts(
+  model: Pick<
+    LandmarkModel,
+    'organization' | 'released' | 'trainingTokens' | 'trainingData' | 'license'
+  >,
+  repository: string | null,
+  summary: string | null,
+): SourceFacts {
   const rows: DetailRow[] = [
-    ['Organization', landmark.organization],
-    ['Released', String(landmark.released)],
-    ['Repository', landmark.id],
+    ['Organization', model.organization],
+    ['Released', String(model.released)],
   ];
-  if (landmark.trainingTokens)
-    rows.push(['Training tokens', formatTokens(landmark.trainingTokens)]);
-  rows.push(['Training data', landmark.trainingData]);
-  if (landmark.license) rows.push(['License', landmark.license]);
+  if (repository) rows.push(['Repository', repository]);
+  if (model.trainingTokens) rows.push(['Training tokens', formatTokens(model.trainingTokens)]);
+  rows.push(['Training data', model.trainingData]);
+  if (model.license) rows.push(['License', model.license]);
+  return { rows, summary };
+}
+
+function SourceSection({ facts }: { facts: SourceFacts }) {
   return (
     <section className={styles.section}>
       <h3 className={styles.heading}>Source</h3>
-      <Rows rows={rows} />
+      {facts.summary ? <p className={styles.note}>{facts.summary}</p> : null}
+      <Rows rows={facts.rows} />
     </section>
   );
 }
 
 interface InspectorProps {
+  source: string;
   spec: ArchitectureSpec;
   info: ModelInfo | null;
   infoError: string | null;
-  landmark: LandmarkModel | undefined;
+  /** False for an entry made from a paper with no released checkpoint. */
+  checkpoint: boolean;
+  facts: SourceFacts | null;
   name: string;
   repo: string | null;
   selected: ElementTarget | null;
@@ -140,10 +165,12 @@ interface InspectorProps {
 
 /** The model panel: what is selected, the editable settings, export, and the facts. */
 function Inspector({
+  source,
   spec,
   info,
   infoError,
-  landmark,
+  checkpoint,
+  facts,
   name,
   repo,
   selected,
@@ -272,25 +299,29 @@ function Inspector({
         ablationLines={ablationLines}
       />
 
-      <section className={styles.section}>
-        <h3 className={styles.heading}>Checkpoint</h3>
-        {info ? (
-          <Rows
-            rows={[
-              ['Tensors', count(info.tensors.length)],
-              ['Data types', dtypes.join(', ') || 'None'],
-              ['Weight files', weightBytes ? formatBytes(weightBytes) : 'None'],
-              ['Tokenizer', info.hasTokenizer ? 'Included' : 'Not included'],
-              ...(info.revision ? ([['Revision', info.revision.slice(0, 12)]] as DetailRow[]) : []),
-            ]}
-          />
-        ) : (
-          <p className={styles.note}>{infoError ?? 'Reading'}</p>
-        )}
-      </section>
+      {checkpoint ? (
+        <section className={styles.section}>
+          <h3 className={styles.heading}>Checkpoint</h3>
+          {info ? (
+            <Rows
+              rows={[
+                ['Tensors', count(info.tensors.length)],
+                ['Data types', dtypes.join(', ') || 'None'],
+                ['Weight files', weightBytes ? formatBytes(weightBytes) : 'None'],
+                ['Tokenizer', info.hasTokenizer ? 'Included' : 'Not included'],
+                ...(info.revision
+                  ? ([['Revision', info.revision.slice(0, 12)]] as DetailRow[])
+                  : []),
+              ]}
+            />
+          ) : (
+            <p className={styles.note}>{infoError ?? 'Reading'}</p>
+          )}
+        </section>
+      ) : null}
 
-      {landmark ? <SourceSection landmark={landmark} /> : null}
-      <PapersSection modelId={landmark?.id ?? repo ?? ''} />
+      {facts ? <SourceSection facts={facts} /> : null}
+      <PapersSection source={source} />
     </>
   );
 }
@@ -319,7 +350,45 @@ function landmarkModel(source: string, landmark: NetworkLandmark): WorkbenchMode
 
 export function ModelEditor({ source }: { source: string }) {
   if (source.startsWith(NOTEBOOK_MODEL_PREFIX)) return <NotebookModelEditor source={source} />;
+  if (customIdOf(source) !== null) return <CustomModelEditor source={source} />;
   return <BuiltInOrHubEditor source={source} />;
+}
+
+function customWorkbenchModel(source: string, model: CustomModel): WorkbenchModel | null {
+  const architecture = model.architecture;
+  if (architecture.kind !== 'network') return null;
+  return {
+    source,
+    id: model.id,
+    name: model.name,
+    spec: architecture.network,
+    facts: [
+      ['Input', architecture.input],
+      ['Output', architecture.output],
+    ],
+    about: sourceFacts(model, null, null).rows,
+    note: model.summary,
+    papers: true,
+  };
+}
+
+/** A model entry made from a paper: a network, or a transformer drawn from its config. */
+function CustomModelEditor({ source }: { source: string }) {
+  const loaded = useCustomModels((state) => state.loaded);
+  const model = useCustomModels((state) =>
+    state.models.find((entry) => customSource(entry.id) === source),
+  );
+  const workbench = useMemo(
+    () => (model ? customWorkbenchModel(source, model) : null),
+    [source, model],
+  );
+  if (!model) {
+    return (
+      <EmptyState message={loaded ? 'This model entry was deleted' : 'Reading the model entry'} />
+    );
+  }
+  if (workbench) return <NetworkWorkbench model={workbench} />;
+  return <TransformerEditor source={source} custom={model} />;
 }
 
 function BuiltInOrHubEditor({ source }: { source: string }) {
@@ -340,9 +409,13 @@ function hubRepo(source: string): string | null {
 
 const NO_OVERRIDES: Record<string, unknown> = {};
 
-function TransformerEditor({ source }: { source: string }) {
-  const landmark = LANDMARK_MODELS.find((model) => hubSource(model.id) === source);
-  const repo = hubRepo(source);
+function TransformerEditor({ source, custom }: { source: string; custom?: CustomModel }) {
+  const landmark = custom
+    ? undefined
+    : LANDMARK_MODELS.find((model) => hubSource(model.id) === source);
+  const repo = custom ? custom.repository : hubRepo(source);
+  // An entry made from a paper reads the checkpoint its paper names, when there is one.
+  const inspected = custom ? (custom.repository ? hubSource(custom.repository) : null) : source;
   const [info, setInfo] = useState<ModelInfo | null>(null);
   const [infoError, setInfoError] = useState<string | null>(null);
   const [selected, setSelected] = useState<ElementTarget | null>(null);
@@ -354,8 +427,9 @@ function TransformerEditor({ source }: { source: string }) {
   const reset = useModelEdits((state) => state.reset);
 
   useEffect(() => {
+    if (!inspected) return;
     let cancelled = false;
-    invoke('models:inspect', source).then(
+    invoke('models:inspect', inspected).then(
       (result) => {
         if (!cancelled) setInfo(result);
       },
@@ -366,11 +440,25 @@ function TransformerEditor({ source }: { source: string }) {
     return () => {
       cancelled = true;
     };
-  }, [source]);
+  }, [inspected]);
 
   // A landmark's built-in configuration matches the Hub copy, and using it from the start
-  // avoids rebuilding the view when the Hub answers.
-  const config = landmark?.config ?? info?.config ?? null;
+  // avoids rebuilding the view when the Hub answers. An entry's configuration comes from
+  // its paper.
+  const config =
+    (custom?.architecture.kind === 'transformer' ? custom.architecture.config : null) ??
+    landmark?.config ??
+    info?.config ??
+    null;
+  const facts = useMemo(
+    () =>
+      custom
+        ? sourceFacts(custom, custom.repository, custom.summary)
+        : landmark
+          ? sourceFacts(landmark, landmark.id, null)
+          : null,
+    [custom, landmark],
+  );
   const parsed = useMemo((): { spec: ArchitectureSpec | null; error: string | null } => {
     if (!config) return { spec: null, error: null };
     try {
@@ -439,7 +527,8 @@ function TransformerEditor({ source }: { source: string }) {
     return <EmptyState message="Reading model" />;
   }
 
-  const name = landmark?.name ?? repo ?? info?.source.split(/[\\/]/).pop() ?? 'Model';
+  const name =
+    custom?.name ?? landmark?.name ?? repo ?? info?.source.split(/[\\/]/).pop() ?? 'Model';
   const setAblations = (next: TransformerAblations) =>
     update(source, { transformerAblations: next });
 
@@ -475,10 +564,12 @@ function TransformerEditor({ source }: { source: string }) {
       </ArchitectureCanvas>
       <SidePanel>
         <Inspector
+          source={source}
           spec={spec}
           info={info}
           infoError={infoError}
-          landmark={landmark}
+          checkpoint={inspected !== null}
+          facts={facts}
           name={name}
           repo={repo}
           selected={selected}

@@ -38,6 +38,9 @@ import { chooseDataset, recentDatasets, scanDatasets } from './datasets';
 import { checkEngineParams } from './engine/params';
 import { installPackages } from './engine/install';
 import { chooseModelFolder, inspectModel, recentModels, scanModels } from './models';
+import { customModels, deleteCustomModel } from './custom-models';
+import { papers } from './papers';
+import { isPaperRef } from '@shared/papers';
 import { outputHistory } from './output';
 import { APP_ORIGIN } from './protocol';
 import { secretStatus, setSecret } from './secrets';
@@ -161,6 +164,12 @@ export function registerIpc(): void {
   handle('output:history', () => outputHistory());
 
   handle('models:inspect', (_context, source) => inspectModel(source));
+  handle('models:custom', () => customModels().list());
+  handle('models:customDelete', (_context, id) => deleteCustomModel(String(id)));
+  handle('papers:read', (_context, ref) => {
+    if (!isPaperRef(ref)) throw new Error('Not a paper');
+    return papers().read(ref);
+  });
   handle('models:open', () => chooseModelFolder());
   handle('models:recent', () => recentModels());
   handle('models:scan', () => scanModels());

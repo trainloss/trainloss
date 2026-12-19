@@ -17,5 +17,10 @@
     "src/main/**/*",
     "src/preload/**/*",
     "src/shared/**/*"
+  ],
+  "references": [
+    {
+      "path": "../../packages/models"
+    }
   ]
 }

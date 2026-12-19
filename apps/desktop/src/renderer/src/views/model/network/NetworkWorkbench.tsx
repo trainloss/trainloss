@@ -443,7 +443,7 @@ function NetworkPanel({
         </section>
       ) : null}
 
-      {model.papers ? <PapersSection modelId={model.id} /> : null}
+      {model.papers ? <PapersSection source={model.source} /> : null}
     </>
   );
 }

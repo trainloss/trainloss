@@ -2,6 +2,7 @@ import { networkLandmarkFor } from '@trainloss/models';
 import { create } from 'zustand';
 import { runName } from '@shared/runs';
 import { documentedDataset } from '../views/dataset/composition';
+import { customModelFor } from './custom-models';
 
 /** Everything that can be open in an editor tab. */
 export type EditorInput =
@@ -11,7 +12,9 @@ export type EditorInput =
   | { kind: 'run'; source: string }
   /** One file's uncommitted changes: staged, or not yet staged. `root` is the repository's. */
   | { kind: 'diff'; root: string; path: string; staged: boolean; from?: string }
-  | { kind: 'commit'; root: string; sha: string };
+  | { kind: 'commit'; root: string; sha: string }
+  /** A paper, by the key `paperKey` gives it, read in the PDF viewer. */
+  | { kind: 'paper'; key: string; title: string };
 
 export interface EditorTab {
   id: string;
@@ -28,6 +31,8 @@ export function editorId(input: EditorInput): string {
       return `diff:${input.staged ? 'staged' : 'changes'}:${input.root}:${input.path}`;
     case 'commit':
       return `commit:${input.root}:${input.sha}`;
+    case 'paper':
+      return `paper:${input.key}`;
     default:
       return `${input.kind}:${input.source}`;
   }
@@ -46,7 +51,11 @@ export function editorTitle(input: EditorInput): string {
       // Models from notebooks are named by their class: notebook:<path>#<class>.
       if (input.source.startsWith('notebook:'))
         return input.source.slice(input.source.lastIndexOf('#') + 1);
-      return networkLandmarkFor(input.source)?.name ?? basename(input.source);
+      return (
+        networkLandmarkFor(input.source)?.name ??
+        customModelFor(input.source)?.name ??
+        basename(input.source)
+      );
     }
     case 'dataset':
       return documentedDataset(input.source)?.name ?? basename(input.source);
@@ -56,6 +65,8 @@ export function editorTitle(input: EditorInput): string {
       return `${basename(input.path.replace(/\/$/, ''))} (${input.staged ? 'staged' : 'changes'})`;
     case 'commit':
       return `Commit ${input.sha.slice(0, 7)}`;
+    case 'paper':
+      return input.title;
   }
 }
 

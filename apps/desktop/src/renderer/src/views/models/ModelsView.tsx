@@ -1,20 +1,24 @@
 import {
   analyzeNetwork,
   countParameters,
+  customParameters,
+  customSource,
   formatParameters,
   LANDMARK_MODELS,
   NETWORK_LANDMARKS,
   networkSource,
   papersFor,
   specFromConfig,
+  type CustomModel,
 } from '@trainloss/models';
 import { FolderOpen, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useId, useState } from 'react';
 import { hubSource, REPO_PATTERN } from '@shared/models';
 import { invoke } from '../../lib/bridge';
 import { basename, relativeTo } from '../../lib/paths';
-import { useEditors } from '../../state/editors';
-import { notifyError } from '../../state/notifications';
+import { useCustomModels } from '../../state/custom-models';
+import { editorId, useEditors } from '../../state/editors';
+import { notify, notifyError } from '../../state/notifications';
 import { useWorkspace } from '../../state/workspace';
 import { Button } from '../../ui/Button';
 import { IconButton } from '../../ui/IconButton';
@@ -43,6 +47,32 @@ const LANDMARKS = [
 
 function openModel(source: string) {
   useEditors.getState().open({ kind: 'model', source });
+}
+
+/** Right-clicking an entry made from a paper offers to delete it. */
+async function entryMenu(model: CustomModel) {
+  const picked = await invoke('menu:context', [
+    { id: 'open', label: 'Open' },
+    { id: 'delete', label: 'Delete…' },
+  ]).catch(notifyError);
+  if (picked === 'open') openModel(customSource(model.id));
+  if (picked !== 'delete') return;
+  const answer = await invoke('dialog:message', {
+    message: `Delete “${model.name}”?`,
+    detail: 'The entry and the paper copies kept for it are removed from TrainLoss.',
+    buttons: ['Delete', 'Cancel'],
+    defaultId: 1,
+    cancelId: 1,
+  }).catch(notifyError);
+  if (answer !== 0) return;
+  try {
+    await invoke('models:customDelete', model.id);
+    const editors = useEditors.getState();
+    editors.close(editorId({ kind: 'model', source: customSource(model.id) }));
+    notify(`Deleted ${model.name}`);
+  } catch (error) {
+    notifyError(error);
+  }
 }
 
 interface Scan {
@@ -88,6 +118,7 @@ export function ModelsView() {
   const workspace = useWorkspace((state) => state.workspace);
   const [scan, setScan] = useState<Scan | null>(null);
   const [recent, setRecent] = useState<string[]>([]);
+  const customs = useCustomModels((state) => state.models);
 
   const refresh = useCallback(() => {
     invoke('models:scan').then(setScan).catch(notifyError);
@@ -148,6 +179,21 @@ export function ModelsView() {
         <Section title="Hugging Face cache">
           {scan.cache.map(({ repo, path }) => (
             <Item key={path} name={repo} title={path} onOpen={() => openModel(path)} />
+          ))}
+        </Section>
+      ) : null}
+
+      {customs.length ? (
+        <Section title="Your models">
+          {customs.map((model) => (
+            <Item
+              key={model.id}
+              name={model.name}
+              detail={`${formatParameters(customParameters(model))} · ${model.released}`}
+              title={model.summary}
+              onOpen={() => openModel(customSource(model.id))}
+              onContextMenu={() => void entryMenu(model)}
+            />
           ))}
         </Section>
       ) : null}

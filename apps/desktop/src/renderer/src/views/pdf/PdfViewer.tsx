@@ -9,6 +9,7 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { PdfSource } from '@shared/papers';
 import { errorMessage, invoke, subscribe } from '../../lib/bridge';
 import { notifyError } from '../../state/notifications';
 import { EmptyState } from '../../ui/EmptyState';
@@ -17,20 +18,18 @@ import styles from './PdfViewer.module.css';
 import type { PDFDocumentProxy } from './pdfjs';
 import { CSS_UNITS, fitPercent, nextZoom, type PageSize, type Zoom } from './zoom';
 import { tip } from '../../ui/Tooltip';
+import { readPdf } from './read';
 
 /** The width of a page thumbnail, in pixels. */
 const THUMB_WIDTH = 108;
-
-function baseName(path: string): string {
-  return path.split(/[\\/]/).pop() ?? path;
-}
 
 /**
  * A PDF in the editor area: pages drawn as they scroll into view, page thumbnails down
  * the side, zoom to fit the page or the width, and rotation. It reloads when the file
  * changes on disk.
  */
-export function PdfViewer({ path }: { path: string }) {
+export function PdfViewer({ source, title }: { source: PdfSource; title: string }) {
+  const path = source.kind === 'file' ? source.path : null;
   const [document, setDocument] = useState<PDFDocumentProxy | null>(null);
   const [sizes, setSizes] = useState<PageSize[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +50,7 @@ export function PdfViewer({ path }: { path: string }) {
     let task: { destroy(): Promise<void> } | null = null;
     void (async () => {
       try {
-        const [bytes, pdfjs] = await Promise.all([invoke('fs:readBytes', path), import('./pdfjs')]);
+        const [bytes, pdfjs] = await Promise.all([readPdf(source), import('./pdfjs')]);
         // pdf.js takes ownership of the buffer it reads.
         // Without WebAssembly, which the content security policy does not allow.
         const loading = pdfjs.getDocument({ data: bytes.slice(), useWasm: false });
@@ -76,12 +75,14 @@ export function PdfViewer({ path }: { path: string }) {
       cancelled = true;
       if (task) void task.destroy();
     };
+    // A tab keeps its source; a file reloads when it changes on disk.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, version]);
 
   useEffect(
     () =>
       subscribe('fs:changed', ({ paths }) => {
-        if (paths.includes(path)) setVersion((value) => value + 1);
+        if (path && paths.includes(path)) setVersion((value) => value + 1);
       }),
     [path],
   );
@@ -223,8 +224,12 @@ export function PdfViewer({ path }: { path: string }) {
     return () => root.removeEventListener('wheel', onWheel);
   }, [reference, box, rotation, document]);
 
-  if (error) return <EmptyState message={`${baseName(path)} could not be opened: ${error}`} />;
-  if (!document) return <EmptyState message="Opening the PDF" />;
+  if (error) return <EmptyState message={`${title} could not be opened: ${error}`} />;
+  if (!document) {
+    return (
+      <EmptyState message={source.kind === 'paper' ? 'Opening the paper' : 'Opening the PDF'} />
+    );
+  }
 
   const fitted = zoom === 'fit-page' || zoom === 'fit-width';
 
@@ -241,8 +246,8 @@ export function PdfViewer({ path }: { path: string }) {
           >
             <PanelLeft size={15} strokeWidth={1.8} />
           </IconButton>
-          <span className={styles.title} {...tip(baseName(path), { overflow: true })}>
-            {baseName(path)}
+          <span className={styles.title} {...tip(title, { overflow: true })}>
+            {title}
           </span>
         </div>
         <div className={styles.center}>
@@ -296,13 +301,15 @@ export function PdfViewer({ path }: { path: string }) {
           >
             <RotateCw size={15} strokeWidth={1.8} />
           </IconButton>
-          <IconButton
-            label="Show in folder"
-            size="sm"
-            onClick={() => invoke('shell:reveal', path).catch(notifyError)}
-          >
-            <FolderOpen size={15} strokeWidth={1.8} />
-          </IconButton>
+          {path ? (
+            <IconButton
+              label="Show in folder"
+              size="sm"
+              onClick={() => invoke('shell:reveal', path).catch(notifyError)}
+            >
+              <FolderOpen size={15} strokeWidth={1.8} />
+            </IconButton>
+          ) : null}
         </div>
       </div>
       <div className={styles.body}>

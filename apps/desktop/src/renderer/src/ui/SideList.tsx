@@ -28,11 +28,14 @@ export function Item({
   detail,
   title,
   onOpen,
+  onContextMenu,
 }: {
   name: string;
   detail?: string;
   title?: string;
   onOpen(): void;
+  /** Offers what else can be done with the item. */
+  onContextMenu?(): void;
 }) {
   return (
     <li>
@@ -41,6 +44,14 @@ export function Item({
         className={styles.item}
         {...tip(title ?? name, { overflow: !title || title === name })}
         onClick={onOpen}
+        onContextMenu={
+          onContextMenu
+            ? (event) => {
+                event.preventDefault();
+                onContextMenu();
+              }
+            : undefined
+        }
       >
         <span className={styles.name}>{name}</span>
         {detail ? <span className={styles.detail}>{detail}</span> : null}

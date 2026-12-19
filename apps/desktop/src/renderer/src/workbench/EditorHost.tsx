@@ -1,4 +1,6 @@
 import { lazy, Suspense } from 'react';
+import { parsePaperKey } from '@shared/papers';
+import { basename } from '../lib/paths';
 import type { EditorTab } from '../state/editors';
 import { EmptyState } from '../ui/EmptyState';
 import { isNotebookPath } from '../views/notebook/store';
@@ -50,7 +52,11 @@ export function EditorHost({ tab }: { tab: EditorTab }) {
           {isNotebookPath(tab.input.path) ? (
             <NotebookEditor key={tab.input.path} path={tab.input.path} />
           ) : isPdfPath(tab.input.path) ? (
-            <PdfViewer key={tab.input.path} path={tab.input.path} />
+            <PdfViewer
+              key={tab.input.path}
+              source={{ kind: 'file', path: tab.input.path }}
+              title={basename(tab.input.path)}
+            />
           ) : (
             <CodeEditor path={tab.input.path} />
           )}
@@ -92,6 +98,15 @@ export function EditorHost({ tab }: { tab: EditorTab }) {
           <CommitEditor key={tab.id} root={tab.input.root} sha={tab.input.sha} />
         </Suspense>
       );
+    case 'paper': {
+      const ref = parsePaperKey(tab.input.key);
+      if (!ref) return <EmptyState message={`${tab.title} cannot be displayed`} />;
+      return (
+        <Suspense fallback={null}>
+          <PdfViewer key={tab.id} source={{ kind: 'paper', ref }} title={tab.input.title} />
+        </Suspense>
+      );
+    }
     default:
       return <EmptyState message={`${tab.title} cannot be displayed`} />;
   }

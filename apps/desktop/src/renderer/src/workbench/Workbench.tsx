@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react';
 import { CommandPalette } from '../commands/CommandPalette';
 import { dispatchKeyboardEvent } from '../commands/registry';
+import { syncCustomModels } from '../state/custom-models';
 import { useLayout } from '../state/layout';
 import { useWorkspace } from '../state/workspace';
 import { TooltipLayer } from '../ui/Tooltip';
@@ -46,6 +47,10 @@ export function Workbench() {
   const agentWidth = useLayout((state) => state.agentWidth);
   const setAgentWidth = useLayout((state) => state.setAgentWidth);
   const workspaceName = useWorkspace((state) => state.workspace?.name);
+
+  useEffect(() => {
+    syncCustomModels();
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
