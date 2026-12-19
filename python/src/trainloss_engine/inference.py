@@ -83,6 +83,10 @@ class Parts:
 class LastTrace:
     id: int
     attention: Any  # float32 tensor [layers, heads, tokens, tokens] on the CPU
+    # What the trace ran, so its arithmetic can be recorded again one layer at a time.
+    input_ids: Any = None
+    ablate: dict[str, Any] | None = None
+    details: dict[Any, Any] | None = None
 
 
 _lock = threading.Lock()
@@ -618,7 +622,13 @@ def trace(
                 "mlp": encode(parts.mlp[..., :dims].contiguous().cpu().numpy()),
             }
         _trace_count += 1
-        _last = LastTrace(id=_trace_count, attention=attention.cpu())
+        _last = LastTrace(
+            id=_trace_count,
+            attention=attention.cpu(),
+            input_ids=input_ids,
+            ablate=ablate,
+            details={},
+        )
         return {
             "id": _trace_count,
             "device": loaded.device,
