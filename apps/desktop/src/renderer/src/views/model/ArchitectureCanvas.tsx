@@ -7,6 +7,7 @@ import {
   TokenStream,
   type ElementTarget,
   type Insets,
+  type PartFocus,
   type SceneAnchor,
   type TokenTile,
 } from '@trainloss/viz';
@@ -20,7 +21,6 @@ import { IconButton } from '../../ui/IconButton';
 import styles from './ArchitectureCanvas.module.css';
 import { InsetsContext, ModeSwitch, type ViewMode } from './CanvasOverlay';
 import { targetName } from './describe';
-import { HEAD_METRICS } from './inference';
 import type { InferenceView } from './useInference';
 import { hasWebGL2 } from './webgl';
 import { loadLayerWeights, type LayerWeights } from './weights';
@@ -59,6 +59,13 @@ interface Props {
   progress?: number | null;
   /** Written in the scene above the stage the pass is at, and moving with it. */
   note?: ReactNode;
+  /**
+   * A part of the model shown alone during a pass: the rest fades away and the camera
+   * flies in to it.
+   */
+  focus?: PartFocus | null;
+  /** A click on the model during a pass, with the drawn MLP unit it hit, if any. */
+  onPick?(target: ElementTarget | null, point: number | null): void;
   /** Panels drawn over the view, such as a pass's controls. */
   children?: ReactNode;
 }
@@ -106,6 +113,8 @@ export function ArchitectureCanvas({
   inference,
   progress = null,
   note = null,
+  focus = null,
+  onPick,
   children,
 }: Props) {
   const host = useRef<HTMLDivElement>(null);
@@ -148,7 +157,7 @@ export function ArchitectureCanvas({
     scene.fitObject(current.group, animate);
   };
 
-  const focus = (layer: number) => {
+  const focusOnLayer = (layer: number) => {
     const scene = hologram.current;
     const current = model.current;
     if (!scene || !current) return;
@@ -164,7 +173,7 @@ export function ArchitectureCanvas({
     if (!scene) return;
     const built = new ArchitectureModel(spec, {
       pixelRatio: scene.pixelRatio,
-      onLayerLabel: (layer) => focus(layer),
+      onLayerLabel: (layer) => focusOnLayer(layer),
     });
     scene.scene.add(built.group);
     model.current = built;
@@ -212,14 +221,20 @@ export function ArchitectureCanvas({
   // the view changes, so Architecture and Weights share a view.
   const tokenView = mode === 'tokenizer';
   const passView = mode === 'pass';
+  const shownFocus = passView ? focus : null;
+  const focused = shownFocus !== null;
+  // The parts kept on screen, and the ones lit, as keys: the camera moves when the kept
+  // part changes, the note when the lit one does.
+  const keepKey = shownFocus ? JSON.stringify(shownFocus.keep) : '';
+  const litKey = shownFocus ? JSON.stringify(shownFocus.lit) : '';
   useEffect(() => {
     const stream = tokenStream.current;
     const current = model.current;
     if (!stream || !current) return;
-    stream.group.visible = tokenView || passView;
+    stream.group.visible = tokenView || (passView && !focused);
     current.showInputOnly(tokenView);
     hologram.current?.requestRender();
-  }, [tokenView, passView, spec]);
+  }, [tokenView, passView, focused, spec]);
   useEffect(() => {
     const scene = hologram.current;
     const stream = tokenStream.current;
@@ -238,17 +253,34 @@ export function ArchitectureCanvas({
     const scene = hologram.current;
     const stream = tokenStream.current;
     const current = model.current;
-    if (!scene || !stream || !current || !passView || !follow) return;
+    if (!scene || !stream || !current || !passView) return;
     // Room above the model for the note about the step.
     const roomAbove = (box: ReturnType<typeof current.stagesBox>) => {
       box.max.y += (box.max.y - box.min.y) * 0.6;
       return box;
     };
+    // Zoomed into a part, the camera flies in to it whether or not it follows the pass.
+    if (shownFocus) {
+      const box = current.focusBox(shownFocus.keep);
+      if (!box.isEmpty()) scene.fit(roomAbove(box));
+      return;
+    }
+    if (!follow) return;
     if (progress === null || progress <= -2) {
       scene.fit(roomAbove(current.stagesBox(-1, 1).union(stream.bounds)), true, stream.view);
     } else scene.fit(roomAbove(current.stagesBox(progress - 2, progress + 2)));
-    // The model is read when the step changes, not when an edit rebuilds it.
-  }, [passView, follow, progress, tokenRows]);
+    // The model is read when the step changes, not when an edit rebuilds it; the focus
+    // by its key.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [passView, follow, progress, tokenRows, keepKey]);
+
+  // The part shown alone, and what its step lights.
+  useEffect(() => {
+    model.current?.setFocus(shownFocus);
+    hologram.current?.requestRender();
+    // The keys stand for the focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keepKey, litKey, spec]);
 
   useEffect(() => {
     const stream = tokenStream.current;
@@ -290,10 +322,16 @@ export function ArchitectureCanvas({
       placed.current = false;
       return;
     }
-    const point = progress === null || progress <= -2 ? stream.top : current.stageTop(progress);
+    const point = shownFocus
+      ? current.focusTop(shownFocus.lit.length ? shownFocus.lit : shownFocus.keep)
+      : progress === null || progress <= -2
+        ? stream.top
+        : current.stageTop(progress);
     anchor.moveTo(point, placed.current);
     placed.current = true;
-  }, [anchor, showNote, progress, spec, tokenRows]);
+    // The keys stand for the focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [anchor, showNote, progress, spec, tokenRows, keepKey, litKey]);
 
   useEffect(() => {
     tokenStream.current?.setSelected(selectedToken);
@@ -368,9 +406,10 @@ export function ArchitectureCanvas({
   useEffect(() => {
     const current = model.current;
     if (!current) return;
+    // A pass writes what the lens predicts along the way; the parts keep their own colors.
     const shown = mode === 'pass' ? inference : null;
-    current.setHeadLevels(shown?.headLevels ?? null);
-    current.setLayerLevels(shown?.layerLevels ?? null);
+    current.setHeadLevels(null);
+    current.setLayerLevels(null);
     current.setLayerNotes(shown?.notes ?? null);
     hologram.current?.requestRender();
   }, [mode, inference, spec]);
@@ -378,17 +417,20 @@ export function ArchitectureCanvas({
   useEffect(() => {
     if (mode === 'tokenizer') model.current?.setEmphasis(null, null, null);
     else if (mode === 'pass')
-      model.current?.setEmphasis(hover?.target ?? null, selected, null, progress);
+      model.current?.setEmphasis(hover?.target ?? null, selected, null, focused ? null : progress);
     else model.current?.setEmphasis(hover?.target ?? null, selected, focusLayer);
     hologram.current?.requestRender();
-  }, [hover, selected, focusLayer, mode, progress, spec]);
+  }, [hover, selected, focusLayer, mode, progress, spec, focused]);
 
-  const pickAt = (clientX: number, clientY: number): ElementTarget | null => {
+  const hitAt = (clientX: number, clientY: number) => {
     const scene = hologram.current;
     const current = model.current;
     if (!scene || !current) return null;
-    const hit = scene.pick(clientX, clientY, current.targets);
-    return hit ? current.targetFor(hit) : null;
+    return scene.pick(clientX, clientY, current.targets);
+  };
+  const pickAt = (clientX: number, clientY: number): ElementTarget | null => {
+    const hit = hitAt(clientX, clientY);
+    return hit ? (model.current?.targetFor(hit) ?? null) : null;
   };
 
   return (
@@ -432,7 +474,12 @@ export function ArchitectureCanvas({
             onSelectToken(hit ? stream.tokenFor(hit) : null);
             return;
           }
-          const target = pickAt(event.clientX, event.clientY);
+          const hit = hitAt(event.clientX, event.clientY);
+          const target = hit ? (model.current?.targetFor(hit) ?? null) : null;
+          if (mode === 'pass' && onPick) {
+            onPick(target, hit ? (model.current?.pointFor(hit) ?? null) : null);
+            return;
+          }
           onSelect(target);
           if (target?.layer !== null && target?.layer !== undefined) setFocusLayer(target.layer);
         }}
@@ -520,7 +567,10 @@ export function ArchitectureCanvas({
               const scene = hologram.current;
               const stream = tokenStream.current;
               const current = model.current;
-              if (passView && scene && stream && current)
+              if (shownFocus && scene && current) {
+                const box = current.focusBox(shownFocus.keep);
+                if (!box.isEmpty()) scene.fit(box);
+              } else if (passView && scene && stream && current)
                 scene.fitWith(current.group, stream.bounds);
               else fitAll();
             }}
@@ -533,16 +583,6 @@ export function ArchitectureCanvas({
         <div className={styles.legend} aria-label="Color scales" data-keep-clear>
           <Ramp label="Head weight norm" tone="head" low="Low" high="High" />
           <Ramp label="MLP unit weight norm" tone="mlp" low="Low" high="High" />
-        </div>
-      ) : null}
-      {mode === 'pass' && inference && !noWebGL ? (
-        <div className={styles.legend} aria-label="Color scale" data-keep-clear>
-          <Ramp
-            label={HEAD_METRICS.find((entry) => entry.id === inference.metric)?.scale ?? ''}
-            tone="head"
-            low="0"
-            high={inference.metric === 'spread' ? '1' : '100%'}
-          />
         </div>
       ) : null}
     </div>

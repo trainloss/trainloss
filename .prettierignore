@@ -7,3 +7,4 @@ release/
 coverage/
 python/
 next-env.d.ts
+apps/desktop/src/renderer/src/views/model/transformer/fixtures/

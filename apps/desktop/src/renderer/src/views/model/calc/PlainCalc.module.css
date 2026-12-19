@@ -1,0 +1,242 @@
+/* Calculations as plain math in a monospace font: few colors, no boxes around numbers. */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 100%;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--bg-panel) 94%, transparent);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  backdrop-filter: blur(10px);
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.title {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.subtitle {
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.body {
+  min-height: 0;
+  padding: 8px 12px 12px;
+  overflow: auto;
+}
+
+.body[aria-busy] {
+  opacity: 0.6;
+}
+
+.calc {
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+.warning {
+  margin: 0 0 8px;
+  color: var(--warn);
+  font-family: var(--font-ui);
+  font-size: var(--text-sm);
+}
+
+.block {
+  margin-bottom: 6px;
+}
+
+.label {
+  margin: 0;
+  color: var(--ink-3);
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+}
+
+.line {
+  display: grid;
+  grid-template-columns: 2.4em minmax(0, 1fr);
+}
+
+.lead {
+  padding-right: 0.6em;
+  color: var(--ink-3);
+  text-align: right;
+}
+
+.text {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.step {
+  margin: 0 0 2px -8px;
+  padding: 2px 0 2px 6px;
+  border-left: 2px solid transparent;
+}
+
+.step[data-current] {
+  border-left-color: var(--holo);
+}
+
+.head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.stepButton {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  padding: 1px 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.stepButton:hover,
+.step[data-current] .stepButton {
+  color: var(--ink);
+}
+
+.stepNo {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.stepTitle {
+  min-width: 0;
+}
+
+.zoom {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+  font-size: var(--text-xs);
+  line-height: 18px;
+}
+
+.zoom:hover {
+  border-color: var(--holo);
+  color: var(--ink);
+}
+
+.why {
+  margin: 4px 0 6px 2.4em;
+  padding: 4px 0 4px 10px;
+  border-left: 1px solid var(--line-2);
+  color: var(--ink-2);
+  font-family: var(--font-ui);
+}
+
+.why p {
+  margin: 0;
+}
+
+.formula {
+  margin-top: 4px !important;
+  color: var(--ink);
+  font-family: var(--font-mono);
+}
+
+.open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline dotted color-mix(in srgb, var(--holo) 55%, transparent);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.open:hover {
+  color: var(--holo);
+  text-decoration-style: solid;
+}
+
+.trail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+}
+
+.back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  margin-right: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-2);
+}
+
+.back:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.crumb {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.crumb button {
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+}
+
+.crumb button:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.crumb [aria-current] {
+  color: var(--ink);
+}

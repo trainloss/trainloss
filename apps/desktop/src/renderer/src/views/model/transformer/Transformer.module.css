@@ -425,3 +425,35 @@
 .panel table {
   font-size: var(--text-xs);
 }
+
+.trail {
+  padding: 8px 10px 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.reading {
+  margin: 0;
+  padding: 6px 8px;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+  list-style: none;
+}
+
+.tokenPick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-3);
+  font-size: var(--text-xs);
+}
+
+.tokenPick select {
+  height: 22px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}

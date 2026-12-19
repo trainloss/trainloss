@@ -411,6 +411,7 @@ function TransformerEditor({ source }: { source: string }) {
   }, []);
   const pass = useTransformerPass({
     info,
+    spec: editedSpec ?? parsed.spec,
     config: editedSpec ? overrides : null,
     ablations,
     text,
@@ -465,9 +466,9 @@ function TransformerEditor({ source }: { source: string }) {
         onSelectToken={tokenizer.select}
         inference={shown.view}
         progress={shown.progress}
-        note={
-          <TransformerPassNote pass={pass} spec={spec} ablations={ablations} selected={selected} />
-        }
+        focus={pass.focus}
+        onPick={pass.pick}
+        note={<TransformerPassNote pass={pass} spec={spec} />}
       >
         {mode === 'pass' ? <TransformerPassOverlay pass={pass} ablations={ablations} /> : null}
       </ArchitectureCanvas>
