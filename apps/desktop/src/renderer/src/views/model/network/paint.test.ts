@@ -25,6 +25,7 @@ function step(shape: number[], layer = 2, data?: Float32Array): PassStep {
     attention: [],
     gates: null,
     inner: [],
+    stages: {},
   };
 }
 

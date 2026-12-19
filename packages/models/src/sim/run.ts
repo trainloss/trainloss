@@ -83,6 +83,14 @@ export interface PassStep extends PlannedStep {
   gates: StepGates | null;
   /** The first maps of each stage inside a residual block. */
   inner: { label: string; tensor: Tensor }[];
+  /**
+   * Inside a transformer layer, every vector each sublayer reads and writes, by name:
+   * selfInput, selfOutput, afterSelf, crossInput, crossOutput, afterCross, memory,
+   * ffInput, ffHidden, ffOutput, afterFf and, after the last layer of a pre-norm stack,
+   * finalNorm. Each is [positions, width], except ffHidden ([positions, ffn]) and memory
+   * ([source positions, width]).
+   */
+  stages: Record<string, Tensor>;
 }
 
 const INNER_MAPS = 16;
@@ -185,7 +193,7 @@ export function runNetwork(
     stepInput: Tensor | null,
     output: Tensor,
     sequence: boolean,
-    extra: Partial<Pick<PassStep, 'attention' | 'gates' | 'inner'>> = {},
+    extra: Partial<Pick<PassStep, 'attention' | 'gates' | 'inner' | 'stages'>> = {},
   ) => {
     const units = ablations.silenced[planned.id] ?? [];
     const layer = spec.layers[planned.layer]!;
@@ -205,6 +213,7 @@ export function runNetwork(
       attention: extra.attention ?? [],
       gates: extra.gates ?? null,
       inner: extra.inner ?? [],
+      stages: extra.stages ?? {},
     };
     steps.push(step);
     options.onStep?.(step, steps.length - 1, plan.length);
@@ -534,7 +543,13 @@ export function runNetwork(
             vector(`${prefix}.norm${index}.bias`),
           ).data;
         const add = (a: Float32Array, b: Float32Array) => a.map((value, i) => value + b[i]!);
+        const stages: Record<string, Tensor> = {};
+        const keep = (key: string, values: Float32Array, rows = positions) => {
+          stages[key] = tensor([rows, values.length / rows], values.slice());
+          return values;
+        };
         const feedForward = (values: Float32Array) => {
+          keep('ffInput', values);
           const hidden = linear(
             values,
             positions,
@@ -544,17 +559,22 @@ export function runNetwork(
             vector(`${prefix}.linear1.bias`),
           );
           activate(tensor([positions, layer.ffn], hidden), 'relu');
-          return linear(
-            hidden,
-            positions,
-            layer.ffn,
-            width,
-            (unit, out) => weights.row(`${prefix}.linear2.weight`, unit, out),
-            vector(`${prefix}.linear2.bias`),
+          keep('ffHidden', hidden);
+          return keep(
+            'ffOutput',
+            linear(
+              hidden,
+              positions,
+              layer.ffn,
+              width,
+              (unit, out) => weights.row(`${prefix}.linear2.weight`, unit, out),
+              vector(`${prefix}.linear2.bias`),
+            ),
           );
         };
         const recorded: StepAttention[] = [];
         const selfAttend = (values: Float32Array) => {
+          keep('selfInput', values);
           const result = attention(
             values,
             positions,
@@ -573,9 +593,11 @@ export function runNetwork(
             keys: labels,
             values: result.weights,
           });
-          return result.output;
+          return keep('selfOutput', result.output);
         };
         const crossAttend = (values: Float32Array) => {
+          keep('crossInput', values);
+          keep('memory', memory!.data, memory!.shape[0]!);
           const result = attention(
             values,
             positions,
@@ -593,24 +615,27 @@ export function runNetwork(
             keys: memoryLabels,
             values: result.weights,
           });
-          return result.output;
+          return keep('crossOutput', result.output);
         };
         let x = source.data;
         const normIndex = { self: 1, cross: 2, ff: layer.attends ? 3 : 2 };
         if (layer.norm === 'post') {
-          x = norm(add(x, selfAttend(x)), normIndex.self);
-          if (layer.attends) x = norm(add(x, crossAttend(x)), normIndex.cross);
-          x = norm(add(x, feedForward(x)), normIndex.ff);
+          x = keep('afterSelf', norm(add(x, selfAttend(x)), normIndex.self));
+          if (layer.attends) x = keep('afterCross', norm(add(x, crossAttend(x)), normIndex.cross));
+          x = keep('afterFf', norm(add(x, feedForward(x)), normIndex.ff));
         } else {
-          x = add(x, selfAttend(norm(x, normIndex.self)));
-          if (layer.attends) x = add(x, crossAttend(norm(x, normIndex.cross)));
-          x = add(x, feedForward(norm(x, normIndex.ff)));
+          x = keep('afterSelf', add(x, selfAttend(norm(x, normIndex.self))));
+          if (layer.attends) x = keep('afterCross', add(x, crossAttend(norm(x, normIndex.cross))));
+          x = keep('afterFf', add(x, feedForward(norm(x, normIndex.ff))));
           if (stacked === layer.layers - 1) {
-            x = layerNorm(
-              tensor([positions, width], x),
-              vector(`${name}.norm.weight`),
-              vector(`${name}.norm.bias`),
-            ).data;
+            x = keep(
+              'finalNorm',
+              layerNorm(
+                tensor([positions, width], x),
+                vector(`${name}.norm.weight`),
+                vector(`${name}.norm.bias`),
+              ).data,
+            );
           }
         }
         const output = tensor([positions, width], x);
@@ -618,7 +643,7 @@ export function runNetwork(
           stackOutputs.set(layer.name, output);
           memoryTokens.set(layer.name, labels);
         }
-        record(planned, source, output, true, { attention: recorded });
+        record(planned, source, output, true, { attention: recorded, stages });
         break;
       }
     }
