@@ -25,6 +25,12 @@ export const BACKGROUND = 0x0b0e13;
 /** Looks down the stream from beside the input end, slightly from above. */
 const VIEW_DIRECTION = new Vector3(-0.5, 0.42, 0.76).normalize();
 
+/**
+ * Looks at the stream from its side, a little from above and toward the input end, so a
+ * whole model reads from left to right with every layer in view.
+ */
+export const SIDE_VIEW = new Vector3(-0.2, 0.36, 0.91).normalize();
+
 export interface FitView {
   /** From the center of the box toward the camera. Defaults to a three-quarter angle. */
   direction?: Vector3;
@@ -53,6 +59,17 @@ export interface SceneAnchor {
   setVisible(visible: boolean): void;
   dispose(): void;
 }
+
+/** A note in the scene: the element the label renderer places, and the content in it. */
+interface PlacedAnchor {
+  outer: HTMLDivElement;
+  content: HTMLDivElement;
+  /** How far the content is moved to stay inside the free part of the view. */
+  shift: { x: number; y: number };
+}
+
+/** Space kept between a note and the edges of the free part of the view, in pixels. */
+const NOTE_MARGIN = 10;
 
 export interface HologramOptions {
   container: HTMLElement;
@@ -95,7 +112,7 @@ export class Hologram {
   /** Called before each frame; each returns true to keep animating. */
   private readonly frameCallbacks = new Set<(delta: number) => boolean>();
   /** Notes written into the scene, which stay above the labels whatever their depth. */
-  private readonly anchors = new Set<HTMLElement>();
+  private readonly anchors = new Set<PlacedAnchor>();
 
   constructor({ container }: HologramOptions) {
     this.container = container;
@@ -166,10 +183,16 @@ export class Hologram {
   anchor(center: { x: number; y: number } = { x: 0.5, y: 1 }): SceneAnchor {
     const element = document.createElement('div');
     element.className = 'trainloss-viz-anchor';
+    // The content moves on its own when the point is near an edge, so the note stays whole.
+    const content = document.createElement('div');
+    element.appendChild(content);
+    const placed: PlacedAnchor = { outer: element, content, shift: { x: 0, y: 0 } };
+    const resized = new ResizeObserver(() => this.requestRender());
+    resized.observe(content);
     const object = new CSS2DObject(element);
     object.center.set(center.x, center.y);
     this.scene.add(object);
-    this.anchors.add(element);
+    this.anchors.add(placed);
     const target = new Vector3();
     let gliding = false;
     const stop = this.animate((delta) => {
@@ -183,7 +206,7 @@ export class Hologram {
       return true;
     });
     return {
-      element,
+      element: content,
       moveTo: (position, animate = true) => {
         target.copy(position);
         if (!animate || !object.visible) {
@@ -198,7 +221,8 @@ export class Hologram {
       },
       dispose: () => {
         stop();
-        this.anchors.delete(element);
+        resized.disconnect();
+        this.anchors.delete(placed);
         element.remove();
         object.removeFromParent();
       },
@@ -384,8 +408,38 @@ export class Hologram {
     this.renderer.render(this.scene, this.camera);
     this.labels.render(this.scene, this.camera);
     // The label renderer stacks its elements by depth; notes go on top of them all.
-    for (const element of this.anchors) element.style.zIndex = '100000';
+    for (const anchor of this.anchors) {
+      anchor.outer.style.zIndex = '100000';
+      this.keepInside(anchor);
+    }
   };
+
+  /** Moves a note's content so all of it is inside the part of the view text leaves free. */
+  private keepInside(anchor: PlacedAnchor): void {
+    const rect = anchor.content.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const box = this.container.getBoundingClientRect();
+    const { top, right, bottom, left } = this.insets;
+    const fit = (start: number, size: number, low: number, high: number) => {
+      if (size > high - low || start < low) return low - start;
+      if (start + size > high) return high - (start + size);
+      return 0;
+    };
+    // Where the content would be without the last shift.
+    const x = rect.left - anchor.shift.x;
+    const y = rect.top - anchor.shift.y;
+    const shift = {
+      x: Math.round(
+        fit(x, rect.width, box.left + left + NOTE_MARGIN, box.right - right - NOTE_MARGIN),
+      ),
+      y: Math.round(
+        fit(y, rect.height, box.top + top + NOTE_MARGIN, box.bottom - bottom - NOTE_MARGIN),
+      ),
+    };
+    if (shift.x === anchor.shift.x && shift.y === anchor.shift.y) return;
+    anchor.shift = shift;
+    anchor.content.style.translate = `${shift.x}px ${shift.y}px`;
+  }
 
   dispose(): void {
     this.disposed = true;

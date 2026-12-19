@@ -4,6 +4,7 @@ import {
   Hologram,
   MAX_TOKEN_TILES,
   sameTarget,
+  SIDE_VIEW,
   TokenStream,
   type ElementTarget,
   type Insets,
@@ -130,8 +131,8 @@ export function ArchitectureCanvas({
   }, [onSelectToken]);
   const [hover, setHover] = useState<{ target: ElementTarget; x: number; y: number } | null>(null);
   const [focusLayer, setFocusLayer] = useState<number | null>(null);
-  // During a pass the camera follows the step, unless the reader turns that off.
-  const [follow, setFollow] = useState(true);
+  // A pass shows the whole model from the side; following moves in on each step instead.
+  const [follow, setFollow] = useState(false);
   const [noWebGL] = useState(() => !hasWebGL2());
 
   useEffect(() => {
@@ -156,6 +157,18 @@ export function ArchitectureCanvas({
     const current = model.current;
     if (!scene || !current) return;
     scene.fitObject(current.group, animate);
+  };
+
+  /** The whole model and the tokens it reads, from the side, with room above for notes. */
+  const fitPass = () => {
+    const scene = hologram.current;
+    const stream = tokenStream.current;
+    const current = model.current;
+    if (!scene || !stream || !current) return;
+    const box = current.bounds();
+    if (!stream.bounds.isEmpty()) box.union(stream.bounds);
+    box.max.y += (box.max.y - box.min.y) * 0.25;
+    scene.fit(box, true, { direction: SIDE_VIEW });
   };
 
   const focusOnLayer = (layer: number) => {
@@ -248,14 +261,17 @@ export function ArchitectureCanvas({
     const current = model.current;
     if (!scene || !stream || !current) return;
     if (tokenView) scene.fit(stream.bounds, true, stream.view);
-    else if (passView) scene.fitWith(current.group, stream.bounds);
+    else if (passView) fitPass();
     else scene.fitObject(current.group);
     // Only a change of view moves the camera; an edit leaves it where it is.
   }, [tokenView, passView]);
 
-  // Following a pass: the tokens where the model reads them until it runs, then each part
-  // of the model as the pass reaches it, with two stages on either side for context.
+  // Following a pass: the tokens until it runs, then each part of the model as the pass
+  // reaches it, with two stages on either side for context, still from the side. Not
+  // following, the whole model stays in view and the step lights up in it.
   const [tokenRows, setTokenRows] = useState(0);
+  const framedPart = useRef(false);
+  const followed = useRef(follow);
   useEffect(() => {
     const scene = hologram.current;
     const stream = tokenStream.current;
@@ -266,16 +282,25 @@ export function ArchitectureCanvas({
       box.max.y += (box.max.y - box.min.y) * 0.6;
       return box;
     };
+    const stoppedFollowing = followed.current && !follow;
+    followed.current = follow;
     // Zoomed into a part, the camera flies in to it whether or not it follows the pass.
     if (shownFocus) {
+      framedPart.current = true;
       const box = current.focusBox(shownFocus.keep);
-      if (!box.isEmpty()) scene.fit(roomAbove(box));
+      if (!box.isEmpty()) scene.fit(roomAbove(box), true, { direction: SIDE_VIEW });
       return;
     }
-    if (!follow) return;
+    const leftPart = framedPart.current;
+    framedPart.current = false;
+    if (!follow) {
+      if (leftPart || stoppedFollowing) fitPass();
+      return;
+    }
+    const side = { direction: SIDE_VIEW };
     if (progress === null || progress <= -2) {
-      scene.fit(roomAbove(current.stagesBox(-1, 1).union(stream.bounds)), true, stream.view);
-    } else scene.fit(roomAbove(current.stagesBox(progress - 2, progress + 2)));
+      scene.fit(roomAbove(current.stagesBox(-1, 1).union(stream.bounds)), true, side);
+    } else scene.fit(roomAbove(current.stagesBox(progress - 2, progress + 2)), true, side);
     // The model is read when the step changes, not when an edit rebuilds it; the focus
     // by its key.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -572,13 +597,11 @@ export function ArchitectureCanvas({
             onClick={() => {
               setFollow(false);
               const scene = hologram.current;
-              const stream = tokenStream.current;
               const current = model.current;
               if (shownFocus && scene && current) {
                 const box = current.focusBox(shownFocus.keep);
-                if (!box.isEmpty()) scene.fit(box);
-              } else if (passView && scene && stream && current)
-                scene.fitWith(current.group, stream.bounds);
+                if (!box.isEmpty()) scene.fit(box, true, { direction: SIDE_VIEW });
+              } else if (passView) fitPass();
               else fitAll();
             }}
           >

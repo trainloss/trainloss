@@ -82,8 +82,8 @@ export function NetworkCanvas({
   }, [onSelect]);
   const [hover, setHover] = useState<{ target: NetworkTarget; x: number; y: number } | null>(null);
   const [noWebGL] = useState(() => !hasWebGL2());
-  // During a pass the camera follows the step, unless the reader turns that off.
-  const [follow, setFollow] = useState(true);
+  // A pass shows the whole network from the side; following moves in on each step instead.
+  const [follow, setFollow] = useState(false);
   const passView = mode === 'pass';
   const shownFocus = passView ? focus : null;
   const keepKey = shownFocus ? JSON.stringify(shownFocus.keep) : '';
@@ -158,17 +158,29 @@ export function NetworkCanvas({
   }, [active, layout]);
 
   const activeLayer = active?.layer ?? null;
+  const framedPart = useRef(false);
+  const followed = useRef(follow);
   useEffect(() => {
     const scene = hologram.current;
     const current = model.current;
     if (!scene || !current) return;
+    const stoppedFollowing = followed.current && !follow;
+    followed.current = follow;
     // Zoomed into a part, the camera flies in to it whether or not it follows the pass.
     if (shownFocus) {
+      framedPart.current = true;
       const box = current.focusBox(shownFocus.keep);
       if (!box.isEmpty()) {
         box.max.y += (box.max.y - box.min.y) * 0.6;
         scene.fit(box);
       }
+      return;
+    }
+    const leftPart = framedPart.current;
+    framedPart.current = false;
+    // Back out of a part, or no longer following: the whole network again.
+    if (passView && !follow && (leftPart || stoppedFollowing)) {
+      scene.fitObject(current.group);
       return;
     }
     if (passView && follow && activeLayer !== null) {

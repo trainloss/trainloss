@@ -739,6 +739,12 @@ export class ArchitectureModel {
     return new Vector3(along, 0, 0).applyMatrix4(this.group.matrixWorld);
   }
 
+  /** A box around the whole model, in world space. */
+  bounds(): Box3 {
+    this.group.updateMatrixWorld(true);
+    return new Box3().setFromObject(this.group);
+  }
+
   /**
    * A box around a few stages of a pass, from `from` to `to`, wide enough for the rings:
    * what the camera frames to follow a pass with the stages on either side in view.
