@@ -44,6 +44,12 @@ export interface WrittenFile {
   bytes?: Uint8Array;
 }
 
+/** Where `project:create` wrote a project, and whether it is now the open folder. */
+export interface ProjectCreated {
+  root: string;
+  opened: boolean;
+}
+
 export interface AppInfo {
   version: string;
   platform: Platform;
@@ -214,6 +220,11 @@ export interface IpcRequests {
   'targets:create': { args: []; result: string };
   'templates:list': { args: []; result: ProjectTemplate[] };
   'templates:create': { args: [id: string]; result: { root: string; open: string | null } | null };
+  /** Asks where, then writes a generated project there; paths are relative to it. */
+  'project:create': {
+    args: [name: string, files: WrittenFile[], open: boolean];
+    result: ProjectCreated | null;
+  };
 }
 
 export interface IpcEvents {
@@ -330,6 +341,7 @@ const REQUESTS: Record<RequestChannel, true> = {
   'targets:create': true,
   'templates:list': true,
   'templates:create': true,
+  'project:create': true,
 };
 
 const EVENTS: Record<EventChannel, true> = {

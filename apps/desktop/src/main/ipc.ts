@@ -42,6 +42,7 @@ import { outputHistory } from './output';
 import { APP_ORIGIN } from './protocol';
 import { secretStatus, setSecret } from './secrets';
 import { createTargets, readTargets } from './targets';
+import { createProject } from './projects';
 import { createFromTemplate, listTemplates } from './templates';
 import { readRun, scanRuns } from './runs';
 import { createTerminal, killTerminal, resizeTerminal, writeTerminal } from './terminal';
@@ -222,6 +223,7 @@ export function registerIpc(): void {
   handle('targets:create', () => createTargets());
   handle('templates:list', () => listTemplates());
   handle('templates:create', (_context, id) => createFromTemplate(id));
+  handle('project:create', (_context, name, files, open) => createProject(name, files, open));
   handle('terminal:create', (_context, cols, rows) => createTerminal(cols, rows));
   handle('terminal:write', (_context, id, data) => writeTerminal(id, data));
   handle('terminal:resize', (_context, id, cols, rows) => resizeTerminal(id, cols, rows));

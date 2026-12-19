@@ -1,19 +1,20 @@
-import { ChevronDown, ChevronRight, Copy, FileCode2, FolderOpen } from 'lucide-react';
+import { ChevronDown, ChevronRight, FileCode2, FolderPlus } from 'lucide-react';
 import { useState } from 'react';
-import { errorMessage, invoke } from '../../lib/bridge';
-import { notify } from '../../state/notifications';
 import { useWorkspace } from '../../state/workspace';
 import type { DetailRow } from './describe';
 import { Rows } from './InspectorParts';
 import styles from './ModelEditor.module.css';
 
 interface Props {
-  /** The generated code, or null while there is none. */
-  code: string | null;
+  /** The model can be written out: its code generated without an error. */
+  ready: boolean;
   error: string | null;
   writing: boolean;
+  onProject(): void;
   onNotebook(): void;
   rows: DetailRow[];
+  /** What the project holds, one line per part. */
+  project: string[];
   /** What the notebook holds, one line per part. */
   notebook: string[];
   /** Where the notebook goes, in words, once a folder is open. */
@@ -21,77 +22,72 @@ interface Props {
 }
 
 /**
- * The model as code: copied, written as a notebook in the open folder, or read here. The
- * code carries every change and ablation made in the panel.
+ * The model as code: a Python project, written where the user chooses, or a notebook in
+ * the open folder. Both carry every change and ablation made in the panel.
  */
-export function ExportActions({ code, error, writing, onNotebook, rows, notebook, where }: Props) {
+export function ExportActions({
+  ready,
+  error,
+  writing,
+  onProject,
+  onNotebook,
+  rows,
+  project,
+  notebook,
+  where,
+}: Props) {
   const workspace = useWorkspace((state) => state.workspace);
-  const [showCode, setShowCode] = useState(false);
+  const [showProject, setShowProject] = useState(false);
   const [showNotebook, setShowNotebook] = useState(false);
+
+  const disclosure = (open: boolean, toggle: () => void, label: string) => (
+    <button type="button" className={styles.disclosure} aria-expanded={open} onClick={toggle}>
+      {open ? (
+        <ChevronDown size={13} strokeWidth={1.8} />
+      ) : (
+        <ChevronRight size={13} strokeWidth={1.8} />
+      )}
+      {label}
+    </button>
+  );
 
   return (
     <section className={styles.section} aria-label="Export">
       <h3 className={styles.heading}>Export</h3>
       <p className={styles.note}>
-        PyTorch code for the model as it stands, with your changes and ablations.
+        The model as it stands, with your changes and ablations, as a Python project or a notebook.
       </p>
       {error ? <p className={styles.error}>{error}</p> : null}
       <div className={styles.actions}>
-        {workspace ? (
-          <button
-            type="button"
-            className={styles.primary}
-            disabled={!code || writing}
-            onClick={onNotebook}
-          >
-            <FileCode2 size={14} strokeWidth={1.8} />
-            {writing ? 'Creating…' : 'Create notebook'}
-          </button>
-        ) : (
-          <button
-            type="button"
-            className={styles.primary}
-            onClick={() =>
-              useWorkspace
-                .getState()
-                .open()
-                .catch((reason: unknown) => notify(errorMessage(reason), 'error'))
-            }
-          >
-            <FolderOpen size={14} strokeWidth={1.8} />
-            Open a folder
-          </button>
-        )}
+        <button type="button" className={styles.primary} disabled={!ready} onClick={onProject}>
+          <FolderPlus size={14} strokeWidth={1.8} />
+          Generate project…
+        </button>
         <button
           type="button"
           className={styles.secondary}
-          disabled={!code}
-          onClick={() => {
-            if (!code) return;
-            invoke('clipboard:write', code).then(
-              () => notify('Copied the model code'),
-              (reason: unknown) => notify(errorMessage(reason), 'error'),
-            );
-          }}
+          disabled={!ready || writing || !workspace}
+          title={workspace ? undefined : 'Open a folder first; the notebook goes in it.'}
+          onClick={onNotebook}
         >
-          <Copy size={14} strokeWidth={1.8} />
-          Copy code
+          <FileCode2 size={14} strokeWidth={1.8} />
+          {writing ? 'Creating…' : 'Create notebook'}
         </button>
       </div>
       <Rows rows={rows} />
-      <button
-        type="button"
-        className={styles.disclosure}
-        aria-expanded={showNotebook}
-        onClick={() => setShowNotebook((value) => !value)}
-      >
-        {showNotebook ? (
-          <ChevronDown size={13} strokeWidth={1.8} />
-        ) : (
-          <ChevronRight size={13} strokeWidth={1.8} />
-        )}
-        What the notebook holds
-      </button>
+      {disclosure(showProject, () => setShowProject((value) => !value), 'What the project holds')}
+      {showProject ? (
+        <ol className={styles.notebookList}>
+          {project.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ol>
+      ) : null}
+      {disclosure(
+        showNotebook,
+        () => setShowNotebook((value) => !value),
+        'What the notebook holds',
+      )}
       {showNotebook ? (
         <ol className={styles.notebookList}>
           {notebook.map((line) => (
@@ -102,25 +98,6 @@ export function ExportActions({ code, error, writing, onNotebook, rows, notebook
             <li className={styles.note}>Open a folder first; the notebook goes in it.</li>
           ) : null}
         </ol>
-      ) : null}
-      <button
-        type="button"
-        className={styles.disclosure}
-        aria-expanded={showCode}
-        disabled={!code}
-        onClick={() => setShowCode((value) => !value)}
-      >
-        {showCode ? (
-          <ChevronDown size={13} strokeWidth={1.8} />
-        ) : (
-          <ChevronRight size={13} strokeWidth={1.8} />
-        )}
-        The code
-      </button>
-      {showCode && code ? (
-        <pre className={styles.code}>
-          <code>{code}</code>
-        </pre>
       ) : null}
     </section>
   );

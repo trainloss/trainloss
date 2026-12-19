@@ -1,19 +1,23 @@
 import {
   generateModel,
   isTrained,
+  networkProject,
   notebookJson,
   npyBytes,
+  projectFolderName,
+  pythonPackageName,
   safetensorsBytes,
   type GeneratedModel,
   type NamedTensor,
   type NetworkAnalysis,
   type NetworkDemo,
+  type NetworkProjectPlan,
   type NetworkSpec,
   type NetworkWeights,
   type OutputKind,
   type PassInput,
 } from '@trainloss/models';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import type { WrittenFile } from '@shared/ipc';
 import { errorMessage, invoke } from '../../../lib/bridge';
 import { count, formatBytes } from '../../../lib/format';
@@ -21,6 +25,11 @@ import { useEditors } from '../../../state/editors';
 import { notify } from '../../../state/notifications';
 import { useWorkspace } from '../../../state/workspace';
 import { ExportActions } from '../ExportActions';
+import {
+  GenerateProject,
+  type IncludeOption,
+  type ProjectChoices,
+} from '../project/GenerateProject';
 
 /** Models up to this many parameters save every tensor, so the notebook matches the app. */
 const FULL_WEIGHTS_LIMIT = 10_000_000;
@@ -65,13 +74,20 @@ function weightsToSave(
   return { tensors, all };
 }
 
-function slugOf(text: string): string {
-  return (
-    text
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'model'
-  );
+/** The pass's sentences as typed: the source unreversed, the target without its start. */
+function sentencesOf(input: PassInput, reverseSource: boolean): string[] {
+  if (input.kind !== 'tokens') return [];
+  return input.sequences.map((sequence, index) => {
+    if (index === 0)
+      return (reverseSource ? sequence.labels.slice().reverse() : sequence.labels).join(' ');
+    return sequence.labels.filter((label, at) => !(at === 0 && label === '<s>')).join(' ');
+  });
+}
+
+/** The files a project carries from the app, made once when the dialog opens. */
+interface ProjectAssets {
+  weights: NetworkProjectPlan['weights'];
+  sample: NetworkProjectPlan['sample'];
 }
 
 interface Props {
@@ -87,7 +103,7 @@ interface Props {
   ablations: Parameters<typeof generateModel>[1]['ablations'];
 }
 
-/** The model as PyTorch code, and a notebook to train or test it outside the app. */
+/** The model as a Python project or a notebook, to train or test it outside the app. */
 export function NetworkExport({
   id,
   title,
@@ -102,6 +118,7 @@ export function NetworkExport({
 }: Props) {
   const workspace = useWorkspace((state) => state.workspace);
   const [writing, setWriting] = useState(false);
+  const [assets, setAssets] = useState<ProjectAssets | null>(null);
   const generated = useMemo(() => {
     try {
       return { model: generateModel(spec, { title, ablations }, analysis), error: null };
@@ -113,6 +130,91 @@ export function NetworkExport({
   const trainedCount = weights.parameters.filter((tensor) =>
     isTrained(weights.origin(tensor.key)),
   ).length;
+  const edited = changes.length > 0 || ablationLines.length > 0;
+  const projectTitle = edited ? `${title}, edited` : title;
+  const reverseSource = demo.input.kind === 'sentences' && demo.input.reverseSource;
+
+  const openProject = () => {
+    const saved = weightsToSave(weights, analysis.total);
+    setAssets({
+      weights: saved.tensors.size
+        ? { bytes: safetensorsBytes(saved.tensors), all: saved.all }
+        : null,
+      sample:
+        input?.kind === 'tensor'
+          ? { kind: 'tensor', bytes: npyBytes(input.tensor.shape, input.tensor.data) }
+          : input?.kind === 'tokens'
+            ? { kind: 'sentences', texts: sentencesOf(input, reverseSource) }
+            : null,
+    });
+  };
+
+  const build = useCallback(
+    (choices: ProjectChoices) => {
+      const model = generated.model;
+      if (!model || !assets) throw new Error('The model has no code yet');
+      const first = spec.layers[0];
+      const last = analysis.layers[analysis.layers.length - 1];
+      const shape = last?.output ?? [];
+      return networkProject({
+        title: projectTitle,
+        folder: choices.folder,
+        package: choices.package,
+        layout: choices.layout,
+        generated: model,
+        inputShape: first?.kind === 'input' ? first.shape.slice() : null,
+        vocabularies: spec.layers.flatMap((layer) =>
+          layer.kind === 'embedding' ? [layer.vocab] : [],
+        ),
+        outputs: shape[shape.length - 1] ?? 0,
+        output: outputKind(spec),
+        training: demo.training,
+        labels: demo.labels,
+        reverseSource,
+        changes,
+        ablations: ablationLines,
+        countNote: countNote(model),
+        weights: choices.include['weights'] === false ? null : assets.weights,
+        sample:
+          assets.sample?.kind === 'tensor' && choices.include['sample'] === false
+            ? null
+            : assets.sample,
+      });
+    },
+    [
+      generated.model,
+      assets,
+      spec,
+      analysis,
+      projectTitle,
+      demo,
+      reverseSource,
+      changes,
+      ablationLines,
+    ],
+  );
+
+  const includeOptions = useMemo((): IncludeOption[] => {
+    if (!assets) return [];
+    const options: IncludeOption[] = [];
+    if (assets.weights)
+      options.push({
+        key: 'weights',
+        label: assets.weights.all ? 'The weights the pass ran with' : 'The trained weights',
+        detail: `${formatBytes(assets.weights.bytes.length)}. ${
+          assets.weights.all
+            ? 'Every tensor, so predict gives the numbers the app showed.'
+            : 'The rest start from PyTorch’s initialization.'
+        }`,
+      });
+    if (assets.sample?.kind === 'tensor')
+      options.push({
+        key: 'sample',
+        label: 'The pass’s input',
+        detail: `${formatBytes(assets.sample.bytes.length)}. A NumPy array that predict runs when given no input.`,
+      });
+    return options;
+  }, [assets]);
 
   const createNotebook = async () => {
     const model = generated.model;
@@ -120,7 +222,7 @@ export function NetworkExport({
     setWriting(true);
     try {
       const separator = workspace.root.includes('\\') ? '\\' : '/';
-      const base = slugOf(id);
+      const base = projectFolderName(id);
       let folderName = base;
       try {
         const existing = new Set(
@@ -151,7 +253,7 @@ export function NetworkExport({
         });
       }
       const notebook = notebookJson({
-        title: changes.length || ablationLines.length ? `${title}, edited` : title,
+        title: projectTitle,
         generated: model,
         changes,
         ablations: ablationLines,
@@ -179,37 +281,61 @@ export function NetworkExport({
     }
   };
 
+  const weightsLine = full
+    ? `Every weight the app ran with (${formatBytes(analysis.total * 4)}), ${trainedCount ? 'trained and untrained, ' : ''}so its output matches the pass.`
+    : trainedCount
+      ? 'The trained weights. The model is too large to save its untrained values, so the rest start from PyTorch’s initialization.'
+      : `No weights file: at ${count(analysis.total)} parameters the untrained values would take ${formatBytes(analysis.total * 4)}, so the model starts from PyTorch’s initialization.`;
+  const dataLine =
+    demo.training.kind === 'mnist'
+      ? 'MNIST, which torchvision downloads, prepared the way the paper did.'
+      : demo.training.kind === 'image-folder'
+        ? 'a folder of images with one subfolder per class, such as ImageNet.'
+        : demo.training.kind === 'sentence-pairs'
+          ? 'sentence pairs, starting with the pass’s own pair.'
+          : 'examples you supply.';
+
   return (
-    <ExportActions
-      code={generated.model?.code ?? null}
-      error={generated.error}
-      writing={writing}
-      onNotebook={() => void createNotebook()}
-      rows={[
-        ['Class', generated.model?.className ?? '—'],
-        ['PyTorch parameters', generated.model ? count(generated.model.parameters) : '—'],
-      ]}
-      notebook={[
-        'The model code, and a check that PyTorch counts the same parameters.',
-        full
-          ? `Every weight the app ran with (${formatBytes(analysis.total * 4)}), ${trainedCount ? 'trained and untrained, ' : ''}so its output matches the pass.`
-          : trainedCount
-            ? 'The trained weights. The model is too large to save its untrained values, so the rest start from PyTorch’s initialization.'
-            : `No weights file: at ${count(analysis.total)} parameters the untrained values would take ${formatBytes(analysis.total * 4)}, so the model starts from PyTorch’s initialization.`,
-        input?.kind === 'tensor'
-          ? 'The pass’s input as a NumPy file, run through the model.'
-          : input?.kind === 'tokens'
-            ? 'The pass’s sentence as word IDs, run through the model.'
-            : 'The pass’s input, once it has one.',
-        demo.training.kind === 'mnist'
-          ? 'A training loop on MNIST, which torchvision downloads, prepared the way the paper did.'
-          : demo.training.kind === 'image-folder'
-            ? 'A training loop over a folder of images with one subfolder per class, such as ImageNet.'
-            : demo.training.kind === 'sentence-pairs'
-              ? 'A training loop over sentence pairs you supply.'
-              : 'A training loop over examples you supply.',
-      ]}
-      where={workspace ? `notebooks/${slugOf(id)} in ${workspace.name}` : null}
-    />
+    <>
+      <ExportActions
+        ready={Boolean(generated.model)}
+        error={generated.error}
+        writing={writing}
+        onProject={openProject}
+        onNotebook={() => void createNotebook()}
+        rows={[
+          ['Class', generated.model?.className ?? '—'],
+          ['PyTorch parameters', generated.model ? count(generated.model.parameters) : '—'],
+        ]}
+        project={[
+          `${generated.model?.className ?? 'The model'} as a PyTorch module, with any layers PyTorch lacks in a module of their own.`,
+          `A training script for ${dataLine.replace(/\.$/, '')}; each run logs its metrics for the Runs view.`,
+          'A predict script that runs the model on an input and prints its answer.',
+          weightsLine,
+          'Tests that check the parameter count and the output shape, and a README with the commands.',
+        ]}
+        notebook={[
+          'The model code, and a check that PyTorch counts the same parameters.',
+          weightsLine,
+          input?.kind === 'tensor'
+            ? 'The pass’s input as a NumPy file, run through the model.'
+            : input?.kind === 'tokens'
+              ? 'The pass’s sentence as word IDs, run through the model.'
+              : 'The pass’s input, once it has one.',
+          `A training loop over ${dataLine}`,
+        ]}
+        where={workspace ? `notebooks/${projectFolderName(id)} in ${workspace.name}` : null}
+      />
+      {assets ? (
+        <GenerateProject
+          title={projectTitle}
+          defaultFolder={projectFolderName(projectTitle)}
+          defaultPackage={pythonPackageName(title)}
+          options={includeOptions}
+          build={build}
+          onClose={() => setAssets(null)}
+        />
+      ) : null}
+    </>
   );
 }
