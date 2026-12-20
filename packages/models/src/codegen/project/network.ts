@@ -1,4 +1,4 @@
-import type { OutputKind, TrainingData } from '../notebook';
+import { notebookJson, type NotebookPlan, type OutputKind, type TrainingData } from '../notebook';
 import {
   fromImport,
   importBlock,
@@ -51,6 +51,11 @@ export interface NetworkProjectPlan {
   weights: { bytes: Uint8Array; all: boolean } | null;
   /** The pass's input: a tensor as .npy bytes, or the sentence for each embedding. */
   sample: { kind: 'tensor'; bytes: Uint8Array } | { kind: 'sentences'; texts: string[] } | null;
+  /**
+   * A notebook in notebooks/ with its own copy of the code; null or left out writes none.
+   * `tokens` holds the pass's word IDs for networks that read words.
+   */
+  notebook?: { tokens: NotebookPlan['tokens'] } | null;
 }
 
 /**
@@ -1121,6 +1126,20 @@ function readme(plan: NetworkProjectPlan, mode: Mode, context: ReadmeContext): s
     `\`${dir}/weights.py\`: saving and loading weights as safetensors.`,
   ];
   lines.push('## Modules', '', bulleted(modules), '');
+  if (context.notebook) {
+    const steps = [
+      'the model code',
+      'a check of its parameter count',
+      ...(plan.weights ? ['the weights'] : []),
+      ...(plan.sample?.kind === 'tensor' || plan.notebook?.tokens ? ['the sample input'] : []),
+    ];
+    lines.push(
+      '## Notebook',
+      '',
+      `\`${context.notebook}\` goes through the network a step at a time: ${steps.join(', ')} and a training loop. It holds its own copy of the code, so it runs without installing the package. Open it in TrainLoss or Jupyter.`,
+      '',
+    );
+  }
   lines.push(
     '## Weights',
     '',
@@ -1218,7 +1237,37 @@ __version__ = "0.1.0"
     primary: 'model.py',
     tests: [{ path: 'test_model.py', text: testModule(plan, mode) }],
     assets,
+    notebook: plan.notebook ? { path: `notebooks/${pkg}.ipynb`, text: notebook(plan) } : null,
     run,
     readme: plan.readme === false ? null : (context) => readme(plan, mode, context),
+  });
+}
+
+/** The notebook the Export section writes, reading the project's weights and sample input. */
+function notebook(plan: NetworkProjectPlan): string {
+  const pkg = plan.package;
+  const weightsFile = plan.weights ? `../weights/${pkg}.safetensors` : null;
+  const inputFile = plan.sample?.kind === 'tensor' ? `../samples/${pkg}-input.npy` : null;
+  const reads = [
+    ...(weightsFile ? ['the weights from `weights/`'] : []),
+    ...(inputFile ? ['the sample input from `samples/`'] : []),
+  ];
+  return notebookJson({
+    title: plan.title,
+    generated: plan.generated,
+    changes: plan.changes,
+    ablations: plan.ablations,
+    weightsFile,
+    allWeights: Boolean(plan.weights?.all),
+    inputFile,
+    tokens: plan.notebook?.tokens ?? null,
+    labels: plan.labels ? [...plan.labels] : null,
+    output: plan.output,
+    training: plan.training,
+    countNote: plan.countNote,
+    note: [
+      'This notebook sits in the project’s `notebooks/` folder and holds its own copy of the code, so it runs without installing the package.',
+      ...(reads.length ? [`It reads ${reads.join(' and ')}.`] : []),
+    ].join(' '),
   });
 }

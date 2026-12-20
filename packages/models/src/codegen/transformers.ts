@@ -203,11 +203,21 @@ function generateCode(): string {
 print(tokenizer.decode(generated[0], skip_special_tokens=True))`;
 }
 
-function trainingCode(plan: TransformerCodePlan): string {
+/** Where a notebook sits: the training text's path from it, and a note for its introduction. */
+export interface NotebookPlace {
+  /** The training text, from the notebook's folder; train.txt beside it by default. */
+  trainText?: string;
+  note?: string;
+}
+
+function trainingCode(plan: TransformerCodePlan, trainText: string | undefined): string {
   // Parts an edit added start with their outputs at zero and have more to learn.
   const rate = edited(plan) ? '1e-4' : '2e-5';
-  return `# One example per line in train.txt, next to this notebook.
-lines = [line for line in open("train.txt", encoding="utf-8").read().splitlines() if line.strip()]
+  const where = trainText
+    ? `# One example per line in ${trainText}.`
+    : '# One example per line in train.txt, next to this notebook.';
+  return `${where}
+lines = [line for line in open(${JSON.stringify(trainText ?? 'train.txt')}, encoding="utf-8").read().splitlines() if line.strip()]
 if tokenizer.pad_token is None:
     tokenizer.pad_token = tokenizer.eos_token
 
@@ -227,7 +237,7 @@ for epoch in range(1):
 model.eval()`;
 }
 
-function cells(plan: TransformerCodePlan): NotebookCell[] {
+function cells(plan: TransformerCodePlan, place: NotebookPlace = {}): NotebookCell[] {
   const intro = [
     `# ${plan.title}`,
     '',
@@ -239,6 +249,7 @@ function cells(plan: TransformerCodePlan): NotebookCell[] {
     intro.push('', '**Changed settings:**', '', ...plan.changes.map((line) => `- ${line}`));
   if (plan.ablationLines.length)
     intro.push('', '**Ablations:**', '', ...plan.ablationLines.map((line) => `- ${line}`));
+  if (place.note) intro.push('', place.note);
   const list: NotebookCell[] = [cell('markdown', intro.join('\n'))];
   if (edited(plan)) {
     list.push(
@@ -271,7 +282,10 @@ function cells(plan: TransformerCodePlan): NotebookCell[] {
       cell('markdown', '## Writing on\n\nThe model adds the most likely token, again and again.'),
       cell('code', generateCode()),
     );
-    list.push(cell('markdown', '## Training on your own text'), cell('code', trainingCode(plan)));
+    list.push(
+      cell('markdown', '## Training on your own text'),
+      cell('code', trainingCode(plan, place.trainText)),
+    );
   }
   return list;
 }
@@ -284,6 +298,6 @@ export function transformerCode(plan: TransformerCodePlan): string {
     .join('\n\n')}\n`;
 }
 
-export function transformerNotebookJson(plan: TransformerCodePlan): string {
-  return notebookDocument(cells(plan));
+export function transformerNotebookJson(plan: TransformerCodePlan, place?: NotebookPlace): string {
+  return notebookDocument(cells(plan, place));
 }

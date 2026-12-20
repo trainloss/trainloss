@@ -1,6 +1,6 @@
 import { ADAPT_SOURCE } from '../adapt-source';
 import { fromImport, importBlock, stringAssignment, wrapPython } from '../python-format';
-import { pythonValue, type TransformerCodePlan } from '../transformers';
+import { pythonValue, transformerNotebookJson, type TransformerCodePlan } from '../transformers';
 import { parseArgsCode, RUNS_MODULE } from './common';
 import { moduleDocstring } from './docstring';
 import {
@@ -22,7 +22,13 @@ export interface TransformerProjectPlan {
   code: TransformerCodePlan;
   /** False leaves out the README. */
   readme?: boolean;
+  /** True adds a notebook in notebooks/, with its own copy of the code. */
+  notebook?: boolean;
 }
+
+/** What a project's notebook says about where it sits. */
+const NOTEBOOK_NOTE =
+  'This notebook sits in the project’s `notebooks/` folder and holds its own copy of the code, so it runs without installing the package.';
 
 const edited = (code: TransformerCodePlan) => Object.keys(code.overrides).length > 0;
 
@@ -642,6 +648,14 @@ function readme(plan: TransformerProjectPlan, context: ReadmeContext): string {
       `\`${dir}/runs.py\`: the device, a folder for each run and its metrics log.`,
     ]),
     '',
+    ...(context.notebook
+      ? [
+          '## Notebook',
+          '',
+          `\`${context.notebook}\` goes through the model a step at a time: it loads the checkpoint${code.ablationLines.length ? ', switches off what the app switched off' : ''} and runs the sample text${code.causal ? ', then writes on from it and trains on `samples/train.txt`' : ''}. It holds its own copy of the code, so it runs without installing the package. Open it in TrainLoss or Jupyter.`,
+          '',
+        ]
+      : []),
     '## Training runs',
     '',
     '`samples/train.txt` holds the text of the pass, so training runs as soon as the project is installed. Put your own text there, or point `--data` at another file.',
@@ -696,6 +710,17 @@ __version__ = "0.1.0"
     primary: 'model.py',
     tests: [{ path: 'test_project.py', text: testModule(plan) }],
     assets: [{ path: 'samples/train.txt', text: `${code.text.trim()}\n` }],
+    notebook: plan.notebook
+      ? {
+          path: `notebooks/${pkg}.ipynb`,
+          text: transformerNotebookJson(code, {
+            trainText: '../samples/train.txt',
+            note: code.causal
+              ? `${NOTEBOOK_NOTE} Its training text is the project’s \`samples/train.txt\`.`
+              : NOTEBOOK_NOTE,
+          }),
+        }
+      : null,
     run: [
       { label: 'Train on samples/train.txt', command: `python -m ${pkg}.train` },
       code.causal

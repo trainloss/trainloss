@@ -43,6 +43,8 @@ export interface NotebookPlan {
   training: TrainingData;
   /** Notes on the parameter count, such as PyTorch's second LSTM bias. */
   countNote: string | null;
+  /** A paragraph for the end of the introduction, such as where the notebook sits. */
+  note?: string;
 }
 
 export interface NotebookCell {
@@ -330,6 +332,7 @@ export function notebookJson(plan: NotebookPlan): string {
   if (plan.ablations.length) {
     intro.push('', '**Ablations:**', '', ...plan.ablations.map((change) => `- ${change}`));
   }
+  if (plan.note) intro.push('', plan.note);
   const cells = [cell('markdown', intro.join('\n')), cell('code', generated.code.trimEnd())];
   const check = [
     `model = ${generated.className}()`,

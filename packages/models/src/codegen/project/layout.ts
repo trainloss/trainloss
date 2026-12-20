@@ -50,6 +50,8 @@ export interface ProjectParts {
   tests: ProjectFile[];
   /** Paths from the project's root, such as weights/ and samples/. */
   assets: ProjectFile[];
+  /** A notebook from the project's root, such as notebooks/lenet5.ipynb; null leaves it out. */
+  notebook: ProjectFile | null;
   /** The commands that use the project, after setting it up. */
   run: ProjectCommand[];
   /** Writes the README; null leaves it out. */
@@ -62,7 +64,12 @@ export interface ReadmeContext {
   /** The package's folder, from the project's root. */
   packageDir: string;
   standalone: boolean;
+  /** The notebook's path from the project's root, or null without one. */
+  notebook: string | null;
 }
+
+/** What the notebook needs beyond the package's own dependencies. */
+const NOTEBOOK_TOOL = 'ipykernel>=6';
 
 export const GITIGNORE = `__pycache__/
 *.py[cod]
@@ -98,7 +105,7 @@ ${dependencies}
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.6"]
+dev = ["pytest>=8", "ruff>=0.6"${parts.notebook ? `, "${NOTEBOOK_TOOL}"` : ''}]
 
 [project.scripts]
 ${scripts}
@@ -125,6 +132,14 @@ function setupCommands(parts: ProjectParts, layout: ProjectLayout): ProjectComma
         label: 'Install what the package needs',
         command: `pip install ${parts.dependencies.map((item) => `"${item}"`).join(' ')}`,
       },
+      ...(parts.notebook
+        ? [
+            {
+              label: 'Install the Jupyter kernel the notebook runs in',
+              command: `pip install "${NOTEBOOK_TOOL}"`,
+            },
+          ]
+        : []),
       ...(layout.sourceDir
         ? [
             {
@@ -161,6 +176,7 @@ export function assemble(layout: ProjectLayout, parts: ProjectParts): GeneratedP
     ...parts.modules.map((file) => moved(`${packageDir}/${file.path}`, file)),
     ...tests,
     ...parts.assets,
+    ...(parts.notebook ? [parts.notebook] : []),
   ];
   const readmePath = standalone ? 'README.md' : `${packageDir}/README.md`;
   const top: ProjectFile[] = standalone
@@ -187,7 +203,13 @@ export function assemble(layout: ProjectLayout, parts: ProjectParts): GeneratedP
   if (!parts.readme) return result([...top, ...body], `${packageDir}/${parts.primary}`);
   const placeholder: ProjectFile = { path: readmePath, text: '' };
   const files = [...top, placeholder, ...body];
-  placeholder.text = parts.readme({ files, commands, packageDir, standalone });
+  placeholder.text = parts.readme({
+    files,
+    commands,
+    packageDir,
+    standalone,
+    notebook: parts.notebook?.path ?? null,
+  });
   return result(files, readmePath);
 }
 

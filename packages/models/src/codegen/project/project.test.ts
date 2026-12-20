@@ -274,6 +274,37 @@ describe('network projects', () => {
     expect(added.open).toBe('src/lenet5/model.py');
   });
 
+  it('adds a notebook that reads the project’s weights and sample input', () => {
+    const plain = networkProject(networkPlan('lenet-5'));
+    expect(paths(plain).filter((path) => path.startsWith('notebooks/'))).toEqual([]);
+    const project = networkProject({ ...networkPlan('lenet-5'), notebook: { tokens: null } });
+    expect(paths(project)).toEqual([...paths(plain), 'notebooks/lenet5.ipynb']);
+    const notebook = JSON.parse(
+      project.files.find((file) => file.path === 'notebooks/lenet5.ipynb')!.text!,
+    ) as { cells: { cell_type: string; source: string[] }[] };
+    const sources = notebook.cells.map((entry) => entry.source.join(''));
+    expect(
+      sources.some((source) => source.includes('load_file("../weights/lenet5.safetensors")')),
+    ).toBe(true);
+    expect(
+      sources.some((source) => source.includes('np.load("../samples/lenet5-input.npy")')),
+    ).toBe(true);
+    expect(sources[0]).toContain('holds its own copy of the code');
+    expect(sources.join('\n')).not.toContain('from TrainLoss');
+    const pyproject = project.files.find((file) => file.path === 'pyproject.toml')!.text!;
+    expect(pyproject).toContain('dev = ["pytest>=8", "ruff>=0.6", "ipykernel>=6"]');
+    const readme = project.files.find((file) => file.path === 'README.md')!.text!;
+    expect(readme).toContain('## Notebook');
+    expect(readme).toContain('notebooks/lenet5.ipynb');
+    // Added to an existing project, the kernel is installed with the package's needs.
+    const added = networkProject({
+      ...networkPlan('lenet-5', { kind: 'package', sourceDir: 'src' }),
+      notebook: { tokens: null },
+    });
+    expect(paths(added)).toContain('notebooks/lenet5.ipynb');
+    expect(added.commands.map((entry) => entry.command)).toContain('pip install "ipykernel>=6"');
+  });
+
   it('writes tidy Python for every landmark network', () => {
     for (const landmark of NETWORK_LANDMARKS) {
       const project = networkProject(networkPlan(landmark.id));
@@ -329,6 +360,23 @@ describe('transformer projects', () => {
     });
     expect(paths(bare)).toEqual(paths(project).filter((path) => path !== 'README.md'));
     expect(bare.open).toBe('src/smollm2/model.py');
+  });
+
+  it('adds a notebook that trains on the project’s sample text', () => {
+    const project = transformerProject({
+      folder: 'smollm2',
+      package: 'smollm2',
+      layout,
+      code: CODE,
+      notebook: true,
+    });
+    const notebook = project.files.find((file) => file.path === 'notebooks/smollm2.ipynb')!.text!;
+    expect(notebook).toContain('open(\\"../samples/train.txt\\"');
+    expect(notebook).toContain('## Running the sample text');
+    expect(notebook).not.toContain('from TrainLoss');
+    expect(project.files.find((file) => file.path === 'README.md')!.text).toContain(
+      'trains on `samples/train.txt`',
+    );
   });
 
   it('carries edits over with the engine’s own code, and embeds with encoders', () => {
