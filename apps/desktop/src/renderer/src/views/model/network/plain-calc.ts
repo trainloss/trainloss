@@ -555,14 +555,14 @@ function buildLayer(context: NetContext, index: number): NetBuilt | null {
         why = 'The input itself.';
         formula = 'x';
       }
-      add(
-        step(
-          `Map ${channel + 1}`,
-          () => [...lines, ...mapLines(output, channel, opener)],
-          why,
-          formula,
-        ),
+      const made = step(
+        `Map ${channel + 1}`,
+        () => [...lines, ...mapLines(output, channel, opener)],
+        why,
+        formula,
       );
+      made.group = { name: 'Maps', label: String(channel + 1) };
+      add(made);
     }
   } else if (done.sequence && output.shape.length === 2) {
     const [positions, width] = output.shape as [number, number];

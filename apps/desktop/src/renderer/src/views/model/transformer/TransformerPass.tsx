@@ -28,7 +28,7 @@ import {
 } from '../inference';
 import styles from '../network/Network.module.css';
 import { engineSource } from '../weights';
-import { buildScope } from './calc';
+import { buildScope, LAYERS_GROUP } from './calc';
 import type { NormRole } from './detail';
 import { type Step } from './pass-view';
 import {
@@ -697,6 +697,9 @@ function CalcSide({
           calc={built.calc}
           current={pass.index}
           captions={depth ? null : steps.map((step) => stepCaption(counted, step, ablations))}
+          groupCaptions={
+            depth ? null : { [LAYERS_GROUP]: layersCaption(counted, steps, ablations) }
+          }
           onStep={(at) => {
             pass.setPlaying(false);
             pass.go(at);
@@ -748,22 +751,45 @@ function weightsNote(trace: InferenceTrace): string {
   return `Your edited model, started from the checkpoint’s trained weights. ${kept} ${ran[0]!.toUpperCase()}${ran.slice(1)}`;
 }
 
-function stepCaption(trace: InferenceTrace, step: Step, ablations: TransformerAblations): string {
+function stepCaption(
+  trace: InferenceTrace,
+  step: Step,
+  ablations: TransformerAblations,
+): string | null {
   switch (step.kind) {
     case 'tokens':
       return `${trace.tokens.length} tokens${trace.truncated ? ', cut' : ''}`;
     case 'embed':
       return `${trace.tokens.length} vectors`;
-    case 'layer': {
-      if (ablations.skip.includes(step.layer)) return 'skipped';
-      const off = ablations.heads[String(step.layer)]?.length ?? 0;
-      return off ? `${off} heads off` : `${trace.headCount} heads`;
-    }
+    case 'layer':
+      return layerChange(step.layer, ablations);
     case 'output': {
       const top = trace.next?.[0];
       return top ? `${visibleText(trace.texts.get(top.id) ?? '')} · ${percent(top.prob)}` : '';
     }
   }
+}
+
+/** What is switched off in a layer, or null when all of it runs. */
+function layerChange(layer: number, ablations: TransformerAblations): string | null {
+  if (ablations.skip.includes(layer)) return 'skipped';
+  const off = ablations.heads[String(layer)]?.length ?? 0;
+  return off ? `${off} ${off === 1 ? 'head' : 'heads'} off` : null;
+}
+
+/** The note on the layers' row: the heads each has, then what is switched off where. */
+function layersCaption(
+  trace: InferenceTrace,
+  steps: Step[],
+  ablations: TransformerAblations,
+): string {
+  const notes = [`${trace.headCount} ${trace.headCount === 1 ? 'head' : 'heads'} each`];
+  for (const step of steps) {
+    if (step.kind !== 'layer') continue;
+    const change = layerChange(step.layer, ablations);
+    if (change) notes.push(`layer ${step.layer + 1}: ${change}`);
+  }
+  return notes.join(' · ');
 }
 
 /** Replaces the step of the part zoomed into last. */

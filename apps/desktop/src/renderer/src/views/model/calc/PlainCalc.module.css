@@ -164,6 +164,58 @@
   color: var(--ink-3);
 }
 
+.group {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  min-width: 0;
+  padding: 1px 0;
+  color: var(--ink-2);
+}
+
+.step[data-current] .group {
+  color: var(--ink);
+}
+
+.members {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.member {
+  min-width: 24px;
+  padding: 0 5px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  line-height: 18px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.member:hover {
+  border-color: var(--holo);
+  color: var(--ink);
+}
+
+/* A step with a note, such as a layer that is skipped. */
+.member[data-noted] {
+  border-style: dashed;
+  color: var(--ink-3);
+}
+
+.member[aria-current] {
+  border-color: var(--holo);
+  border-style: solid;
+  background: color-mix(in srgb, var(--holo) 18%, transparent);
+  color: var(--ink);
+}
+
 .note {
   margin: 4px 0 0;
   color: var(--ink-3);

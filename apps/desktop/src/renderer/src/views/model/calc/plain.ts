@@ -31,6 +31,11 @@ export interface Step<Z> {
   formula: string;
   /** The part of the model this step opens into, when it has one. */
   open?: { target: Z; label: string };
+  /**
+   * Steps in a row with the same group name, such as a model's layers, are listed as one
+   * row named after the group, with a button for each step showing its label.
+   */
+  group?: { name: string; label: string };
 }
 
 export interface Calc<Z> {

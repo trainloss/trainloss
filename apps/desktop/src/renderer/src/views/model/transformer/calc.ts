@@ -109,6 +109,9 @@ function h(layers: number): string {
 
 // --- The whole model -------------------------------------------------------------------
 
+/** The group the whole model's layer steps share, listed as one row. */
+export const LAYERS_GROUP = 'Layers';
+
 export function modelStepTitles(trace: InferenceTrace): string[] {
   return [
     'Tokens',
@@ -246,7 +249,7 @@ function buildModel(context: BuildContext, text: string): Built {
         ? get<EmbeddingDetail>(context, { kind: 'embedding', position })
         : undefined;
       return step(
-        `${title} of ${token}`,
+        title,
         isCurrent ? (detail ? embeddingSummary(context, detail) : READING) : [],
         context.positions === 'learned'
           ? 'The token’s ID picks its row of the embedding table, and the position picks a row of the position table. Their sum is the vector every layer reads and adds to.'
@@ -260,13 +263,15 @@ function buildModel(context: BuildContext, text: string): Built {
       const detail = isCurrent
         ? get<LayerDetail>(context, { kind: 'layer', layer, position })
         : undefined;
-      return step(
-        `${title} for ${token}`,
+      const made = step(
+        title,
         isCurrent ? (detail ? layerSummary(detail) : READING) : [],
         `${h(layer)} is the vector for ${token} after the step before. Attention lets it read the tokens before it; the MLP then works on it alone. What each of them produces is added to the vector.`,
         `${h(layer + 1)} = ${h(layer)} + attention + MLP`,
         { target: { kind: 'layer', layer }, label: `Layer ${layer + 1}` },
       );
+      made.group = { name: LAYERS_GROUP, label: String(layer + 1) };
+      return made;
     }
     const detail = isCurrent ? get<OutputDetail>(context, { kind: 'output' }) : undefined;
     return step(
