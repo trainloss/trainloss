@@ -65,7 +65,7 @@ export async function pdfText(
   maxCharacters: number,
 ): Promise<string> {
   const [bytes, pdfjs] = await Promise.all([readPdf(source), import('./pdfjs')]);
-  const task = pdfjs.getDocument({ data: bytes.slice(), useWasm: false });
+  const task = pdfjs.getDocument({ data: bytes.slice(), ...pdfjs.pdfOptions() });
   try {
     const document = await task.promise;
     const total = document.numPages;

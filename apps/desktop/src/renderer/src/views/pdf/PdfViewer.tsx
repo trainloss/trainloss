@@ -54,8 +54,7 @@ export function PdfViewer({ source, title }: { source: PdfSource; title: string 
       try {
         const [bytes, pdfjs] = await Promise.all([readPdf(source), import('./pdfjs')]);
         // pdf.js takes ownership of the buffer it reads.
-        // Without WebAssembly, which the content security policy does not allow.
-        const loading = pdfjs.getDocument({ data: bytes.slice(), useWasm: false });
+        const loading = pdfjs.getDocument({ data: bytes.slice(), ...pdfjs.pdfOptions() });
         task = loading;
         const loaded = await loading.promise;
         const measured: PageSize[] = [];
