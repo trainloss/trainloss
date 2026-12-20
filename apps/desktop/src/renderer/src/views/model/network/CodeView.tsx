@@ -5,7 +5,7 @@ import {
   notebookJson,
   npyBytes,
   projectFolderName,
-  pythonPackageName,
+  sampleProjectNames,
   safetensorsBytes,
   type GeneratedModel,
   type NamedTensor,
@@ -132,6 +132,7 @@ export function NetworkExport({
   ).length;
   const edited = changes.length > 0 || ablationLines.length > 0;
   const projectTitle = edited ? `${title}, edited` : title;
+  const names = sampleProjectNames(title, edited);
   const reverseSource = demo.input.kind === 'sentences' && demo.input.reverseSource;
 
   const openProject = () => {
@@ -329,8 +330,8 @@ export function NetworkExport({
       {assets ? (
         <GenerateProject
           title={projectTitle}
-          defaultFolder={projectFolderName(projectTitle)}
-          defaultPackage={pythonPackageName(title)}
+          defaultFolder={names.folder}
+          defaultPackage={names.package}
           options={includeOptions}
           build={build}
           onClose={() => setAssets(null)}

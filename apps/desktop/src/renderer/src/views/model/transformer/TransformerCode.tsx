@@ -1,6 +1,6 @@
 import {
   projectFolderName,
-  pythonPackageName,
+  sampleProjectNames,
   transformerNotebookJson,
   transformerProject,
   type TransformerCodePlan,
@@ -109,6 +109,7 @@ export function TransformerExport({
   };
 
   const edited = Object.keys(overrides).length > 0;
+  const names = sampleProjectNames(title, changes.length > 0 || ablationLines.length > 0);
   return (
     <>
       <ExportActions
@@ -152,8 +153,8 @@ export function TransformerExport({
       {choosing && plan ? (
         <GenerateProject
           title={plan.title}
-          defaultFolder={projectFolderName(plan.title)}
-          defaultPackage={pythonPackageName(title)}
+          defaultFolder={names.folder}
+          defaultPackage={names.package}
           options={[]}
           build={build}
           onClose={() => setChoosing(false)}

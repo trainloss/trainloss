@@ -12,6 +12,7 @@ import {
   networkProject,
   projectFolderName,
   pythonPackageName,
+  sampleProjectNames,
   transformerProject,
   type GeneratedProject,
   type NetworkProjectPlan,
@@ -125,6 +126,27 @@ describe('project names', () => {
     expect(checkPackageName('class')).not.toBeNull();
     expect(checkPackageName('torch')).not.toBeNull();
     expect(checkPackageName('tests')).not.toBeNull();
+  });
+
+  it('names generated projects as samples of the model', () => {
+    expect(sampleProjectNames('GPT-2')).toEqual({ folder: 'sample-gpt2', package: 'sample_gpt2' });
+    expect(sampleProjectNames('SmolLM2-135M')).toEqual({
+      folder: 'sample-smollm2-135m',
+      package: 'sample_smollm2_135m',
+    });
+    expect(sampleProjectNames('LeNet-5', true)).toEqual({
+      folder: 'sample-lenet5-edited',
+      package: 'sample_lenet5',
+    });
+    // Names that alone would start with a digit or hide a module are fine after the prefix.
+    expect(sampleProjectNames('3D Net').package).toBe('sample_3d_net');
+    expect(sampleProjectNames('Torch').package).toBe('sample_torch');
+    expect(sampleProjectNames('!!!')).toEqual({ folder: 'sample-model', package: 'sample_model' });
+    for (const landmark of NETWORK_LANDMARKS) {
+      const names = sampleProjectNames(landmark.name, true);
+      expect(checkFolderName(names.folder), landmark.name).toBeNull();
+      expect(checkPackageName(names.package), landmark.name).toBeNull();
+    }
   });
 });
 

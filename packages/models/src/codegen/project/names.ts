@@ -60,18 +60,38 @@ const TAKEN_NAMES = new Set([
   'zlib',
 ]);
 
-/** A package name from a model's name: "LeNet-5" becomes lenet5, "SmolLM2-135M" smollm2_135m. */
-export function pythonPackageName(title: string): string {
+/** The words of a model's name as one identifier: "LeNet-5" gives lenet5, "SmolLM2-135M" smollm2_135m. */
+function nameStem(title: string): string {
   const words = title
     .normalize('NFKD')
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter(Boolean);
   // A name and a number join without a separator, as in lenet5 and resnet50.
-  let name = words.length === 2 && /^\d+$/.test(words[1]!) ? words.join('') : words.join('_');
-  if (!name) name = 'model';
+  return words.length === 2 && /^\d+$/.test(words[1]!) ? words.join('') : words.join('_');
+}
+
+/** A package name from a model's name: "LeNet-5" becomes lenet5, "SmolLM2-135M" smollm2_135m. */
+export function pythonPackageName(title: string): string {
+  let name = nameStem(title) || 'model';
   if (/^\d/.test(name)) name = `model_${name}`;
   return checkPackageName(name) ? `${name}_model` : name;
+}
+
+/**
+ * The folder and package a project generated from a model starts with. Both begin with
+ * sample, as the project is a sample built from the model: GPT-2 gives the folder
+ * sample-gpt2 and the package sample_gpt2, and an edited GPT-2 the folder sample-gpt2-edited.
+ */
+export function sampleProjectNames(
+  title: string,
+  edited = false,
+): { folder: string; package: string } {
+  const stem = nameStem(title) || 'model';
+  return {
+    folder: `sample-${stem.replace(/_/g, '-')}${edited ? '-edited' : ''}`,
+    package: `sample_${stem}`,
+  };
 }
 
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i;
