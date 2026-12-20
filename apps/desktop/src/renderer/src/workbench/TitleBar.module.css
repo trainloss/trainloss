@@ -15,6 +15,15 @@
   padding-left: 80px;
 }
 
+.mark {
+  grid-column: 1;
+  width: 16px;
+  height: 16px;
+  /* Centered over the activity bar's icons. */
+  margin-left: calc(var(--activity-bar-width) / 2 - 8px - 12px);
+  color: var(--ink-2);
+}
+
 .title {
   grid-column: 2;
   overflow: hidden;
