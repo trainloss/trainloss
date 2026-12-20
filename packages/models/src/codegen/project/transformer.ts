@@ -53,7 +53,7 @@ CONFIG_OVERRIDES: dict[str, object] = ${pythonValue(code.overrides)}
 SKIP_LAYERS: list[int] = ${pythonValue(code.ablations.skip.slice().sort((a, b) => a - b))}
 SILENCED_HEADS: dict[int, list[int]] = {${heads}}
 
-# The text of TrainLoss's pass.
+# The text the app ran in its pass.
 ${stringAssignment('PROMPT', code.text)}
 
 
@@ -437,7 +437,7 @@ function runModule(plan: TransformerProjectPlan): ProjectFile {
       path: 'generate.py',
       text: `${moduleDocstring(`Runs ${code.title} on a text: \`python -m ${plan.package}.generate "The capital of France is"\`.
 
-Prints the tokens most likely to come next, then continues the text. Without a text, it runs the one of TrainLoss's pass.`)}
+Prints the tokens most likely to come next, then continues the text. Without a text, it runs the one the app ran.`)}
 
 import argparse
 
@@ -483,7 +483,7 @@ if __name__ == "__main__":
     path: 'embed.py',
     text: `${moduleDocstring(`Runs ${code.title} on a text: \`python -m ${plan.package}.embed "A sentence."\`.
 
-Prints each token with the length of its vector from the last layer, then the mean of the vectors, which stands for the whole text. Without a text, it runs the one of TrainLoss's pass.`)}
+Prints each token with the length of its vector from the last layer, then the mean of the vectors, which stands for the whole text. Without a text, it runs the one the app ran.`)}
 
 import argparse
 
@@ -699,8 +699,8 @@ __version__ = "0.1.0"
     run: [
       { label: 'Train on samples/train.txt', command: `python -m ${pkg}.train` },
       code.causal
-        ? { label: "Continue the text of TrainLoss's pass", command: `python -m ${pkg}.generate` }
-        : { label: "Embed the text of TrainLoss's pass", command: `python -m ${pkg}.embed` },
+        ? { label: 'Continue the sample text', command: `python -m ${pkg}.generate` }
+        : { label: 'Embed the sample text', command: `python -m ${pkg}.embed` },
     ],
     readme: plan.readme === false ? null : (context) => readme(plan, context),
   });

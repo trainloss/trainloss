@@ -214,7 +214,7 @@ function configModule(plan: NetworkProjectPlan, mode: Mode, defaults: Defaults):
   );
   if (mode === 'tensor')
     lines.push(
-      "# The input of TrainLoss's pass.",
+      '# The input the app ran in its pass.',
       `SAMPLE: str | None = ${plan.sample?.kind === 'tensor' ? JSON.stringify(`samples/${pkg}-input.npy`) : 'None'}`,
     );
   if (mode !== 'tensor') {
@@ -228,7 +228,7 @@ function configModule(plan: NetworkProjectPlan, mode: Mode, defaults: Defaults):
         : '# Whether the first sentence is read backwards.',
       `REVERSE_SOURCE = ${plan.reverseSource ? 'True' : 'False'}`,
       '',
-      "# The sentences of TrainLoss's pass.",
+      '# The sentences the app ran in its pass.',
     );
     if (mode === 'pairs')
       lines.push(
@@ -885,7 +885,7 @@ function tensorPredict(plan: NetworkProjectPlan, labels: boolean): string {
         raise ValueError(f"Expected a .npy file, not {path.name}.")`;
   return `${moduleDocstring(`Runs ${plan.title} on one input: \`python -m ${plan.package}.predict${sample ? ' [input]' : ' input'}\`.
 
-The input is a NumPy array shaped like INPUT_SHAPE${images ? ', or an image file, prepared as training prepares it' : ''}.${sample ? " Without one, it runs the input of TrainLoss's pass." : ''}`)}
+The input is a NumPy array shaped like INPUT_SHAPE${images ? ', or an image file, prepared as training prepares it' : ''}.${sample ? ' Without one, it runs the sample input.' : ''}`)}
 
 import argparse
 from pathlib import Path
@@ -941,7 +941,7 @@ function pairsPredict(plan: NetworkProjectPlan): string {
 
     python -m ${plan.package}.predict "the cat sleeps ." "le chat"
 
-It prints the words the model finds most likely to come next in the translation. Without sentences, it runs those of TrainLoss's pass.`)}
+It prints the words the model finds most likely to come next in the translation. Without sentences, it runs the ones the app ran.`)}
 
 import argparse
 from pathlib import Path
@@ -982,7 +982,7 @@ if __name__ == "__main__":
 function sentencePredict(plan: NetworkProjectPlan, labels: boolean): string {
   return `${moduleDocstring(`Runs ${plan.title} on a sentence: \`python -m ${plan.package}.predict "the cat sleeps ."\`.
 
-Without one, it runs the sentence of TrainLoss's pass.`)}
+Without one, it runs the sentence the app ran.`)}
 
 import argparse
 
@@ -1201,9 +1201,7 @@ __version__ = "0.1.0"
     },
     {
       label:
-        mode === 'tensor' && !plan.sample
-          ? 'Run it on an input'
-          : "Run it on the input of TrainLoss's pass",
+        mode === 'tensor' && !plan.sample ? 'Run it on an input' : 'Run it on the sample input',
       command: `python -m ${pkg}.predict${mode === 'tensor' && !plan.sample ? ' input.npy' : ''}`,
     },
   ];

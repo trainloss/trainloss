@@ -357,7 +357,7 @@ if missing:
     cells.push(
       cell(
         'markdown',
-        'Switch off the attention heads chosen in TrainLoss by zeroing their columns of the output projection.',
+        'Switch off the attention heads chosen in the app by zeroing their columns of the output projection.',
       ),
     );
     cells.push(cell('code', generated.ablationCode));
@@ -373,7 +373,12 @@ if missing:
           .join(
             '\n',
           )}\nmodel.eval()\nwith torch.no_grad():\n    out = model(${generated.inputs.join(', ')})`;
-    cells.push(cell('markdown', '## The input from TrainLoss'));
+    cells.push(
+      cell(
+        'markdown',
+        '## Running the sample input\n\nThe input the app ran in its pass, so the output can be compared with the app’s.',
+      ),
+    );
     cells.push(cell('code', `${load}\n${predictionCode(plan)}`));
   }
   cells.push(...trainingCells(plan));

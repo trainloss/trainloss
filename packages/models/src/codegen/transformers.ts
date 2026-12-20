@@ -259,7 +259,13 @@ function cells(plan: TransformerCodePlan): NotebookCell[] {
     );
     list.push(cell('code', ablationCode(plan)));
   }
-  list.push(cell('markdown', '## The text from TrainLoss'), cell('code', runCode(plan)));
+  list.push(
+    cell(
+      'markdown',
+      '## Running the sample text\n\nThe text the app ran in its pass. Put in your own to try another.',
+    ),
+    cell('code', runCode(plan)),
+  );
   if (plan.causal) {
     list.push(
       cell('markdown', '## Writing on\n\nThe model adds the most likely token, again and again.'),
