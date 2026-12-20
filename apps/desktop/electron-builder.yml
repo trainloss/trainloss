@@ -11,6 +11,8 @@ directories:
 files:
   - out/**/*
   - package.json
+  # The window icon on Windows and Linux, which the main process reads from here.
+  - resources/icon.png
 # The interface is English only, so other Chromium locales are left out.
 electronLanguages:
   - en-US

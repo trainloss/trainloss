@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import { BrowserWindow, nativeTheme } from 'electron';
+import icon from '../../resources/icon.png?asset';
 import { engine } from './engine/engine';
 import { APP_ORIGIN } from './protocol';
 import { killAllTerminals } from './terminal';
@@ -20,6 +21,8 @@ export function createMainWindow(): BrowserWindow {
     ...(isMac
       ? { trafficLightPosition: { x: 14, y: 11 } }
       : {
+          // The window and taskbar icon; macOS takes the app bundle's.
+          icon,
           titleBarOverlay: {
             color: nativeTheme.shouldUseDarkColors ? '#1e2228' : '#e6e5e0',
             symbolColor: nativeTheme.shouldUseDarkColors ? '#b3b8c2' : '#565c69',
