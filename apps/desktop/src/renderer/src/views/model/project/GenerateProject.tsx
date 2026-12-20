@@ -15,6 +15,7 @@ import { useEditors } from '../../../state/editors';
 import { notify } from '../../../state/notifications';
 import { useWorkspace } from '../../../state/workspace';
 import styles from './GenerateProject.module.css';
+import { showInExplorer, whenWorkspaceIs } from './showProject';
 import { clashes, freeName, joinPath, scanWorkspace, type WorkspaceScan } from './workspaceScan';
 import { tip } from '../../../ui/Tooltip';
 
@@ -275,10 +276,13 @@ export function GenerateProject({
           openAfter,
         );
         if (!created) return;
-        if (created.opened)
+        if (created.opened) {
           useEditors
             .getState()
             .open({ kind: 'file', path: joinPath(created.root, generated.open) });
+          if (await whenWorkspaceIs(created.root))
+            await showInExplorer(created.root, '', generated.packageDir, generated.open);
+        }
         notify(`Created the project in ${created.root}`);
       } else if (workspace) {
         const base = place === 'folder' ? folder : '';
@@ -287,6 +291,7 @@ export function GenerateProject({
           kind: 'file',
           path: joinPath(workspace.root, base ? `${base}/${generated.open}` : generated.open),
         });
+        await showInExplorer(workspace.root, base, generated.packageDir, generated.open);
         notify(
           place === 'package'
             ? `Added ${generated.packageDir} to ${workspace.name}`
