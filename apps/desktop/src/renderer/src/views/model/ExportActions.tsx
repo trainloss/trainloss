@@ -1,5 +1,4 @@
-import { ChevronDown, ChevronRight, FileCode2, FolderPlus } from 'lucide-react';
-import { useState } from 'react';
+import { FileCode2, FolderPlus } from 'lucide-react';
 import { useWorkspace } from '../../state/workspace';
 import type { DetailRow } from './describe';
 import { Rows } from './InspectorParts';
@@ -14,44 +13,14 @@ interface Props {
   onProject(): void;
   onNotebook(): void;
   rows: DetailRow[];
-  /** What the project holds, one line per part. */
-  project: string[];
-  /** What the notebook holds, one line per part. */
-  notebook: string[];
-  /** Where the notebook goes, in words, once a folder is open. */
-  where: string | null;
 }
 
 /**
  * The model as code: a Python project, written where the user chooses, or a notebook in
  * the open folder. Both carry every change and ablation made in the panel.
  */
-export function ExportActions({
-  ready,
-  error,
-  writing,
-  onProject,
-  onNotebook,
-  rows,
-  project,
-  notebook,
-  where,
-}: Props) {
+export function ExportActions({ ready, error, writing, onProject, onNotebook, rows }: Props) {
   const workspace = useWorkspace((state) => state.workspace);
-  const [showProject, setShowProject] = useState(false);
-  const [showNotebook, setShowNotebook] = useState(false);
-
-  const disclosure = (open: boolean, toggle: () => void, label: string) => (
-    <button type="button" className={styles.disclosure} aria-expanded={open} onClick={toggle}>
-      {open ? (
-        <ChevronDown size={13} strokeWidth={1.8} />
-      ) : (
-        <ChevronRight size={13} strokeWidth={1.8} />
-      )}
-      {label}
-    </button>
-  );
-
   return (
     <section className={styles.section} aria-label="Export">
       <h3 className={styles.heading}>Export</h3>
@@ -76,30 +45,6 @@ export function ExportActions({
         </button>
       </div>
       <Rows rows={rows} />
-      {disclosure(showProject, () => setShowProject((value) => !value), 'What the project holds')}
-      {showProject ? (
-        <ol className={styles.notebookList}>
-          {project.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-        </ol>
-      ) : null}
-      {disclosure(
-        showNotebook,
-        () => setShowNotebook((value) => !value),
-        'What the notebook holds',
-      )}
-      {showNotebook ? (
-        <ol className={styles.notebookList}>
-          {notebook.map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-          {where ? <li className={styles.note}>Saved to {where}, and opened in a tab.</li> : null}
-          {!workspace ? (
-            <li className={styles.note}>Open a folder first; the notebook goes in it.</li>
-          ) : null}
-        </ol>
-      ) : null}
     </section>
   );
 }

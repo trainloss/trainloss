@@ -126,10 +126,6 @@ export function NetworkExport({
       return { model: null, error: errorMessage(error) };
     }
   }, [spec, title, ablations, analysis]);
-  const full = analysis.total <= FULL_WEIGHTS_LIMIT;
-  const trainedCount = weights.parameters.filter((tensor) =>
-    isTrained(weights.origin(tensor.key)),
-  ).length;
   const edited = changes.length > 0 || ablationLines.length > 0;
   const projectTitle = edited ? `${title}, edited` : title;
   const names = sampleProjectNames(title, edited);
@@ -295,20 +291,6 @@ export function NetworkExport({
     }
   };
 
-  const weightsLine = full
-    ? `Every weight the app ran with (${formatBytes(analysis.total * 4)}), ${trainedCount ? 'trained and untrained, ' : ''}so its output matches the pass.`
-    : trainedCount
-      ? 'The trained weights. The model is too large to save its untrained values, so the rest start from PyTorch’s initialization.'
-      : `No weights file: at ${count(analysis.total)} parameters the untrained values would take ${formatBytes(analysis.total * 4)}, so the model starts from PyTorch’s initialization.`;
-  const dataLine =
-    demo.training.kind === 'mnist'
-      ? 'MNIST, which torchvision downloads, prepared the way the paper did.'
-      : demo.training.kind === 'image-folder'
-        ? 'a folder of images with one subfolder per class, such as ImageNet.'
-        : demo.training.kind === 'sentence-pairs'
-          ? 'sentence pairs, starting with the pass’s own pair.'
-          : 'examples you supply.';
-
   return (
     <>
       <ExportActions
@@ -321,25 +303,6 @@ export function NetworkExport({
           ['Class', generated.model?.className ?? '—'],
           ['PyTorch parameters', generated.model ? count(generated.model.parameters) : '—'],
         ]}
-        project={[
-          `${generated.model?.className ?? 'The model'} as a PyTorch module, with any layers PyTorch lacks in a module of their own.`,
-          `A training script for ${dataLine.replace(/\.$/, '')}; each run logs its metrics for the Runs view.`,
-          'A predict script that runs the model on an input and prints its answer.',
-          weightsLine,
-          'Tests that check the parameter count and the output shape, and a README with the commands.',
-          'A notebook that goes through the network a step at a time.',
-        ]}
-        notebook={[
-          'The model code, and a check that PyTorch counts the same parameters.',
-          weightsLine,
-          input?.kind === 'tensor'
-            ? 'The pass’s input as a NumPy file, run through the model.'
-            : input?.kind === 'tokens'
-              ? 'The pass’s sentence as word IDs, run through the model.'
-              : 'The pass’s input, once it has one.',
-          `A training loop over ${dataLine}`,
-        ]}
-        where={workspace ? `notebooks/${projectFolderName(id)} in ${workspace.name}` : null}
       />
       {assets ? (
         <GenerateProject

@@ -124,34 +124,6 @@ export function TransformerExport({
           ['Loads', reference ?? 'Reading the model…'],
           ['Weights', edited ? 'Checkpoint, carried over' : 'Checkpoint'],
         ]}
-        project={[
-          edited
-            ? 'A loader that builds the model with your changed settings and starts it from the checkpoint’s trained weights, with the same code the app runs.'
-            : 'A loader for the checkpoint and its tokenizer.',
-          'Hooks that skip layers and switch off heads, set from a list in the config.',
-          `A training script for your own text, ${causal ? 'predicting each next token' : 'filling in hidden tokens'}, with a warmup and cosine schedule; each run logs its metrics for the Runs view.`,
-          causal
-            ? 'A script that prints the most likely next tokens for a text, then continues it.'
-            : 'A script that prints the vectors the model gives a text.',
-          'Tests that run without downloading the model, and a README with the commands.',
-          'A notebook that goes through the model a step at a time.',
-        ]}
-        notebook={[
-          edited
-            ? 'Builds the model with your changed settings and starts it from the checkpoint’s trained weights, as the app does.'
-            : 'Loads the checkpoint and its tokenizer.',
-          ...(ablationLines.length
-            ? ['Adds hooks that skip layers and switch off heads, as in the app.']
-            : []),
-          'Runs the text from the pass and prints the most likely next tokens.',
-          ...(causal
-            ? [
-                'Writes on from the text, one token at a time.',
-                'A training loop over train.txt, saved next to it with the pass’s text; put your own lines in.',
-              ]
-            : []),
-        ]}
-        where={workspace ? `notebooks/${projectFolderName(title)} in ${workspace.name}` : null}
       />
       {choosing && plan ? (
         <GenerateProject

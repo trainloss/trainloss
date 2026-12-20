@@ -466,17 +466,6 @@ button.chip:hover {
   opacity: 0.5;
 }
 
-.notebookList {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  margin: 6px 0 0;
-  padding-left: 18px;
-  color: var(--ink-2);
-  font-size: var(--text-sm);
-  line-height: 1.45;
-}
-
 .headingRow {
   display: flex;
   align-items: center;
