@@ -70,7 +70,23 @@ export interface BuildContext {
    * gave to the right token. Encoders were trained to fill in hidden tokens.
    */
   loss?: { terms: number[]; value: number; task: 'next' | 'hidden' } | null;
+  /**
+   * What the model would predict at the followed token if it stopped at each point of the
+   * stream (0 the embedding, n the output of layer n), and the token it should predict.
+   */
+  readout?: {
+    probs: ArrayLike<number>[];
+    target: number | null;
+    /** Whether the output reads the stream through a norm, and through a projection. */
+    norm: boolean;
+    project: boolean;
+  } | null;
+  /** The training step of the weights, and the next token the weights at its end give. */
+  training?: { step: number; last: number; next: { id: number; prob: number } | null } | null;
 }
+
+/** How many of the likeliest tokens a read-out of the stream lists. */
+const READOUT_SHOWN = 5;
 
 const SUBSCRIPT = '₀₁₂₃₄₅₆₇₈₉';
 
@@ -250,10 +266,16 @@ function buildModel(context: BuildContext, text: string): Built {
         : undefined;
       return step(
         title,
-        isCurrent ? (detail ? embeddingSummary(context, detail) : READING) : [],
-        context.positions === 'learned'
-          ? 'The token’s ID picks its row of the embedding table, and the position picks a row of the position table. Their sum is the vector every layer reads and adds to.'
-          : 'The token’s ID picks its row of the embedding table: the vector every layer reads and adds to. The position is not added here; attention turns its queries and keys by the position instead.',
+        isCurrent
+          ? detail
+            ? [...embeddingSummary(context, detail), ...readoutLines(context, 0)]
+            : READING
+          : [],
+        `${
+          context.positions === 'learned'
+            ? 'The token’s ID picks its row of the embedding table, and the position picks a row of the position table. Their sum is the vector every layer reads and adds to.'
+            : 'The token’s ID picks its row of the embedding table: the vector every layer reads and adds to. The position is not added here; attention turns its queries and keys by the position instead.'
+        }${context.readout ? READ_OUT_WHY : ''}`,
         context.positions === 'learned' ? 'h₀ = E[ID] + P[position]' : 'h₀ = E[ID]',
         { target: { kind: 'embedding' }, label: 'Embedding' },
       );
@@ -265,18 +287,36 @@ function buildModel(context: BuildContext, text: string): Built {
         : undefined;
       const made = step(
         title,
-        isCurrent ? (detail ? layerSummary(detail) : READING) : [],
-        `${h(layer)} is the vector for ${token} after the step before. Attention lets it read the tokens before it; the MLP then works on it alone. What each of them produces is added to the vector.`,
+        isCurrent
+          ? detail
+            ? [...layerSummary(detail), ...readoutLines(context, layer + 1)]
+            : READING
+          : [],
+        `${h(layer)} is the vector for ${token} after the step before. Attention lets it read the tokens before it; the MLP then works on it alone. What each of them produces is added to the vector.${context.readout ? READ_OUT_WHY : ''}`,
         `${h(layer + 1)} = ${h(layer)} + attention + MLP`,
         { target: { kind: 'layer', layer }, label: `Layer ${layer + 1}` },
       );
-      made.group = { name: LAYERS_GROUP, label: String(layer + 1) };
+      const right = context.readout?.target ?? null;
+      const chance = right === null ? undefined : context.readout?.probs[layer + 1]?.[right];
+      made.group =
+        chance === undefined
+          ? { name: LAYERS_GROUP, label: String(layer + 1) }
+          : {
+              name: LAYERS_GROUP,
+              label: String(layer + 1),
+              value: percent(chance),
+              valueName: `p(${quote(trace.texts.get(right!) ?? '')})`,
+            };
       return made;
     }
     const detail = isCurrent ? get<OutputDetail>(context, { kind: 'output' }) : undefined;
     return step(
       title,
-      isCurrent ? (detail ? outputSummary(context, detail) : READING) : [],
+      isCurrent
+        ? detail
+          ? [...outputSummary(context, detail), ...trainedLines(context)]
+          : READING
+        : [],
       `The vector for the last token, ${tokenName(trace, trace.tokens.length - 1)}, gets one score for every token in the vocabulary. A softmax turns the scores into probabilities for the next token.`,
       'p(token) = e^z(token) / Σ e^z',
       { target: { kind: 'output' }, label: 'Next token' },
@@ -289,13 +329,61 @@ function buildModel(context: BuildContext, text: string): Built {
       steps,
       output: [
         ...(top
-          ? [first(`next token = ${quote(trace.texts.get(top.id) ?? '')} (${percent(top.prob)})`)]
+          ? [
+              first(
+                `${trainedLines(context).length ? `at training step ${context.training!.step}: ` : ''}next token = ${quote(trace.texts.get(top.id) ?? '')} (${percent(top.prob)})`,
+              ),
+              ...trainedLines(context),
+            ]
           : []),
         ...(context.loss ? lossLines(context.loss) : []),
       ],
     },
     lights: steps.map(() => []),
   };
+}
+
+const READ_OUT_WHY =
+  ' Read out through the output, as the last layer’s vector is, it gives what the model would predict if it stopped here; layer by layer that should move toward the right token.';
+
+/** The stream at one point read out through the output, as if the model stopped there. */
+function readoutLines(context: BuildContext, state: number): L[] {
+  const readout = context.readout;
+  const probs = readout?.probs[state];
+  if (!readout || !probs) return [];
+  const name = (id: number) => quote(context.trace.texts.get(id) ?? '');
+  const ids = Array.from({ length: probs.length }, (_, id) => id).sort(
+    (a, b) => probs[b]! - probs[a]!,
+  );
+  const shown = ids.slice(0, READOUT_SHOWN);
+  const x = readout.norm ? `Norm(${h(state)})` : h(state);
+  const { target } = readout;
+  const p = target === null ? null : probs[target]!;
+  return [
+    first(`if it stopped here: p = softmax(W_U · ${readout.project ? `W_out · ${x}` : x})`),
+    then(
+      `${shown.length < ids.length ? `the ${shown.length} likeliest of ${ids.length}: ` : ''}${shown
+        .map((id) => `${name(id)} ${percent(probs[id]!)}`)
+        .join(', ')}`,
+    ),
+    result(
+      p === null
+        ? `it would predict ${name(ids[0]!)}`
+        : `it would predict ${name(ids[0]!)}; the right token ${name(target!)} gets ${percent(p)}, loss −log ${num(p)} = ${num(-Math.log(p))}`,
+    ),
+  ];
+}
+
+/** Before training ends: what the weights it ended with predict next, to compare. */
+function trainedLines(context: BuildContext): L[] {
+  const training = context.training;
+  if (!training?.next || training.step >= training.last) return [];
+  const { id, prob } = training.next;
+  return [
+    first(
+      `fully trained (step ${training.last}): next token = ${quote(context.trace.texts.get(id) ?? '')} (${percent(prob)})`,
+    ),
+  ];
 }
 
 /** The loss written out: each right token's −log p, then their average. */

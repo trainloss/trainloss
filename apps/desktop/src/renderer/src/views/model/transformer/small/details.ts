@@ -25,7 +25,7 @@ import {
   type Params,
   type SmallShape,
 } from './model';
-import { logSumExp, type Tensor } from './tensor';
+import { linear, logSumExp, norm, type Tensor } from './tensor';
 import type { Trained } from './train';
 
 /**
@@ -44,11 +44,48 @@ export interface SmallPass {
   loss: { value: number; terms: { target: number; prob: number }[] };
   /** How far the weights are from where training ended. */
   distance: number;
+  /**
+   * What the model would predict if it stopped at each point of the stream: per state (0
+   * the embedding, n the output of layer n) and position, each token's probability.
+   */
+  readout: Float64Array[][];
+  /** Per position, the token it was trained to predict there; null where there is none. */
+  targets: (number | null)[];
+  /** The next token after the text with the weights training ended with. */
+  trained: { step: number; id: number; prob: number } | null;
   trace: InferenceTrace;
 }
 
 const NEXT = 10;
 let traces = 0;
+
+function softmax(row: ArrayLike<number>): Float64Array {
+  const total = logSumExp(row);
+  return Float64Array.from(row, (value) => Math.exp(value - total));
+}
+
+/** Each point of the stream read out through the output, as the last layer's output is. */
+function readOut(shape: SmallShape, params: Params, run: Forward): Float64Array[][] {
+  return run.stream.map((h) => {
+    const { finalNorm, projectOut } = params;
+    const normed = finalNorm
+      ? norm(null, h, finalNorm.weight, finalNorm.bias, shape.norm, shape.eps)
+      : h;
+    const narrowed = projectOut ? linear(null, normed, projectOut, null) : normed;
+    const logits = linear(null, narrowed, params.unembed, null);
+    return Array.from({ length: h.rows }, (_, position) => softmax(logits.row(position)));
+  });
+}
+
+/** The likeliest token after the last one, leaving out the token that hides others. */
+function nextAfter(run: Forward, text: SmallText): { id: number; prob: number } | null {
+  const probs = softmax(run.logits.row(text.ids.length - 1));
+  let best: number | null = null;
+  probs.forEach((prob, id) => {
+    if (id !== text.mask && (best === null || prob > probs[best]!)) best = id;
+  });
+  return best === null ? null : { id: best, prob: probs[best]! };
+}
 
 /** The small model with the weights it had at `snapshot`, run on the text. */
 export function smallPass(
@@ -71,9 +108,17 @@ export function smallPass(
       return [{ target, prob: Math.exp(row[target]! - logSumExp(row)) }];
     }),
   );
-  const last = trained.snapshots[trained.snapshots.length - 1]!.values;
+  const end = trained.snapshots[trained.snapshots.length - 1]!;
+  const last = end.values;
   let distance = 0;
   for (let i = 0; i < last.length; i += 1) distance += (at.values[i]! - last[i]!) ** 2;
+  let finalRun = run;
+  if (end !== at) {
+    const finalParams = createParams(shape, 0);
+    finalParams.values.set(last);
+    finalRun = forward(null, shape, finalParams, text.ids, ablation);
+  }
+  const finalNext = shape.causal ? nextAfter(finalRun, text) : null;
 
   const n = text.ids.length;
   const logits = run.logits.row(n - 1);
@@ -112,6 +157,11 @@ export function smallPass(
     step: at.step,
     loss: { value: evaluated.loss.data[0]!, terms },
     distance: Math.sqrt(distance),
+    readout: readOut(shape, params, run),
+    targets: shape.causal
+      ? (text.lesson[0]?.targets ?? text.ids.map(() => null))
+      : text.ids.map(() => null),
+    trained: finalNext ? { step: end.step, ...finalNext } : null,
     trace,
   };
 }

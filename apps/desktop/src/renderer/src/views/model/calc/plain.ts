@@ -33,9 +33,10 @@ export interface Step<Z> {
   open?: { target: Z; label: string };
   /**
    * Steps in a row with the same group name, such as a model's layers, are listed as one
-   * row named after the group, with a button for each step showing its label.
+   * row named after the group, with a button for each step showing its label. A value is
+   * written under the step's button, and the value's name before the first of them.
    */
-  group?: { name: string; label: string };
+  group?: { name: string; label: string; value?: string; valueName?: string };
 }
 
 export interface Calc<Z> {

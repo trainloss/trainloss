@@ -189,6 +189,9 @@ export function PlainCalcView<Z>({
           const last = row.indices[row.indices.length - 1]!;
           const open = row.indices.includes(current) ? calc.steps[current]! : null;
           const note = groupCaptions?.[row.name];
+          const valueName = row.indices
+            .map((index) => calc.steps[index]!.group?.valueName)
+            .find((name) => name !== undefined);
           return (
             <li key={first} className={styles.step} data-current={open ? true : undefined}>
               <div className={styles.head}>
@@ -198,24 +201,46 @@ export function PlainCalcView<Z>({
                   </span>
                   <span className={styles.stepTitle}>{row.name}</span>
                   {note ? <span className={styles.caption}>{note}</span> : null}
-                  <span className={styles.members} role="group" aria-label={row.name}>
+                  <span
+                    className={styles.members}
+                    role="group"
+                    aria-label={row.name}
+                    data-valued={valueName ? true : undefined}
+                  >
+                    {valueName ? (
+                      <span className={styles.legend} aria-hidden="true">
+                        <span className={styles.value}>{valueName}</span>
+                      </span>
+                    ) : null}
                     {row.indices.map((index) => {
                       const step = calc.steps[index]!;
+                      const { label, value } = step.group!;
                       const caption = captions?.[index] ?? null;
                       const isCurrent = index === current;
+                      const said = [
+                        step.title,
+                        caption,
+                        value === undefined ? null : `${valueName ?? ''} ${value}`.trim(),
+                      ];
                       return (
-                        <button
-                          key={index}
-                          type="button"
-                          className={styles.member}
-                          aria-label={caption ? `${step.title}, ${caption}` : step.title}
-                          aria-current={isCurrent ? 'step' : undefined}
-                          aria-expanded={isCurrent ? explained === index : undefined}
-                          data-noted={caption ? true : undefined}
-                          onClick={() => choose(index)}
-                        >
-                          {step.group!.label}
-                        </button>
+                        <span key={index} className={styles.column}>
+                          <button
+                            type="button"
+                            className={styles.member}
+                            aria-label={said.filter(Boolean).join(', ')}
+                            aria-current={isCurrent ? 'step' : undefined}
+                            aria-expanded={isCurrent ? explained === index : undefined}
+                            data-noted={caption ? true : undefined}
+                            onClick={() => choose(index)}
+                          >
+                            {label}
+                          </button>
+                          {value === undefined ? null : (
+                            <span className={styles.value} aria-hidden="true">
+                              {value}
+                            </span>
+                          )}
+                        </span>
                       );
                     })}
                   </span>

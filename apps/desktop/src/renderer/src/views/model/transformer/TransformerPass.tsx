@@ -268,11 +268,26 @@ export function useTransformerPass({
                 value: smallRun.loss.value,
                 task: smallRun.shape.causal ? 'next' : 'hidden',
               },
+              readout: smallRun.shape.causal
+                ? {
+                    probs: smallRun.readout.map((states) => states[position]!),
+                    target: smallRun.targets[position] ?? null,
+                    norm: smallRun.params.finalNorm !== null,
+                    project: smallRun.params.projectOut !== null,
+                  }
+                : null,
+              training: trained
+                ? {
+                    step: smallRun.step,
+                    last: trained.snapshots[trained.snapshots.length - 1]!.step,
+                    next: smallRun.trained,
+                  }
+                : null,
             },
             run.text,
           )
         : null,
-    [calcTrace, smallRun, scope, position, spec, modelIndex, needs, run.text],
+    [calcTrace, smallRun, scope, position, spec, modelIndex, needs, run.text, trained],
   );
   const scopeTotal = top ? (built?.calc.steps.length ?? 0) : steps.length;
   const last = Math.max(0, scopeTotal - 1);
@@ -675,6 +690,15 @@ function CalcSide({
               <span>
                 loss <span className={own.trainingValue}>{num(small.loss.value)}</span>
               </span>
+              {small.trace.next?.[0] ? (
+                <span>
+                  next token{' '}
+                  <span className={own.trainingValue}>
+                    {visibleText(small.trace.texts.get(small.trace.next[0].id) ?? '')}{' '}
+                    {percent(small.trace.next[0].prob)}
+                  </span>
+                </span>
+              ) : null}
               <span>
                 distance to the trained weights{' '}
                 <span className={own.trainingValue}>{num(small.distance)}</span>

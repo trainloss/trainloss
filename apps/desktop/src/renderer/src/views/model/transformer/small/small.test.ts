@@ -158,6 +158,15 @@ describe('the small model', () => {
               value: pass.loss.value,
               task: 'next',
             },
+            readout: pass.shape.causal
+              ? {
+                  probs: pass.readout.map((states) => states[position]!),
+                  target: pass.targets[position] ?? null,
+                  norm: pass.params.finalNorm !== null,
+                  project: pass.params.projectOut !== null,
+                }
+              : null,
+            training: { step: pass.step, last: pass.step, next: pass.trained },
           },
           WORDS.join(''),
         );
@@ -192,6 +201,30 @@ describe('the small model', () => {
     // The loss is the average of −log p of each next token.
     const mean = last.loss.terms.reduce((sum, term) => sum + -Math.log(term.prob), 0) / 5;
     expect(last.loss.value).toBeCloseTo(mean, 10);
+  });
+
+  it('reads out each point of the stream as the output does, toward the right token', () => {
+    const spec = FAMILY_SPECS['gpt2']!;
+    const { trace, text, trained } = train(spec);
+    const last = smallPass(trained, text, trained.snapshots.length - 1, trace, NO_ABLATION);
+    const n = text.ids.length;
+    expect(last.readout).toHaveLength(spec.layers + 1);
+    // The last point of the stream read out is the model's own output.
+    const top = last.trace.next![0]!;
+    expect(last.readout[spec.layers]![n - 1]![top.id]).toBeCloseTo(top.prob, 10);
+    // After the last token it should predict what the full model did.
+    const right = last.targets[n - 1]!;
+    expect(last.trace.texts.get(right)).toBe(' Paris');
+    expect(last.readout[spec.layers]![n - 1]![right]!).toBeGreaterThan(
+      last.readout[0]![n - 1]![right]!,
+    );
+    // Before training ends, it says what the weights training ended with predict.
+    const start = smallPass(trained, text, 0, trace, NO_ABLATION);
+    expect(start.trained).toEqual({
+      step: trained.snapshots[trained.snapshots.length - 1]!.step,
+      id: top.id,
+      prob: expect.closeTo(top.prob, 10),
+    });
   });
 
   it('learns from repeated tokens, which only attention can tell apart', () => {
