@@ -356,8 +356,16 @@ export function ArchitectureCanvas({
       placed.current = false;
       return;
     }
+    // Zoomed into a part, the note stands over what the step lights, but above all of the
+    // part, so it never covers the rest of it.
+    const zoomedTop = () => {
+      const above = current.focusTop(shownFocus!.keep);
+      if (!shownFocus!.lit.length) return above;
+      const lit = current.focusTop(shownFocus!.lit);
+      return above.setX(lit.x).setZ(lit.z).setY(Math.max(above.y, lit.y));
+    };
     const point = shownFocus
-      ? current.focusTop(shownFocus.lit.length ? shownFocus.lit : shownFocus.keep)
+      ? zoomedTop()
       : progress === null || progress <= -2
         ? stream.top
         : current.stageTop(progress);
