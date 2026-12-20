@@ -115,7 +115,12 @@ export function TransformerPassNote({
           })}
         </div>
       ) : null}
-      {hint ? <p className={styles.hint}>{hint}</p> : null}
+      {!zoomed && !atOutput && trace.lens && step.kind !== 'tokens' ? (
+        <p className={styles.hint}>
+          Over the layers: the token it would predict if it stopped there, and how sure it is.
+        </p>
+      ) : null}
+      {hint && !atOutput ? <p className={styles.hint}>{hint}</p> : null}
       {pass.error ? <p className={styles.error}>{pass.error}</p> : null}
     </div>
   );

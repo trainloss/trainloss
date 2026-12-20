@@ -231,6 +231,25 @@ class LayerLines {
   }
 }
 
+/**
+ * A note over the residual stream, such as the token the model would predict from there.
+ * It is written at `from` and a line carries it on to `to` while it stays the same. A
+ * state is a point of the stream: 0 is the input to the first layer, n the output of layer n.
+ */
+export interface LayerNote {
+  from: number;
+  to: number;
+  text: string;
+}
+
+/** The color of notes over the stream and the lines that carry them on. */
+const NOTE_COLOR = 0xffe2b8;
+/** How far the first row of notes sits above the outside of the layers, and the second above it. */
+const NOTE_LIFT = 0.35;
+const NOTE_ROW = 0.45;
+/** Room for a row of notes' own height, so what is written above them clears them. */
+const NOTE_HEIGHT = 0.85;
+
 function label(text: string, className: string): CSS2DObject {
   const element = document.createElement('div');
   element.className = className;
@@ -270,6 +289,8 @@ export class ArchitectureModel {
   /** Where a pass is: -1 for the embeddings, a layer, or the layer count for the output. */
   private progress: number | null = null;
   private notes: CSS2DObject[] = [];
+  /** The lines that carry a note on over the layers where it stays the same. */
+  private noteLines: Line[] = [];
   private readonly linkLines = new LayerLines();
   private readonly tower = new Group();
   /** The embedding planes and their labels, shown alone by `showInputOnly`. */
@@ -761,7 +782,10 @@ export class ArchitectureModel {
     return box;
   }
 
-  /** A point just above a stage of a pass, where notes about that stage are written. */
+  /**
+   * A point above a stage of a pass, where notes about that stage are written: clear of
+   * the stage and of the rows of notes over the stream.
+   */
   stageTop(stage: number): Vector3 {
     const { layout } = this;
     const radius =
@@ -770,7 +794,8 @@ export class ArchitectureModel {
         : stage >= this.spec.layers && layout.output.kind === 'pooler'
           ? 0.6
           : PLANE_SIZE / 2;
-    return this.stageCenter(stage).add(new Vector3(0, radius + 0.3, 0));
+    const notes = (layout.blocks[0]?.mlp.outerRadius ?? 2) + NOTE_LIFT + NOTE_ROW + NOTE_HEIGHT;
+    return this.stageCenter(stage).add(new Vector3(0, Math.max(radius + 0.3, notes), 0));
   }
 
   /** Where the camera should look to show one layer. */
@@ -1061,6 +1086,7 @@ export class ArchitectureModel {
       element.style.opacity = visible(kept({ kind, layer: null, index: null, part: null }));
     }
     for (const note of this.notes) note.visible = !focus;
+    for (const line of this.noteLines) line.visible = !focus;
     if (this.tiedRail) this.tiedRail.visible = !focus;
   }
 
@@ -1330,28 +1356,44 @@ export class ArchitectureModel {
   }
 
   /**
-   * Writes a short note above the residual stream after each layer, such as the token
-   * the model would predict from that point. Index 0 is the input to the first layer.
+   * Writes short notes above the residual stream, such as the token the model would
+   * predict from each point, each carried on by a line over the layers where it holds.
    */
-  setLayerNotes(notes: (string | null)[] | null): void {
+  setLayerNotes(notes: LayerNote[] | null): void {
     for (const note of this.notes) {
       note.element.remove();
       note.removeFromParent();
     }
+    for (const line of this.noteLines) {
+      line.removeFromParent();
+      line.geometry.dispose();
+      (line.material as Material).dispose();
+    }
     this.notes = [];
+    this.noteLines = [];
     if (!notes) return;
     const { layout } = this;
-    const above = -((layout.blocks[0]?.mlp.outerRadius ?? 2) + 0.35);
-    let row = 0;
-    notes.forEach((text, index) => {
-      if (text === null) return;
-      const y = index === 0 ? layout.embedding.y : (layout.blocks[index - 1]?.y ?? 0) + 0.35;
-      const note = label(text, 'trainloss-viz-note');
+    const above = -((layout.blocks[0]?.mlp.outerRadius ?? 2) + NOTE_LIFT);
+    const along = (state: number) =>
+      state === 0 ? layout.embedding.y : (layout.blocks[state - 1]?.y ?? 0) + 0.35;
+    notes.forEach(({ from, to, text }, row) => {
       // Alternate two rows so neighboring notes do not overlap.
-      note.position.set(above - (row % 2) * 0.45, y, 0);
-      row += 1;
+      const height = above - (row % 2) * NOTE_ROW;
+      const note = label(text, 'trainloss-viz-note');
+      note.position.set(height, along(from), 0);
       this.tower.add(note);
       this.notes.push(note);
+      if (to > from) {
+        const geometry = new BufferGeometry().setFromPoints([
+          new Vector3(height, along(from), 0),
+          new Vector3(height, along(to), 0),
+        ]);
+        const line = new Line(geometry, lineMaterial(NOTE_COLOR, 0.45));
+        // Drawn after the stream, so the note's label covers where it starts.
+        line.renderOrder = 2;
+        this.tower.add(line);
+        this.noteLines.push(line);
+      }
     });
   }
 
@@ -1459,6 +1501,7 @@ export class ArchitectureModel {
   }
 
   dispose(): void {
+    this.setLayerNotes(null);
     for (const item of this.disposables) item.dispose();
     for (const mesh of [
       this.headMesh,

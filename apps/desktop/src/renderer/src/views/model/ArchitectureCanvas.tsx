@@ -167,7 +167,7 @@ export function ArchitectureCanvas({
     if (!scene || !stream || !current) return;
     const box = current.bounds();
     if (!stream.bounds.isEmpty()) box.union(stream.bounds);
-    box.max.y += (box.max.y - box.min.y) * 0.25;
+    box.max.y += (box.max.y - box.min.y) * 0.85;
     scene.fit(box, true, { direction: SIDE_VIEW });
   };
 

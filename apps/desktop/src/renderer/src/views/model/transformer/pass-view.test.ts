@@ -65,19 +65,25 @@ describe('passView', () => {
     expect([...view!.headLevels.keys()]).toEqual([0]);
     expect(view!.layerLevels[1]).toBe(0);
     // The embedding's prediction and the one after layer 1; not yet the one after layer 2.
-    expect(view!.notes?.map((note) => note !== null)).toEqual([true, true, false]);
+    expect(view!.notes?.map(({ from, to }) => [from, to])).toEqual([
+      [0, 0],
+      [1, 1],
+    ]);
   });
 
   it('shows everything at the output', () => {
     const { view } = passView(trace, { kind: 'output' });
     expect([...view!.headLevels.keys()]).toEqual([0, 1]);
-    expect(view!.notes?.every((note) => note !== null)).toBe(true);
+    expect(view!.notes?.map(({ from, to }) => [from, to])).toEqual([
+      [0, 0],
+      [1, 2],
+    ]);
   });
 
   it('dims the whole model at the tokens', () => {
     const { progress, view } = passView(trace, { kind: 'tokens' });
     expect(progress).toBe(-2);
     expect(view!.headLevels.size).toBe(0);
-    expect(view!.notes?.every((note) => note === null)).toBe(true);
+    expect(view!.notes).toEqual([]);
   });
 });

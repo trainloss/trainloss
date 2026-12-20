@@ -35,10 +35,12 @@ export function passView(trace: InferenceTrace | null, step: Step | undefined) {
   const levels = layerLevels(trace, position).map((value, layer) =>
     layer <= progress ? value : 0,
   );
+  // The predictions up to the output of the layer the pass is at.
+  const reach = progress + 1;
   const notes =
-    lensNotes(lensAt(trace, position), visibleText)?.map((note, state) =>
-      state <= progress + 1 ? note : null,
-    ) ?? null;
+    lensNotes(lensAt(trace, position), visibleText)
+      ?.filter((note) => note.from <= reach)
+      .map((note) => ({ ...note, to: Math.min(note.to, reach) })) ?? null;
   const view: InferenceView = {
     metric: 'spread',
     headLevels: heads,

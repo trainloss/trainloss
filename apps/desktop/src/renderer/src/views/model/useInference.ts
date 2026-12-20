@@ -1,4 +1,4 @@
-import { visibleText, type ElementTarget } from '@trainloss/viz';
+import { visibleText, type ElementTarget, type LayerNote } from '@trainloss/viz';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ModelInfo } from '@shared/models';
 import { errorMessage } from '../../lib/bridge';
@@ -28,7 +28,7 @@ export interface InferenceView {
   metric: HeadMetric;
   headLevels: Map<number, Float32Array>;
   layerLevels: Float32Array;
-  notes: (string | null)[] | null;
+  notes: LayerNote[] | null;
 }
 
 /**

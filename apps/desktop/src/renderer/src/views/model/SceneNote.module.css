@@ -165,6 +165,12 @@
   gap: 4px 8px;
 }
 
+/* Predictions are listed tightly, so the note leaves the model below it in view. */
+.bars .chip {
+  min-width: 48px;
+  padding: 1px 6px;
+}
+
 .bar {
   height: 6px;
   border-radius: 3px;

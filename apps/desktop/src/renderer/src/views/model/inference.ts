@@ -1,6 +1,7 @@
 import { TRACE_GONE } from '@shared/engine';
 import type { PassCacheKey } from '@shared/ipc';
 import type { ModelInfo } from '@shared/models';
+import type { LayerNote } from '@trainloss/viz';
 import { decodeFloat32 } from '../../lib/binary';
 import { invoke } from '../../lib/bridge';
 import { callEngine, EngineError } from '../../state/engine';
@@ -376,20 +377,28 @@ export function layerLevels(trace: InferenceTrace, position: number): Float32Arr
 }
 
 /**
- * Notes for the 3D view: the lens prediction after each layer where it differs from the
- * one before, and always the last one.
+ * Notes for the 3D view: the token the model would predict if it stopped at each point,
+ * with its probability there, written where the prediction changes and carried on over
+ * the layers where it stays the same.
  */
-export function lensNotes(
-  rows: LensRow[],
-  format: (text: string) => string,
-): (string | null)[] | null {
+export function lensNotes(rows: LensRow[], format: (text: string) => string): LayerNote[] | null {
   if (!rows.some((row) => row.text !== null)) return null;
-  return rows.map((row, index) => {
-    if (row.text === null) return null;
-    const last = index === rows.length - 1;
-    if (!last && index > 0 && rows[index - 1]?.id === row.id) return null;
-    return format(row.text);
-  });
+  const notes: LayerNote[] = [];
+  // The token of the last note while it is still being carried on.
+  let holding: number | null = null;
+  for (const row of rows) {
+    const last = notes[notes.length - 1];
+    if (row.text === null || row.id === null) {
+      holding = null;
+    } else if (last && holding === row.id) {
+      last.to = row.state;
+    } else {
+      const chance = row.prob === null ? '' : ` ${percent(row.prob)}`;
+      notes.push({ from: row.state, to: row.state, text: `${format(row.text)}${chance}` });
+      holding = row.id;
+    }
+  }
+  return notes;
 }
 
 /** A round axis maximum at or above `value`: 1, 2 or 5 times a power of ten. */

@@ -68,9 +68,15 @@ describe('lensAt', () => {
 });
 
 describe('lensNotes', () => {
-  it('keeps changes and the final prediction', () => {
-    expect(lensNotes(lensAt(trace, 1), (text) => text.trim())).toEqual(['a', 'on', 'on']);
-    expect(lensNotes(lensAt(trace, 0), (text) => text.trim())).toEqual(['a', 'on', 'on']);
+  it('writes each change with its probability and carries it on while it holds', () => {
+    expect(lensNotes(lensAt(trace, 1), (text) => text.trim())).toEqual([
+      { from: 0, to: 0, text: 'a 10%' },
+      { from: 1, to: 2, text: 'on 20%' },
+    ]);
+    expect(lensNotes(lensAt(trace, 2), (text) => text.trim())).toEqual([
+      { from: 0, to: 0, text: 'a 10%' },
+      { from: 1, to: 2, text: 'down 20%' },
+    ]);
   });
 });
 
