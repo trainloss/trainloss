@@ -181,9 +181,21 @@ export function NetworkExport({
           assets.sample?.kind === 'tensor' && choices.include['sample'] === false
             ? null
             : assets.sample,
+        notebook: choices.notebook
+          ? {
+              tokens:
+                input?.kind === 'tokens'
+                  ? input.sequences.map((sequence) => ({
+                      ids: sequence.ids,
+                      labels: sequence.labels,
+                    }))
+                  : null,
+            }
+          : null,
       });
     },
     [
+      input,
       generated.model,
       assets,
       spec,
@@ -315,6 +327,7 @@ export function NetworkExport({
           'A predict script that runs the model on an input and prints its answer.',
           weightsLine,
           'Tests that check the parameter count and the output shape, and a README with the commands.',
+          'A notebook that goes through the network a step at a time.',
         ]}
         notebook={[
           'The model code, and a check that PyTorch counts the same parameters.',

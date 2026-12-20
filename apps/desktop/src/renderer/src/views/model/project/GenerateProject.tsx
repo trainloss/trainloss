@@ -26,6 +26,8 @@ export interface ProjectChoices {
   layout: ProjectLayout;
   /** Whether the project gets a README. */
   readme: boolean;
+  /** Whether the project gets a notebook in notebooks/. */
+  notebook: boolean;
   /** Each optional file, by the key of its option. */
   include: Record<string, boolean>;
 }
@@ -122,6 +124,17 @@ function TreeRows({ nodes, depth }: { nodes: TreeNode[]; depth: number }) {
   );
 }
 
+/** What the project holds besides the package, for the dialog's subtitle. */
+function contents(readme: boolean, notebook: boolean): string {
+  const parts = [
+    'scripts to train it and run it',
+    'tests',
+    ...(readme ? ['a README'] : []),
+    ...(notebook ? ['a notebook'] : []),
+  ];
+  return `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}`;
+}
+
 /** Writes files inside the open folder, a batch at a time. */
 async function writeIntoWorkspace(root: string, base: string, files: ProjectFile[]) {
   const written: WrittenFile[] = files.map((file) => ({
@@ -150,6 +163,7 @@ export function GenerateProject({
   const [openChoice, setOpenChoice] = useState<boolean | null>(null);
   const [pkg, setPkg] = useState(defaultPackage);
   const [readme, setReadme] = useState(true);
+  const [notebook, setNotebook] = useState(true);
   const [include, setInclude] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(options.map((option) => [option.key, true])),
   );
@@ -224,13 +238,16 @@ export function GenerateProject({
   const project = useMemo(() => {
     if (packageProblem || (!asPackage && checkFolderName(folder))) return null;
     try {
-      return { value: build({ folder, package: pkg, layout, readme, include }), error: null };
+      return {
+        value: build({ folder, package: pkg, layout, readme, notebook, include }),
+        error: null,
+      };
     } catch (error) {
       return { value: null, error: errorMessage(error) };
     }
     // `layout` is rebuilt each render from `place` and `sourceDir`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [build, folder, pkg, place, sourceDir, readme, include, packageProblem, asPackage]);
+  }, [build, folder, pkg, place, sourceDir, readme, notebook, include, packageProblem, asPackage]);
 
   // Paths as they land in the open folder: in the new folder, or among its own files.
   const placedFiles = useMemo(() => {
@@ -348,8 +365,7 @@ export function GenerateProject({
           <div>
             <h2 className={styles.title}>Generate a Python project</h2>
             <p className={styles.subtitle}>
-              {title} as a package, with scripts to train it and run it,{' '}
-              {readme ? 'tests, and a README.' : 'and tests.'}
+              {title} as a package, with {contents(readme, notebook)}.
             </p>
           </div>
           <button
@@ -464,6 +480,20 @@ export function GenerateProject({
                   README.md
                   <span className={styles.detail}>
                     What the project holds, and the commands to set it up, train it and run it.
+                  </span>
+                </span>
+              </label>
+              <label className={styles.check}>
+                <input
+                  type="checkbox"
+                  checked={notebook}
+                  onChange={(event) => setNotebook(event.target.checked)}
+                />
+                <span>
+                  notebooks/{packageProblem ? 'package' : pkg}.ipynb
+                  <span className={styles.detail}>
+                    The model a step at a time, with its own copy of the code, so it runs without
+                    installing the package.
                   </span>
                 </span>
               </label>

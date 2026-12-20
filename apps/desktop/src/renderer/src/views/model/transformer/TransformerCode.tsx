@@ -71,6 +71,7 @@ export function TransformerExport({
         package: choices.package,
         layout: choices.layout,
         readme: choices.readme,
+        notebook: choices.notebook,
         code: plan,
       });
     },
@@ -133,6 +134,7 @@ export function TransformerExport({
             ? 'A script that prints the most likely next tokens for a text, then continues it.'
             : 'A script that prints the vectors the model gives a text.',
           'Tests that run without downloading the model, and a README with the commands.',
+          'A notebook that goes through the model a step at a time.',
         ]}
         notebook={[
           edited
