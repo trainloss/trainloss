@@ -162,6 +162,7 @@ export function NetworkExport({
         folder: choices.folder,
         package: choices.package,
         layout: choices.layout,
+        readme: choices.readme,
         generated: model,
         inputShape: first?.kind === 'input' ? first.shape.slice() : null,
         vocabularies: spec.layers.flatMap((layer) =>

@@ -10,7 +10,7 @@ export interface ProjectFile {
 }
 
 export type ProjectLayout =
-  /** A project of its own: pyproject.toml, a README, src/<package> and tests. */
+  /** A project of its own: pyproject.toml, src/<package>, tests and, unless left out, a README. */
   | { kind: 'standalone' }
   /**
    * A package added to an existing Python project, whose own files stay as they are. The
@@ -29,7 +29,7 @@ export interface GeneratedProject {
   dependencies: string[];
   /** The package's folder, from the project's root. */
   packageDir: string;
-  /** The file to open once the project is written: its README. */
+  /** The file to open once the project is written: its README, or the model's code without one. */
   open: string;
   commands: ProjectCommand[];
 }
@@ -44,13 +44,16 @@ export interface ProjectParts {
   scripts: { name: string; module: string }[];
   /** Paths inside the package. */
   modules: ProjectFile[];
+  /** The module that opens when the project has no README, such as model.py. */
+  primary: string;
   /** File names inside tests/. */
   tests: ProjectFile[];
   /** Paths from the project's root, such as weights/ and samples/. */
   assets: ProjectFile[];
   /** The commands that use the project, after setting it up. */
   run: ProjectCommand[];
-  readme: (context: ReadmeContext) => string;
+  /** Writes the README; null leaves it out. */
+  readme: ((context: ReadmeContext) => string) | null;
 }
 
 export interface ReadmeContext {
@@ -89,8 +92,7 @@ build-backend = "setuptools.build_meta"
 name = "${name}"
 version = "0.1.0"
 description = ${JSON.stringify(`${parts.title}, written by TrainLoss`)}
-readme = "README.md"
-requires-python = ">=3.10"
+${parts.readme ? 'readme = "README.md"\n' : ''}requires-python = ">=3.10"
 dependencies = [
 ${dependencies}
 ]
@@ -175,10 +177,18 @@ export function assemble(layout: ProjectLayout, parts: ProjectParts): GeneratedP
       command: standalone ? 'pytest' : `pytest ${tests.map((file) => file.path).join(' ')}`,
     },
   ];
+  const result = (files: ProjectFile[], open: string): GeneratedProject => ({
+    files,
+    dependencies: parts.dependencies,
+    packageDir,
+    open,
+    commands,
+  });
+  if (!parts.readme) return result([...top, ...body], `${packageDir}/${parts.primary}`);
   const placeholder: ProjectFile = { path: readmePath, text: '' };
   const files = [...top, placeholder, ...body];
   placeholder.text = parts.readme({ files, commands, packageDir, standalone });
-  return { files, dependencies: parts.dependencies, packageDir, open: readmePath, commands };
+  return result(files, readmePath);
 }
 
 /** The files as an indented tree, folders first. */

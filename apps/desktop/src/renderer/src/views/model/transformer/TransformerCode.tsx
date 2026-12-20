@@ -70,6 +70,7 @@ export function TransformerExport({
         folder: choices.folder,
         package: choices.package,
         layout: choices.layout,
+        readme: choices.readme,
         code: plan,
       });
     },

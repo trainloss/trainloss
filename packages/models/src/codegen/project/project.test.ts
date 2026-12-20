@@ -255,6 +255,25 @@ describe('network projects', () => {
     expect(atRoot.packageDir).toBe('lenet5');
   });
 
+  it('leaves the README out when asked, and opens the model code instead', () => {
+    const project = networkProject({ ...networkPlan('lenet-5'), readme: false });
+    expect(paths(project).filter((path) => path.endsWith('README.md'))).toEqual([]);
+    expect(project.open).toBe('src/lenet5/model.py');
+    const pyproject = project.files.find((file) => file.path === 'pyproject.toml')!.text!;
+    expect(pyproject).not.toContain('readme');
+    expect(pyproject).toContain('description = "LeNet-5, written by TrainLoss"\nrequires-python');
+    const withReadme = networkProject(networkPlan('lenet-5'));
+    expect(withReadme.files.find((file) => file.path === 'pyproject.toml')!.text).toContain(
+      'readme = "README.md"\nrequires-python',
+    );
+    const added = networkProject({
+      ...networkPlan('lenet-5', { kind: 'package', sourceDir: 'src' }),
+      readme: false,
+    });
+    expect(paths(added).filter((path) => path.endsWith('README.md'))).toEqual([]);
+    expect(added.open).toBe('src/lenet5/model.py');
+  });
+
   it('writes tidy Python for every landmark network', () => {
     for (const landmark of NETWORK_LANDMARKS) {
       const project = networkProject(networkPlan(landmark.id));
@@ -299,7 +318,17 @@ describe('transformer projects', () => {
       ]),
     );
     expect(paths(project)).not.toContain('src/smollm2/adapt.py');
+    expect(project.open).toBe('README.md');
     expectTidyPython(project);
+    const bare = transformerProject({
+      folder: 'smollm2',
+      package: 'smollm2',
+      layout,
+      code: CODE,
+      readme: false,
+    });
+    expect(paths(bare)).toEqual(paths(project).filter((path) => path !== 'README.md'));
+    expect(bare.open).toBe('src/smollm2/model.py');
   });
 
   it('carries edits over with the engine’s own code, and embeds with encoders', () => {

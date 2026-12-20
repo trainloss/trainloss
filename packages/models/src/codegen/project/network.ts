@@ -28,6 +28,8 @@ export interface NetworkProjectPlan {
   folder: string;
   package: string;
   layout: ProjectLayout;
+  /** False leaves out the README. */
+  readme?: boolean;
   generated: GeneratedModel;
   /** One example's shape, such as [1, 32, 32]; null for networks that read words. */
   inputShape: number[] | null;
@@ -1215,9 +1217,10 @@ __version__ = "0.1.0"
       { name: 'predict', module: 'predict' },
     ],
     modules,
+    primary: 'model.py',
     tests: [{ path: 'test_model.py', text: testModule(plan, mode) }],
     assets,
     run,
-    readme: (context) => readme(plan, mode, context),
+    readme: plan.readme === false ? null : (context) => readme(plan, mode, context),
   });
 }

@@ -20,6 +20,8 @@ export interface TransformerProjectPlan {
   package: string;
   layout: ProjectLayout;
   code: TransformerCodePlan;
+  /** False leaves out the README. */
+  readme?: boolean;
 }
 
 const edited = (code: TransformerCodePlan) => Object.keys(code.overrides).length > 0;
@@ -691,6 +693,7 @@ __version__ = "0.1.0"
       { name: runName, module: runName },
     ],
     modules,
+    primary: 'model.py',
     tests: [{ path: 'test_project.py', text: testModule(plan) }],
     assets: [{ path: 'samples/train.txt', text: `${code.text.trim()}\n` }],
     run: [
@@ -699,6 +702,6 @@ __version__ = "0.1.0"
         ? { label: "Continue the text of TrainLoss's pass", command: `python -m ${pkg}.generate` }
         : { label: "Embed the text of TrainLoss's pass", command: `python -m ${pkg}.embed` },
     ],
-    readme: (context) => readme(plan, context),
+    readme: plan.readme === false ? null : (context) => readme(plan, context),
   });
 }

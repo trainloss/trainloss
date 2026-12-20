@@ -23,6 +23,8 @@ export interface ProjectChoices {
   folder: string;
   package: string;
   layout: ProjectLayout;
+  /** Whether the project gets a README. */
+  readme: boolean;
   /** Each optional file, by the key of its option. */
   include: Record<string, boolean>;
 }
@@ -146,6 +148,7 @@ export function GenerateProject({
   const [sourceChoice, setSourceChoice] = useState<'src' | '' | null>(null);
   const [openChoice, setOpenChoice] = useState<boolean | null>(null);
   const [pkg, setPkg] = useState(defaultPackage);
+  const [readme, setReadme] = useState(true);
   const [include, setInclude] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(options.map((option) => [option.key, true])),
   );
@@ -220,13 +223,13 @@ export function GenerateProject({
   const project = useMemo(() => {
     if (packageProblem || (!asPackage && checkFolderName(folder))) return null;
     try {
-      return { value: build({ folder, package: pkg, layout, include }), error: null };
+      return { value: build({ folder, package: pkg, layout, readme, include }), error: null };
     } catch (error) {
       return { value: null, error: errorMessage(error) };
     }
     // `layout` is rebuilt each render from `place` and `sourceDir`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [build, folder, pkg, place, sourceDir, include, packageProblem, asPackage]);
+  }, [build, folder, pkg, place, sourceDir, readme, include, packageProblem, asPackage]);
 
   // Paths as they land in the open folder: in the new folder, or among its own files.
   const placedFiles = useMemo(() => {
@@ -340,7 +343,8 @@ export function GenerateProject({
           <div>
             <h2 className={styles.title}>Generate a Python project</h2>
             <p className={styles.subtitle}>
-              {title} as a package, with scripts to train it and run it, tests, and a README.
+              {title} as a package, with scripts to train it and run it,{' '}
+              {readme ? 'tests, and a README.' : 'and tests.'}
             </p>
           </div>
           <button
@@ -443,29 +447,40 @@ export function GenerateProject({
               ) : null}
             </fieldset>
 
-            {options.length ? (
-              <fieldset className={styles.group}>
-                <legend className={styles.legend}>Include</legend>
-                {options.map((option) => (
-                  <label key={option.key} className={styles.check}>
-                    <input
-                      type="checkbox"
-                      checked={include[option.key] !== false}
-                      onChange={(event) =>
-                        setInclude((current) => ({
-                          ...current,
-                          [option.key]: event.target.checked,
-                        }))
-                      }
-                    />
-                    <span>
-                      {option.label}
-                      <span className={styles.detail}>{option.detail}</span>
-                    </span>
-                  </label>
-                ))}
-              </fieldset>
-            ) : null}
+            <fieldset className={styles.group}>
+              <legend className={styles.legend}>Include</legend>
+              <label className={styles.check}>
+                <input
+                  type="checkbox"
+                  checked={readme}
+                  onChange={(event) => setReadme(event.target.checked)}
+                />
+                <span>
+                  README.md
+                  <span className={styles.detail}>
+                    What the project holds, and the commands to set it up, train it and run it.
+                  </span>
+                </span>
+              </label>
+              {options.map((option) => (
+                <label key={option.key} className={styles.check}>
+                  <input
+                    type="checkbox"
+                    checked={include[option.key] !== false}
+                    onChange={(event) =>
+                      setInclude((current) => ({
+                        ...current,
+                        [option.key]: event.target.checked,
+                      }))
+                    }
+                  />
+                  <span>
+                    {option.label}
+                    <span className={styles.detail}>{option.detail}</span>
+                  </span>
+                </label>
+              ))}
+            </fieldset>
           </div>
 
           <div className={styles.preview}>
