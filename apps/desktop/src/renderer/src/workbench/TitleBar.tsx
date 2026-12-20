@@ -14,7 +14,7 @@ function Mark() {
       aria-hidden="true"
     >
       <path d="M3.5 3v17.5H21" />
-      <path d="M7 5.5c1 5.6 3 8.9 6.3 10.3 2 .9 4.4 1.1 7.2 1.1" />
+      <path className={styles.curve} d="M7 5.5c1 5.6 3 8.9 6.3 10.3 2 .9 4.4 1.1 7.2 1.1" />
     </svg>
   );
 }

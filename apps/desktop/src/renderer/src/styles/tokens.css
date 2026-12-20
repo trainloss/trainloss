@@ -40,6 +40,8 @@
   --selected: rgba(246, 245, 242, 0.1);
   --focus: #6fb7ff;
   --accent: #f6f5f2;
+  /* The curve of the TrainLoss mark, as on the website. */
+  --brand: #62d2d8;
   --on-accent: #15181e;
   --good: #3dbb72;
   --warn: #e0923a;
@@ -105,6 +107,7 @@
   --selected: rgba(21, 24, 30, 0.08);
   --focus: #1f6feb;
   --accent: #292d32;
+  --brand: #0b7c83;
   --on-accent: #f6f5f2;
   --good: #1e8a47;
   --warn: #c9761a;

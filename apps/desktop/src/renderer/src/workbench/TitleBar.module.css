@@ -24,6 +24,10 @@
   color: var(--ink-2);
 }
 
+.curve {
+  stroke: var(--brand);
+}
+
 .title {
   grid-column: 2;
   overflow: hidden;
