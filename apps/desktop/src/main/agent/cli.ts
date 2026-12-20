@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { delimiter, dirname, extname, join } from 'node:path';
+import { delimiter, extname, join, win32 } from 'node:path';
 import { loadLoginPath } from '../login-path';
 
 /** How to start a program: the executable and the arguments that come before its own. */
@@ -37,18 +37,19 @@ function onPath(name: string): string | null {
 /**
  * npm installs a CLI on Windows as a .cmd file that only cmd.exe can run. Running the
  * program it points at instead keeps every argument intact: cmd.exe would mangle quotes
- * and line breaks. Returns null when the file is not a shim this can read.
+ * and line breaks. The shim's paths are Windows paths on any system. Returns null when the
+ * file is not a shim this can read.
  */
 export function readShim(path: string, text: string): Program | null {
-  const folder = dirname(path);
+  const folder = win32.dirname(path);
   const targets = [...text.matchAll(/"%dp0%\\([^"]+)"/gi)].map((match) => match[1]!);
   const target = targets.find((entry) => !/(^|\\)node(\.exe)?$/i.test(entry));
   if (!target) return null;
-  const full = join(folder, target);
-  const extension = extname(full).toLowerCase();
+  const full = win32.join(folder, target);
+  const extension = win32.extname(full).toLowerCase();
   if (extension === '.exe') return { command: full, args: [], path };
   if (['.js', '.cjs', '.mjs'].includes(extension)) {
-    const local = join(folder, 'node.exe');
+    const local = win32.join(folder, 'node.exe');
     const node = existsSync(local) ? local : (onPath('node') ?? 'node');
     return { command: node, args: [full], path };
   }

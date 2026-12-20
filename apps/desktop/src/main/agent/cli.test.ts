@@ -1,11 +1,11 @@
-import { join } from 'node:path';
+import { win32 } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { lineReader, readShim, tail } from './cli';
 
 vi.mock('../login-path', () => ({ loadLoginPath: async () => undefined }));
 
 describe('readShim', () => {
-  const folder = join('C:', 'npm');
+  const folder = 'C:\\npm';
 
   it('runs the script an npm shim points at with node', () => {
     const text = [
@@ -15,24 +15,31 @@ describe('readShim', () => {
       ')',
       'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\\node_modules\\@openai\\codex\\bin\\codex.js" %*',
     ].join('\r\n');
-    const program = readShim(join(folder, 'codex.cmd'), text)!;
+    const program = readShim(win32.join(folder, 'codex.cmd'), text)!;
     expect(program.args).toEqual([
-      join(folder, 'node_modules', '@openai', 'codex', 'bin', 'codex.js'),
+      win32.join(folder, 'node_modules', '@openai', 'codex', 'bin', 'codex.js'),
     ]);
     expect(program.command.toLowerCase()).toContain('node');
   });
 
   it('runs a native program directly', () => {
     const text = '"%dp0%\\node_modules\\@anthropic-ai\\claude-code\\bin\\claude.exe"   %*';
-    expect(readShim(join(folder, 'claude.cmd'), text)).toEqual({
-      command: join(folder, 'node_modules', '@anthropic-ai', 'claude-code', 'bin', 'claude.exe'),
+    expect(readShim(win32.join(folder, 'claude.cmd'), text)).toEqual({
+      command: win32.join(
+        folder,
+        'node_modules',
+        '@anthropic-ai',
+        'claude-code',
+        'bin',
+        'claude.exe',
+      ),
       args: [],
-      path: join(folder, 'claude.cmd'),
+      path: win32.join(folder, 'claude.cmd'),
     });
   });
 
   it('gives up on files it cannot read', () => {
-    expect(readShim(join(folder, 'x.cmd'), '@echo hello')).toBeNull();
+    expect(readShim(win32.join(folder, 'x.cmd'), '@echo hello')).toBeNull();
   });
 });
 
