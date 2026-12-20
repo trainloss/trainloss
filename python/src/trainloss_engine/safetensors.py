@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from numpy.typing import NDArray
 
 from .rpc import INVALID_PARAMS, EngineError
 
@@ -87,7 +88,7 @@ def _header_length(prefix: bytes) -> int:
     return int(length)
 
 
-def to_float32(values: np.ndarray, dtype: str) -> np.ndarray:
+def to_float32(values: NDArray[Any], dtype: str) -> NDArray[Any]:
     """Widens stored values to float32 for statistics."""
     if dtype == "BF16":
         return (values.astype(np.uint32) << 16).view(np.float32)
@@ -102,11 +103,11 @@ class Source:
     def header(self, file: str) -> Header:
         raise NotImplementedError
 
-    def read(self, file: str, info: TensorInfo) -> np.ndarray:
+    def read(self, file: str, info: TensorInfo) -> NDArray[Any]:
         """Returns the tensor's stored values with its shape, before widening."""
         raise NotImplementedError
 
-    def read_rows(self, file: str, info: TensorInfo, rows: list[int]) -> np.ndarray:
+    def read_rows(self, file: str, info: TensorInfo, rows: list[int]) -> NDArray[Any]:
         """Returns selected rows of a 2D tensor, before widening."""
         return np.asarray(self.read(file, info)[rows])
 
@@ -132,7 +133,7 @@ class LocalSource(Source):
                     self._headers[file] = parse_header(handle.read(length))
             return self._headers[file]
 
-    def read(self, file: str, info: TensorInfo) -> np.ndarray:
+    def read(self, file: str, info: TensorInfo) -> NDArray[Any]:
         header = self.header(file)
         if info.count == 0:
             return np.zeros(info.shape, dtype=DTYPES[info.dtype])
@@ -174,7 +175,7 @@ class HubSource(Source):
                 self._headers[file] = parse_header(self._get(file, 8, 8 + length - 1))
             return self._headers[file]
 
-    def read(self, file: str, info: TensorInfo) -> np.ndarray:
+    def read(self, file: str, info: TensorInfo) -> NDArray[Any]:
         header = self.header(file)
         if info.count == 0:
             return np.zeros(info.shape, dtype=DTYPES[info.dtype])
@@ -195,7 +196,7 @@ class HubSource(Source):
                     self._cached_bytes -= len(dropped)
         return np.frombuffer(raw, dtype=DTYPES[info.dtype]).reshape(info.shape)
 
-    def read_rows(self, file: str, info: TensorInfo, rows: list[int]) -> np.ndarray:
+    def read_rows(self, file: str, info: TensorInfo, rows: list[int]) -> NDArray[Any]:
         """Fetches each row with its own range request instead of the whole tensor."""
         header = self.header(file)
         dtype = np.dtype(DTYPES[info.dtype])

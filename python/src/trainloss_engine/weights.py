@@ -12,6 +12,7 @@ from collections.abc import Iterator
 from typing import Any
 
 import numpy as np
+from numpy.typing import NDArray
 
 from .rpc import INVALID_PARAMS, EngineError, method
 from .safetensors import Source, TensorInfo, open_source, tensor_info, to_float32
@@ -19,12 +20,12 @@ from .safetensors import Source, TensorInfo, open_source, tensor_info, to_float3
 CHUNK_ELEMENTS = 1 << 22
 
 
-def encode(values: np.ndarray) -> str:
+def encode(values: NDArray[Any]) -> str:
     """Float32 values as base64, the format the desktop app decodes."""
     return base64.b64encode(np.ascontiguousarray(values, dtype="<f4").tobytes()).decode("ascii")
 
 
-def _as_matrix(values: np.ndarray) -> np.ndarray:
+def _as_matrix(values: NDArray[Any]) -> NDArray[Any]:
     if values.ndim == 0:
         return values.reshape(1, 1)
     if values.ndim == 1:
@@ -32,7 +33,7 @@ def _as_matrix(values: np.ndarray) -> np.ndarray:
     return values.reshape(values.shape[0], -1)
 
 
-def _row_chunks(matrix: np.ndarray, dtype: str) -> Iterator[tuple[int, np.ndarray]]:
+def _row_chunks(matrix: NDArray[Any], dtype: str) -> Iterator[tuple[int, NDArray[Any]]]:
     """Yields (first row, float32 rows) with about CHUNK_ELEMENTS values each."""
     rows_per_chunk = max(1, CHUNK_ELEMENTS // max(1, matrix.shape[1]))
     for start in range(0, matrix.shape[0], rows_per_chunk):
@@ -43,7 +44,7 @@ def _finite(value: float) -> float | None:
     return value if math.isfinite(value) else None
 
 
-def tensor_stats(values: np.ndarray, info: TensorInfo, bins: int) -> dict[str, Any]:
+def tensor_stats(values: NDArray[Any], info: TensorInfo, bins: int) -> dict[str, Any]:
     matrix = _as_matrix(values)
     count = info.count
     total = 0.0
@@ -98,7 +99,7 @@ def tensor_stats(values: np.ndarray, info: TensorInfo, bins: int) -> dict[str, A
     }
 
 
-def _load(source: dict[str, Any], file: str, name: str) -> tuple[Source, TensorInfo, np.ndarray]:
+def _load(source: dict[str, Any], file: str, name: str) -> tuple[Source, TensorInfo, NDArray[Any]]:
     opened = open_source(source)
     info = tensor_info(opened, file, name)
     return opened, info, opened.read(file, info)
@@ -126,6 +127,7 @@ def unit_norms(source: dict[str, Any], file: str, name: str, axis: int = 0) -> d
             "data": encode(np.abs(to_float32(np.asarray(values), info.dtype))),
         }
     matrix = _as_matrix(values)
+    norms: NDArray[np.float64]
     if axis == 0:
         norms = np.empty(matrix.shape[0], dtype=np.float64)
         for start, chunk in _row_chunks(matrix, info.dtype):
@@ -142,8 +144,8 @@ def unit_norms(source: dict[str, Any], file: str, name: str, axis: int = 0) -> d
     return {"count": int(norms.shape[0]), "data": encode(norms)}
 
 
-def _bin_edges(size: int, bins: int) -> np.ndarray:
-    edges: np.ndarray = np.linspace(0, size, bins + 1).round().astype(np.int64)
+def _bin_edges(size: int, bins: int) -> NDArray[np.int64]:
+    edges: NDArray[np.int64] = np.linspace(0, size, bins + 1).round().astype(np.int64)
     return edges
 
 
@@ -162,7 +164,7 @@ def matrix(
     row_of = (np.arange(data.shape[0]) * out_rows) // data.shape[0]
     sums = np.zeros((out_rows, out_cols), dtype=np.float64)
     squares = np.zeros((out_rows, out_cols), dtype=np.float64)
-    counts = np.zeros((out_rows, out_cols), dtype=np.float64)
+    counts: NDArray[np.float64] = np.zeros((out_rows, out_cols), dtype=np.float64)
     widths = np.diff(col_edges).astype(np.float64)
     for start, chunk in _row_chunks(data, info.dtype):
         wide = chunk.astype(np.float64)
@@ -174,7 +176,7 @@ def matrix(
     means = sums / counts
     rms = np.sqrt(squares / counts)
 
-    def largest(grid: np.ndarray) -> float:
+    def largest(grid: NDArray[np.float64]) -> float:
         finite = grid[np.isfinite(grid)]
         return float(np.abs(finite).max()) if finite.size else 0.0
 
