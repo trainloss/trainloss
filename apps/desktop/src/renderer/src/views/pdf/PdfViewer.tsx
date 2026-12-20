@@ -16,6 +16,7 @@ import { notifyError } from '../../state/notifications';
 import { EmptyState } from '../../ui/EmptyState';
 import { IconButton } from '../../ui/IconButton';
 import styles from './PdfViewer.module.css';
+import './text-layer.css';
 import type { PDFDocumentProxy } from './pdfjs';
 import { CSS_UNITS, fitPercent, nextZoom, type PageSize, type Zoom } from './zoom';
 import { tip } from '../../ui/Tooltip';
@@ -26,16 +27,17 @@ import { readPdf } from './read';
 const THUMB_WIDTH = 108;
 
 /**
- * A PDF in the editor area: pages drawn as they scroll into view, page thumbnails down
- * the side, zoom to fit the page or the width, and rotation. It reloads when the file
- * changes on disk.
+ * A PDF in the editor area: pages drawn as they scroll into view, with their text laid
+ * over them so it can be selected and copied, page thumbnails down the side, zoom from
+ * 100% or to fit the page or the width, and rotation. It reloads when the file changes
+ * on disk.
  */
 export function PdfViewer({ source, title }: { source: PdfSource; title: string }) {
   const path = source.kind === 'file' ? source.path : null;
   const [document, setDocument] = useState<PDFDocumentProxy | null>(null);
   const [sizes, setSizes] = useState<PageSize[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [zoom, setZoom] = useState<Zoom>('fit-width');
+  const [zoom, setZoom] = useState<Zoom>(100);
   const [rotation, setRotation] = useState(0);
   const [current, setCurrent] = useState(1);
   const [pageText, setPageText] = useState('1');
@@ -123,6 +125,7 @@ export function PdfViewer({ source, title }: { source: PdfSource; title: string 
     const root = scroller.current;
     if (!root || !document) return;
     const tasks = new Map<HTMLCanvasElement, { cancel(): void }>();
+    const texts = new Map<HTMLCanvasElement, { cancel(): void }>();
     const draw = async (canvas: HTMLCanvasElement) => {
       const number = Number(canvas.dataset['page']);
       const want = `${generation}:${percent}:${rotation}`;
@@ -144,11 +147,30 @@ export function PdfViewer({ source, title }: { source: PdfSource; title: string 
         canvas.width = offscreen.width;
         canvas.height = offscreen.height;
         canvas.getContext('2d')?.drawImage(offscreen, 0, 0);
+        // The page's text over it, invisible, where the page draws each run of it.
+        const layer = canvas.parentElement?.querySelector<HTMLDivElement>('[data-text]');
+        if (layer) {
+          const { TextLayer } = await import('./pdfjs');
+          const textViewport = page.getViewport({ scale, rotation });
+          layer.replaceChildren();
+          layer.style.setProperty(
+            '--total-scale-factor',
+            String(textViewport.scale * textViewport.userUnit),
+          );
+          const text = new TextLayer({
+            textContentSource: page.streamTextContent({ includeMarkedContent: true }),
+            container: layer,
+            viewport: textViewport,
+          });
+          texts.set(canvas, text);
+          await text.render();
+        }
         canvas.dataset['drawn'] = want;
       } catch {
         // Cancelled by a newer zoom or by scrolling away.
       } finally {
         tasks.delete(canvas);
+        texts.delete(canvas);
         if (canvas.dataset['drawing'] === want) delete canvas.dataset['drawing'];
       }
     };
@@ -159,6 +181,7 @@ export function PdfViewer({ source, title }: { source: PdfSource; title: string 
           if (entry.isIntersecting) void draw(canvas);
           else {
             tasks.get(canvas)?.cancel();
+            texts.get(canvas)?.cancel();
             delete canvas.dataset['drawing'];
           }
         }
@@ -171,6 +194,7 @@ export function PdfViewer({ source, title }: { source: PdfSource; title: string 
     return () => {
       observer.disconnect();
       for (const task of tasks.values()) task.cancel();
+      for (const text of texts.values()) text.cancel();
     };
   }, [document, generation, percent, rotation, scale]);
 
@@ -342,6 +366,7 @@ export function PdfViewer({ source, title }: { source: PdfSource; title: string 
                   aria-label={`Page ${index + 1}`}
                   style={{ width, height }}
                 />
+                <div className="pdf-text-layer" data-text={index + 1} />
               </div>
             );
           })}
