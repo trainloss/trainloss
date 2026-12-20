@@ -318,7 +318,8 @@ def _load(source: dict[str, Any], edited: dict[str, Any] | None = None) -> Loade
                 setattr(config, name, value)
         config.architectures = architectures
         torch.manual_seed(0)
-        model = model_class.from_config(  # type: ignore[no-untyped-call]
+        # Untyped in transformers; unused when the check runs without transformers installed.
+        model = model_class.from_config(  # type: ignore[no-untyped-call, unused-ignore]
             config, attn_implementation="eager", dtype=getattr(torch, dtype)
         )
         report = adapt_weights(
