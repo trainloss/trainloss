@@ -34,14 +34,16 @@ export interface EnumSetting<V extends string = string> extends BaseSetting<V> {
 
 export type SettingSpec = BooleanSetting | NumberSetting | StringSetting | EnumSetting;
 
+// In the usual order of an IDE's settings: how it looks, editing, the built-in tools,
+// the language, then the agent and the accounts it signs in with.
 export const SETTINGS_SECTIONS = [
   'Appearance',
   'Editor',
-  'Python',
   'Terminal',
+  'Git',
+  'Python',
   'Agent',
   'Connections',
-  'Git',
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 

@@ -20,11 +20,11 @@ import { tip } from '../../ui/Tooltip';
 const ICONS: Record<SettingsSection, LucideIcon> = {
   Appearance: Palette,
   Editor: TextCursorInput,
-  Python: Braces,
   Terminal: SquareTerminal,
+  Git: GitBranch,
+  Python: Braces,
   Agent: Bot,
   Connections: Plug,
-  Git: GitBranch,
 };
 
 type Corner = 'nw' | 'ne' | 'sw' | 'se';
