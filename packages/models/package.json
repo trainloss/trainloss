@@ -14,7 +14,7 @@
     "sync:adapt": "node scripts/sync-adapt-source.mjs"
   },
   "devDependencies": {
-    "@types/node": "^24.0.0",
+    "@types/node": "^26.6.12",
     "vitest": "^5.1.2"
   }
 }
