@@ -10,6 +10,8 @@ const CONTENT_SECURITY_POLICY = [
   "script-src 'self'",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob:",
+  // Sound and video that a notebook output holds itself; none is fetched.
+  "media-src 'self' data:",
   "font-src 'self'",
   "connect-src 'self'",
   "worker-src 'self' blob:",
