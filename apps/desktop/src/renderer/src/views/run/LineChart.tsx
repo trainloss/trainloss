@@ -13,6 +13,8 @@ import {
 
 const HEIGHT = 180;
 const MARGIN = { top: 8, right: 12, bottom: 22, left: 52 };
+/** Pixels from the right edge within which a step label is set to end at the edge. */
+const END_ROOM = 24;
 
 function linePath(series: Series, toX: (x: number) => number, toY: (y: number) => number): string {
   let path = '';
@@ -138,17 +140,22 @@ export function LineChart({
                 </text>
               </g>
             ))}
-            {plot.xTicks.map((tick) => (
-              <text
-                key={`x${tick}`}
-                className={styles.tick}
-                x={plot.toX(tick)}
-                y={HEIGHT - 6}
-                textAnchor="middle"
-              >
-                {formatStep(tick)}
-              </text>
-            ))}
+            {plot.xTicks.map((tick) => {
+              const x = plot.toX(tick);
+              // A label at the right end would run off the chart, so it ends at the edge.
+              const atEdge = width - x < END_ROOM;
+              return (
+                <text
+                  key={`x${tick}`}
+                  className={styles.tick}
+                  x={atEdge ? width - 1 : x}
+                  y={HEIGHT - 6}
+                  textAnchor={atEdge ? 'end' : 'middle'}
+                >
+                  {formatStep(tick)}
+                </text>
+              );
+            })}
             {single ? (
               <circle
                 className={styles.point}
