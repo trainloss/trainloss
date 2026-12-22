@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   downsample,
   extent,
-  formatStep,
   formatValue,
   nearestIndex,
   niceTicks,
   RunSeries,
   smooth,
+  stepLabels,
+  valueLabels,
 } from './series';
 
 describe('RunSeries', () => {
@@ -102,8 +103,16 @@ describe('formats', () => {
   });
 
   it('shortens large steps', () => {
-    expect(formatStep(500)).toBe('500');
-    expect(formatStep(40_000)).toBe('40K');
-    expect(formatStep(1_500_000)).toBe('1.5M');
+    expect(stepLabels([0, 500])).toEqual(['0', '500']);
+    expect(stepLabels([20_000, 40_000])).toEqual(['20K', '40K']);
+    expect(stepLabels([1_250_000, 1_500_000])).toEqual(['1.25M', '1.5M']);
+  });
+
+  it('tells the ticks of a narrow range apart', () => {
+    expect(stepLabels([120_000, 120_200, 120_400])).toEqual(['120K', '120.2K', '120.4K']);
+    expect(stepLabels([1_000_000, 1_000_500])).toEqual(['1,000,000', '1,000,500']);
+    expect(valueLabels([12, 12.001, 12.002])).toEqual(['12', '12.001', '12.002']);
+    expect(valueLabels([1.05e-4, 1.1e-4])).toEqual(['1.05e-4', '1.10e-4']);
+    expect(valueLabels([0.2, 0.4])).toEqual(['0.2', '0.4']);
   });
 });

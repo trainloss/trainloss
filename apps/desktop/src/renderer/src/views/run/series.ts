@@ -123,19 +123,45 @@ export function nearestIndex(xs: number[], x: number): number {
   return Math.abs(xs[low]! - x) <= Math.abs(xs[high]! - x) ? low : high;
 }
 
-/** A metric value in at most four significant digits: 2.314, 3.0e-4, 12,800. */
-export function formatValue(value: number): string {
+/**
+ * A metric value, by default in at most four significant digits: 2.314, 3.0e-4, 12,800.
+ * Whole numbers are written out up to a million.
+ */
+export function formatValue(value: number, digits?: number): string {
   if (!Number.isFinite(value)) return String(value);
   const size = Math.abs(value);
-  if (size !== 0 && (size < 1e-3 || size >= 1e6)) return value.toExponential(1);
+  if (size !== 0 && (size < 1e-3 || size >= 1e6)) return value.toExponential((digits ?? 2) - 1);
   if (Number.isInteger(value)) return value.toLocaleString('en-US');
-  return Number(value.toPrecision(4)).toLocaleString('en-US', { maximumFractionDigits: 6 });
+  return Number(value.toPrecision(digits ?? 4)).toLocaleString('en-US', {
+    maximumFractionDigits: 15,
+  });
 }
 
-/** A compact axis label: 1.2K, 40K, 1.5M. */
-export function formatStep(value: number): string {
-  const size = Math.abs(value);
-  if (size >= 1e6) return `${Number((value / 1e6).toPrecision(3))}M`;
-  if (size >= 1e4) return `${Number((value / 1e3).toPrecision(3))}K`;
-  return Number(value.toPrecision(4)).toLocaleString('en-US');
+/** The fewest significant digits, from `least` on, that write every tick exactly. */
+function digitsFor(ticks: number[], least: number): number {
+  let digits = least;
+  while (digits < 12 && ticks.some((tick) => Number(tick.toPrecision(digits)) !== tick)) {
+    digits += 1;
+  }
+  return digits;
+}
+
+/** The labels of an axis of values, with as many digits as the ticks take. */
+export function valueLabels(ticks: number[]): string[] {
+  const digits = digitsFor(ticks, 2);
+  return ticks.map((tick) => formatValue(tick, digits));
+}
+
+/**
+ * The labels of an axis of steps: 500, 40K, 120.2K, 1.5M, or the whole number when that
+ * would take more than four digits.
+ */
+export function stepLabels(ticks: number[]): string[] {
+  const digits = digitsFor(ticks, 3);
+  return ticks.map((tick) => {
+    const size = Math.abs(tick);
+    if (digits > 4 || size < 1e4) return tick.toLocaleString('en-US');
+    const [unit, name] = size >= 1e6 ? [1e6, 'M'] : [1e3, 'K'];
+    return `${Number((tick / unit).toPrecision(digits))}${name}`;
+  });
 }

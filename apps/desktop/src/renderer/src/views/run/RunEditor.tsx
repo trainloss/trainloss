@@ -2,19 +2,15 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { runName } from '@shared/runs';
 import { errorMessage, invoke, subscribe } from '../../lib/bridge';
 import { count } from '../../lib/format';
-import { relativeTo } from '../../lib/paths';
+import { isWithin, relativeTo } from '../../lib/paths';
 import { useWorkspace } from '../../state/workspace';
 import { EmptyState } from '../../ui/EmptyState';
 import { LineChart } from './LineChart';
 import styles from './RunEditor.module.css';
-import { formatStep, RunSeries } from './series';
+import { RunSeries } from './series';
 
 /** Reads again at most this often while a run is being written. */
 const FOLLOW_MS = 1000;
-
-function isUnder(path: string, root: string): boolean {
-  return path === root || path.startsWith(`${root}\\`) || path.startsWith(`${root}/`);
-}
 
 /** Records of a run, read as they are written. */
 function useRun(source: string) {
@@ -68,7 +64,7 @@ function useRun(source: string) {
 
     void read();
     const unsubscribe = subscribe('fs:changed', ({ paths }) => {
-      if (paths.some((path) => isUnder(path, source))) schedule();
+      if (paths.some((path) => isWithin(source, path))) schedule();
     });
     return () => {
       cancelled = true;
@@ -108,7 +104,7 @@ export function RunEditor({ source }: { source: string }) {
           {lastStep !== null ? (
             <div>
               <dt>Last {xLabel}</dt>
-              <dd>{formatStep(lastStep)}</dd>
+              <dd>{count(lastStep)}</dd>
             </div>
           ) : null}
           <div>

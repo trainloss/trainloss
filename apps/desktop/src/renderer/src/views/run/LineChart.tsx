@@ -1,18 +1,23 @@
 import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
+import { tip } from '../../ui/Tooltip';
 import styles from './RunEditor.module.css';
 import {
   downsample,
   extent,
-  formatStep,
   formatValue,
   nearestIndex,
   niceTicks,
   smooth,
+  stepLabels,
+  valueLabels,
   type Series,
 } from './series';
 
 const HEIGHT = 180;
+/** `left` is the least; long labels get more. */
 const MARGIN = { top: 8, right: 12, bottom: 22, left: 52 };
+/** The width of a character of an axis label, in pixels. */
+const LABEL_CHARACTER = 6;
 /** Pixels from the right edge within which a step label is set to end at the edge. */
 const END_ROOM = 24;
 
@@ -59,7 +64,6 @@ export function LineChart({
   }, []);
 
   const plot = useMemo(() => {
-    const innerWidth = Math.max(10, width - MARGIN.left - MARGIN.right);
     const innerHeight = HEIGHT - MARGIN.top - MARGIN.bottom;
     const range = extent(series.y);
     if (!range || !width) return null;
@@ -73,11 +77,18 @@ export function LineChart({
     const pad = (yMax - yMin) * 0.05;
     yMin -= pad;
     yMax += pad;
+    const yTicks = niceTicks(yMin, yMax, 4);
+    const yLabels = valueLabels(yTicks);
+    const longest = Math.max(0, ...yLabels.map((label) => label.length));
+    const left = Math.max(MARGIN.left, longest * LABEL_CHARACTER + 10);
+    const innerWidth = Math.max(10, width - left - MARGIN.right);
+    const xTicks = niceTicks(xMin, xMax, Math.max(2, Math.floor(innerWidth / 90)));
     const toX = (x: number) =>
-      MARGIN.left + (xMax === xMin ? innerWidth / 2 : ((x - xMin) / (xMax - xMin)) * innerWidth);
+      left + (xMax === xMin ? innerWidth / 2 : ((x - xMin) / (xMax - xMin)) * innerWidth);
     const toY = (y: number) => MARGIN.top + (1 - (y - yMin) / (yMax - yMin)) * innerHeight;
     const smoothed = smoothing > 0 ? smooth(series.y, smoothing) : null;
     return {
+      left,
       innerWidth,
       toX,
       toY,
@@ -88,8 +99,10 @@ export function LineChart({
       line: smoothed
         ? linePath(downsample({ x: series.x, y: smoothed }, innerWidth), toX, toY)
         : null,
-      yTicks: niceTicks(yMin, yMax, 4),
-      xTicks: niceTicks(xMin, xMax, Math.max(2, Math.floor(innerWidth / 90))),
+      yTicks,
+      yLabels,
+      xTicks,
+      xLabels: stepLabels(xTicks),
     };
     // The series grows in place; `version` marks each change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -112,7 +125,7 @@ export function LineChart({
       <figcaption className={styles.chartHeader}>
         <span className={styles.chartName}>{name}</span>
         {latest !== undefined ? (
-          <span className={styles.latest} title="Latest value">
+          <span className={styles.latest} {...tip('Latest value')}>
             {formatValue(latest)}
           </span>
         ) : null}
@@ -120,27 +133,27 @@ export function LineChart({
       <div ref={host} className={styles.plot}>
         {plot ? (
           <svg width={width} height={HEIGHT} role="img" aria-label={`${name} by ${xLabel}`}>
-            {plot.yTicks.map((tick) => (
+            {plot.yTicks.map((tick, index) => (
               <g key={`y${tick}`}>
                 <line
                   className={styles.gridLine}
-                  x1={MARGIN.left}
-                  x2={MARGIN.left + plot.innerWidth}
+                  x1={plot.left}
+                  x2={plot.left + plot.innerWidth}
                   y1={plot.toY(tick)}
                   y2={plot.toY(tick)}
                 />
                 <text
                   className={styles.tick}
-                  x={MARGIN.left - 6}
+                  x={plot.left - 6}
                   y={plot.toY(tick)}
                   textAnchor="end"
                   dominantBaseline="middle"
                 >
-                  {formatValue(tick)}
+                  {plot.yLabels[index]}
                 </text>
               </g>
             ))}
-            {plot.xTicks.map((tick) => {
+            {plot.xTicks.map((tick, index) => {
               const x = plot.toX(tick);
               // A label at the right end would run off the chart, so it ends at the edge.
               const atEdge = width - x < END_ROOM;
@@ -152,7 +165,7 @@ export function LineChart({
                   y={HEIGHT - 6}
                   textAnchor={atEdge ? 'end' : 'middle'}
                 >
-                  {formatStep(tick)}
+                  {plot.xLabels[index]}
                 </text>
               );
             })}
@@ -188,7 +201,7 @@ export function LineChart({
             ) : null}
             <rect
               className={styles.hit}
-              x={MARGIN.left}
+              x={plot.left}
               y={MARGIN.top}
               width={plot.innerWidth}
               height={HEIGHT - MARGIN.top - MARGIN.bottom}
