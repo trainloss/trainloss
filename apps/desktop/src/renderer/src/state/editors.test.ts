@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { notebookModelSource } from '@shared/models';
-import { useEditors, type EditorInput } from './editors';
+import { editorId, useEditors, type EditorInput } from './editors';
 
 vi.mock('../lib/bridge', () => ({
   invoke: vi.fn(async () => []),
@@ -38,6 +38,30 @@ describe('opening another folder', () => {
     expect(inputs()).toHaveLength(2);
     useEditors.getState().leaveFolder('/work', null);
     expect(inputs()).toHaveLength(0);
+  });
+});
+
+describe('replacing what a tab shows', () => {
+  const diff = (path: string, staged: boolean): EditorInput => {
+    return { kind: 'diff', root: '/work', path, staged };
+  };
+
+  it('keeps the place of the tab and stays on it', () => {
+    open(diff('a.py', false));
+    open({ kind: 'file', path: '/work/b.py' });
+    useEditors.getState().activate(editorId(diff('a.py', false)));
+    useEditors.getState().replace(editorId(diff('a.py', false)), diff('a.py', true));
+    expect(inputs()).toEqual([diff('a.py', true), { kind: 'file', path: '/work/b.py' }]);
+    expect(useEditors.getState().activeId).toBe(editorId(diff('a.py', true)));
+    expect(useEditors.getState().tabs[0]!.title).toBe('a.py (staged)');
+  });
+
+  it('goes to the tab that shows it already', () => {
+    open(diff('a.py', true));
+    open(diff('a.py', false));
+    useEditors.getState().replace(editorId(diff('a.py', false)), diff('a.py', true));
+    expect(inputs()).toEqual([diff('a.py', true)]);
+    expect(useEditors.getState().activeId).toBe(editorId(diff('a.py', true)));
   });
 });
 

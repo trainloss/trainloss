@@ -128,6 +128,8 @@ interface EditorsState {
   activeId: string | null;
   open(input: EditorInput): void;
   activate(id: string): void;
+  /** Shows something else in a tab's place. A tab that shows it already takes over instead. */
+  replace(id: string, input: EditorInput): void;
   close(id: string): void;
   closeOthers(id: string): void;
   /** Closes the tabs that belong to a folder no longer open. */
@@ -154,6 +156,19 @@ export const useEditors = create<EditorsState>()((set, get) => ({
   },
 
   activate: (id) => set({ activeId: id }),
+
+  replace(id, input) {
+    const { tabs, activeId } = get();
+    const next = editorId(input);
+    if (next === id || !tabs.some((tab) => tab.id === id)) return;
+    const tab: EditorTab = { id: next, input, title: editorTitle(input), dirty: false };
+    set({
+      tabs: tabs.some((entry) => entry.id === next)
+        ? tabs.filter((entry) => entry.id !== id)
+        : tabs.map((entry) => (entry.id === id ? tab : entry)),
+      activeId: activeId === id ? next : activeId,
+    });
+  },
 
   close(id) {
     const { tabs, activeId } = get();

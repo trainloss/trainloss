@@ -2,10 +2,11 @@ import { FileText, Minus, Plus, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { changeWord, stagedPaths, type GitDiffFile } from '@shared/git';
 import { errorMessage, invoke, subscribe } from '../../lib/bridge';
-import { runGit } from '../../state/git';
+import { editorId, useEditors } from '../../state/editors';
+import { runGit, useGit } from '../../state/git';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
-import { confirmDiscard, openFile as openRepoFile } from './actions';
+import { changeInput, confirmDiscard, openFile as openRepoFile } from './actions';
 import { DiffBody } from './DiffBody';
 import { splitPath } from './diff';
 import styles from './Git.module.css';
@@ -21,6 +22,20 @@ interface DiffEditorProps {
 export function DiffEditor({ root, path, staged, from }: DiffEditorProps) {
   const [file, setFile] = useState<GitDiffFile | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const overview = useGit((state) => state.overview);
+  const sides = overview?.state === 'ready' && overview.root === root ? overview : null;
+  const changeOn = (side: boolean) =>
+    sides?.[side ? 'staged' : 'unstaged'].find((change) => change.path === path);
+  const change = changeOn(staged);
+  const moved = change ? undefined : changeOn(!staged);
+
+  // Staging or unstaging the file, here or anywhere else, takes its tab along.
+  useEffect(() => {
+    if (!moved) return;
+    useEditors
+      .getState()
+      .replace(editorId({ kind: 'diff', root, path, staged }), changeInput(root, moved, !staged));
+  }, [moved, root, path, staged]);
 
   const load = useCallback(() => {
     invoke('git:diff', path, staged, from ?? null)
@@ -61,9 +76,10 @@ export function DiffEditor({ root, path, staged, from }: DiffEditorProps) {
             {dir ? <span className={styles.dim}> {dir}</span> : null}
           </h2>
           <p className={styles.meta}>
-            {staged ? 'Staged' : 'Not staged'} · {changeWord(file.code)}
-            {from ? ` from ${from}` : ''}
-            {!file.binary ? (
+            {staged ? 'Staged' : 'Not staged'}
+            {change ? ` · ${changeWord(change.code)}` : ''}
+            {change && from ? ` from ${from}` : ''}
+            {change && !file.binary ? (
               <>
                 {' · '}
                 <span className={styles.added}>+{file.additions}</span>{' '}
@@ -78,12 +94,10 @@ export function DiffEditor({ root, path, staged, from }: DiffEditorProps) {
               <FileText size={14} strokeWidth={1.8} aria-hidden /> Open file
             </Button>
           ) : null}
-          {staged ? (
+          {!change ? null : staged ? (
             <Button
               onClick={() =>
-                void runGit('Unstaging', () =>
-                  invoke('git:unstage', stagedPaths({ path, code: file.code, from })),
-                )
+                void runGit('Unstaging', () => invoke('git:unstage', stagedPaths(change)))
               }
             >
               <Minus size={14} strokeWidth={1.8} aria-hidden /> Unstage
@@ -111,7 +125,17 @@ export function DiffEditor({ root, path, staged, from }: DiffEditorProps) {
         </div>
       </header>
       <div className={styles.pageBody}>
-        <DiffBody file={file} />
+        {sides && !change ? (
+          <p className={styles.diffNote}>
+            {sides.conflicted.some((entry) => entry.path === path)
+              ? 'This file is in conflict. Open it to choose the lines to keep.'
+              : staged
+                ? 'No staged changes left.'
+                : 'No changes left to stage.'}
+          </p>
+        ) : (
+          <DiffBody file={file} />
+        )}
       </div>
     </div>
   );

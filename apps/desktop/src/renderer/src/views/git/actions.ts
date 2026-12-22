@@ -1,7 +1,7 @@
 import type { GitChange } from '@shared/git';
 import { invoke } from '../../lib/bridge';
 import { joinPath, separatorOf } from '../../lib/paths';
-import { useEditors } from '../../state/editors';
+import { useEditors, type EditorInput } from '../../state/editors';
 import { notifyError } from '../../state/notifications';
 
 /** A repository path, which git writes with forward slashes, as a path on this system. */
@@ -13,19 +13,19 @@ export function openFile(root: string, path: string): void {
   useEditors.getState().open({ kind: 'file', path: repoPath(root, path) });
 }
 
+/** The page with a change's diff. */
+export function changeInput(root: string, change: GitChange, staged: boolean): EditorInput {
+  const { path, from } = change;
+  return { kind: 'diff', root, path, staged, ...(from ? { from } : {}) };
+}
+
 /** Opens what a change row stands for: its diff, or the file itself for a conflict. */
 export function openChange(root: string, change: GitChange, staged: boolean): void {
   if (change.code === 'U') {
     openFile(root, change.path);
     return;
   }
-  useEditors.getState().open({
-    kind: 'diff',
-    root,
-    path: change.path,
-    staged,
-    ...(change.from ? { from: change.from } : {}),
-  });
+  useEditors.getState().open(changeInput(root, change, staged));
 }
 
 export function openCommit(root: string, sha: string): void {

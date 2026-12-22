@@ -804,6 +804,10 @@ function looksBinary(buffer: Buffer): boolean {
   return buffer.subarray(0, 8000).includes(0);
 }
 
+function emptyDiff(path: string, code: GitDiffFile['code']): GitDiffFile {
+  return { path, code, additions: 0, deletions: 0, binary: false, patch: '', cut: false };
+}
+
 /** The diff of one changed file: staged against HEAD, or the folder against the index. */
 export async function diffFile(
   top: string,
@@ -816,18 +820,9 @@ export async function diffFile(
   if (kind === 'unstaged') {
     const tracked = await onPaths(top, ['ls-files', '--error-unmatch'], [plain]);
     if (tracked.code !== 0) {
-      const buffer = await readFile(join(top, plain)).catch(() => Buffer.alloc(0));
-      if (looksBinary(buffer)) {
-        return {
-          path: plain,
-          code: '?',
-          additions: 0,
-          deletions: 0,
-          binary: true,
-          patch: '',
-          cut: false,
-        };
-      }
+      const buffer = await readFile(join(top, plain)).catch(() => null);
+      if (!buffer) return emptyDiff(plain, 'D');
+      if (looksBinary(buffer)) return { ...emptyDiff(plain, '?'), binary: true };
       return addedFileDiff(plain, buffer.toString('utf8'));
     }
   }
@@ -843,18 +838,7 @@ export async function diffFile(
     paths,
   );
   const files = parseDiff(result.out);
-  return (
-    files.find((file) => file.path === plain) ??
-    files[0] ?? {
-      path: plain,
-      code: 'M',
-      additions: 0,
-      deletions: 0,
-      binary: false,
-      patch: '',
-      cut: false,
-    }
-  );
+  return files.find((file) => file.path === plain) ?? files[0] ?? emptyDiff(plain, 'M');
 }
 
 export async function commitDetail(top: string, sha: string): Promise<GitCommitDetail> {
