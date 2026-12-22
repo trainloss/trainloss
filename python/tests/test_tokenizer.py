@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import itertools
+import json
 from pathlib import Path
 
 import pytest
@@ -59,6 +60,23 @@ def test_info_reports_special_tokens(model: dict[str, str]) -> None:
     assert info["specialTokens"] == [{"id": 0, "text": "<s>"}]
     # 256 byte symbols, the special token and the merges the small corpus allows.
     assert 257 < info["vocabSize"] <= 300
+
+
+def test_reads_the_type_of_a_model_that_leaves_it_out(model: dict[str, str]) -> None:
+    path = Path(model["path"]) / "tokenizer.json"
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    del raw["model"]["type"]
+    path.write_text(json.dumps(raw), encoding="utf-8")
+    tok._cache.clear()
+    assert tok.info(model)["model"] == "BPE"
+    assert tok.trace(model, "the cat")["merges"] is not None
+
+
+def test_tells_each_type_from_its_fields() -> None:
+    assert tok.model_type({"vocab": [["a", -1.0]], "unk_id": 0}) == "Unigram"
+    assert tok.model_type({"vocab": {"a": 0}, "max_input_chars_per_word": 100}) == "WordPiece"
+    assert tok.model_type({"vocab": {"a": 0}, "unk_token": "[UNK]"}) == "WordLevel"
+    assert tok.model_type({}) == "Unknown"
 
 
 def test_missing_tokenizer(tmp_path: Path) -> None:

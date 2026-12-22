@@ -137,6 +137,25 @@ def align(text: str, pieces: list[str]) -> list[tuple[int, int] | None]:
     return offsets
 
 
+def model_type(model: dict[str, Any]) -> str:
+    """The tokenizer model's type. Older files, such as GPT-2's, leave it out, and the
+    tokenizers library tells it from the fields: merges for BPE, a list of scored pieces for
+    Unigram, a word length limit for WordPiece and a plain vocabulary for WordLevel."""
+    kind = model.get("type")
+    if isinstance(kind, str) and kind:
+        return kind
+    if "merges" in model:
+        return "BPE"
+    vocab = model.get("vocab")
+    if isinstance(vocab, list):
+        return "Unigram"
+    if "max_input_chars_per_word" in model:
+        return "WordPiece"
+    if isinstance(vocab, dict):
+        return "WordLevel"
+    return "Unknown"
+
+
 def _special_ids(tokenizer: Any) -> set[int]:
     decoder = tokenizer.get_added_tokens_decoder()
     return {token_id for token_id, token in decoder.items() if token.special}
@@ -148,7 +167,7 @@ def info(source: dict[str, Any]) -> dict[str, Any]:
     model = raw.get("model") or {}
     added = raw.get("added_tokens") or []
     return {
-        "model": model.get("type") or "Unknown",
+        "model": model_type(model),
         "vocabSize": tokenizer.get_vocab_size(with_added_tokens=True),
         "normalizer": (raw.get("normalizer") or {}).get("type"),
         "preTokenizer": (raw.get("pre_tokenizer") or {}).get("type"),
@@ -207,7 +226,7 @@ def trace(source: dict[str, Any], text: str, specialTokens: bool = True) -> dict
 
     model = raw.get("model") or {}
     result: dict[str, Any] = {
-        "model": model.get("type") or "Unknown",
+        "model": model_type(model),
         "vocabSize": tokenizer.get_vocab_size(with_added_tokens=True),
         "normalized": normalized,
         "preTokens": (
