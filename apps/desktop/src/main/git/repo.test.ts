@@ -149,6 +149,29 @@ describe('a local repository', () => {
     await expect(discard(dir, ['../outside'])).rejects.toThrow();
   });
 
+  it('takes a name with brackets as it is, not as a pattern', async () => {
+    const dir = await fresh('brackets');
+    for (const name of ['run[1].txt', 'run1.txt']) writeFileSync(join(dir, name), 'one\n');
+    await commit(dir, 'First');
+    for (const name of ['run[1].txt', 'run1.txt']) writeFileSync(join(dir, name), 'two\n');
+    await stage(dir, ['run[1].txt']);
+    expect((await ready(dir)).staged).toEqual([{ path: 'run[1].txt', code: 'M' }]);
+    await unstage(dir, ['run[1].txt']);
+    await discard(dir, ['run[1].txt']);
+    expect(readFileSync(join(dir, 'run[1].txt'), 'utf8')).toBe('one\n');
+    expect(readFileSync(join(dir, 'run1.txt'), 'utf8')).toBe('two\n');
+  });
+
+  it('takes more files than fit in one command', async () => {
+    const dir = await fresh('many');
+    const names = Array.from({ length: 300 }, (_, n) => `${'long'.repeat(30)}-${n}.txt`);
+    for (const name of names) writeFileSync(join(dir, name), '');
+    expect(await stage(dir, names)).toMatchObject({ ok: true });
+    expect((await ready(dir)).staged).toHaveLength(300);
+    expect(await unstage(dir, names)).toMatchObject({ ok: true });
+    expect((await ready(dir)).staged).toEqual([]);
+  });
+
   it('unstages both halves of a rename', async () => {
     const dir = await fresh('renames');
     writeFileSync(join(dir, 'old.py'), 'one\ntwo\nthree\n');

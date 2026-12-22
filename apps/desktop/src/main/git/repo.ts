@@ -21,6 +21,8 @@ const STASH_NOTE = 'TrainLoss: changes put aside for a pull';
 const STASH_MARK = 'trainloss-pull-stash';
 /** Plain paths in every command's output, never C-quoted. */
 const PLAIN = ['-c', 'core.quotePath=false'];
+/** Windows allows 32,767 characters in a command; this leaves room for git's own options. */
+const PATHS_LENGTH = 24_000;
 
 export interface Repo {
   /** The repository's top folder. */
@@ -97,6 +99,26 @@ async function unpushedIds(top: string): Promise<Set<string>> {
     '--remotes',
   ]);
   return new Set(result.code === 0 ? result.out.split(/\s+/).filter(Boolean) : []);
+}
+
+/**
+ * Runs a git command on files, in as many rounds as it takes to name them all. Git reads
+ * each name as it is: run[1].log is otherwise a pattern that fits run1.log as well.
+ */
+async function onPaths(top: string, args: string[], paths: string[]): Promise<GitOutput> {
+  const all: GitOutput = { code: 0, out: '', err: '' };
+  let rest = paths;
+  while (rest.length && all.code === 0) {
+    let length = 0;
+    const end = rest.findIndex((path) => (length += path.length + 3) > PATHS_LENGTH);
+    const round = end === -1 ? rest : rest.slice(0, Math.max(1, end));
+    rest = rest.slice(round.length);
+    const result = await git(top, ['--literal-pathspecs', ...PLAIN, ...args, '--', ...round]);
+    all.code = result.code;
+    all.out += result.out;
+    all.err += result.err;
+  }
+  return all;
 }
 
 function lines(output: GitOutput): string[] {
@@ -235,7 +257,7 @@ export async function initRepo(folder: string): Promise<GitResult> {
 export function stage(top: string, paths: string[]): Promise<GitResult> {
   return locked(top, async () => {
     const plain = paths.map((path) => safePath(top, path));
-    const result = await git(top, ['add', '-A', '--', ...plain]);
+    const result = await onPaths(top, ['add', '-A'], plain);
     return result.code === 0 ? { ok: true, message: 'Staged' } : failure(result, 'Could not stage');
   });
 }
@@ -246,8 +268,8 @@ export function unstage(top: string, paths: string[]): Promise<GitResult> {
     const head = await git(top, ['rev-parse', '--verify', '-q', 'HEAD']);
     const result =
       head.code === 0
-        ? await git(top, ['restore', '--staged', '--', ...plain])
-        : await git(top, ['rm', '--cached', '-r', '-q', '--', ...plain]);
+        ? await onPaths(top, ['restore', '--staged'], plain)
+        : await onPaths(top, ['rm', '--cached', '-r', '-q'], plain);
     return result.code === 0
       ? { ok: true, message: 'Unstaged' }
       : failure(result, 'Could not unstage');
@@ -264,11 +286,11 @@ export function discard(top: string, paths: string[]): Promise<GitResult> {
       const plain = safePath(top, path);
       const known = await git(top, ['cat-file', '-e', `HEAD:${plain}`]);
       if (known.code === 0) {
-        const restore = await git(top, ['checkout', '-q', 'HEAD', '--', plain]);
+        const restore = await onPaths(top, ['checkout', '-q', 'HEAD'], [plain]);
         if (restore.code !== 0) return failure(restore, `Could not restore ${plain}`);
         continue;
       }
-      await git(top, ['rm', '-q', '-r', '-f', '--cached', '--ignore-unmatch', '--', plain]);
+      await onPaths(top, ['rm', '-q', '-r', '-f', '--cached', '--ignore-unmatch'], [plain]);
       await rm(join(top, plain), { recursive: true, force: true });
     }
     return {
@@ -666,7 +688,7 @@ export function markResolved(top: string, path: string): Promise<GitResult> {
     if (/^<{7} |^>{7} /m.test(text)) {
       return { ok: false, message: `${plain} still has conflict markers` };
     }
-    const result = await git(top, ['add', '--', plain]);
+    const result = await onPaths(top, ['add'], [plain]);
     return result.code === 0
       ? { ok: true, message: 'Marked as resolved' }
       : failure(result, 'Could not mark it resolved');
@@ -781,7 +803,7 @@ export async function diffFile(
   const plain = safePath(top, path);
   const paths = from ? [safePath(top, from), plain] : [plain];
   if (kind === 'unstaged') {
-    const tracked = await git(top, ['ls-files', '--error-unmatch', '--', plain]);
+    const tracked = await onPaths(top, ['ls-files', '--error-unmatch'], [plain]);
     if (tracked.code !== 0) {
       const buffer = await readFile(join(top, plain)).catch(() => Buffer.alloc(0));
       if (looksBinary(buffer)) {
@@ -798,16 +820,17 @@ export async function diffFile(
       return addedFileDiff(plain, buffer.toString('utf8'));
     }
   }
-  const result = await git(top, [
-    ...PLAIN,
-    'diff',
-    '--no-color',
-    '--no-ext-diff',
-    '--find-renames',
-    ...(kind === 'staged' ? ['--cached'] : []),
-    '--',
-    ...paths,
-  ]);
+  const result = await onPaths(
+    top,
+    [
+      'diff',
+      '--no-color',
+      '--no-ext-diff',
+      '--find-renames',
+      ...(kind === 'staged' ? ['--cached'] : []),
+    ],
+    paths,
+  );
   const files = parseDiff(result.out);
   return (
     files.find((file) => file.path === plain) ??
