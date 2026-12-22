@@ -1,6 +1,6 @@
 import { FileText, Minus, Plus, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { changeWord, type GitDiffFile } from '@shared/git';
+import { changeWord, stagedPaths, type GitDiffFile } from '@shared/git';
 import { errorMessage, invoke, subscribe } from '../../lib/bridge';
 import { runGit } from '../../state/git';
 import { Button } from '../../ui/Button';
@@ -79,7 +79,13 @@ export function DiffEditor({ root, path, staged, from }: DiffEditorProps) {
             </Button>
           ) : null}
           {staged ? (
-            <Button onClick={() => void runGit('Unstaging', () => invoke('git:unstage', [path]))}>
+            <Button
+              onClick={() =>
+                void runGit('Unstaging', () =>
+                  invoke('git:unstage', stagedPaths({ path, code: file.code, from })),
+                )
+              }
+            >
               <Minus size={14} strokeWidth={1.8} aria-hidden /> Unstage
             </Button>
           ) : (

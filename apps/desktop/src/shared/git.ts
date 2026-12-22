@@ -140,6 +140,11 @@ export function foldableCount(overview: ReadyOverview): number {
   return count;
 }
 
+/** What to unstage to undo a staged change: for a rename, the old path as well as the new. */
+export function stagedPaths(change: Pick<GitChange, 'path' | 'code' | 'from'>): string[] {
+  return change.code === 'R' && change.from ? [change.from, change.path] : [change.path];
+}
+
 /** All changes, each path once, conflicts first. */
 export function allChanges(overview: ReadyOverview): GitChange[] {
   const seen = new Set<string>();

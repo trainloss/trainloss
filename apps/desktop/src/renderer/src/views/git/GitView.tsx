@@ -18,6 +18,7 @@ import {
   changeWord,
   commitMessage,
   foldableCount,
+  stagedPaths,
   type GitChange,
   type GitCommit,
   type ReadyOverview,
@@ -475,7 +476,9 @@ function ChangeRow({ root, change, bucket }: { root: string; change: GitChange; 
             label="Unstage"
             size="sm"
             disabled={Boolean(busy)}
-            onClick={() => void runGit('Unstaging', () => invoke('git:unstage', [change.path]))}
+            onClick={() =>
+              void runGit('Unstaging', () => invoke('git:unstage', stagedPaths(change)))
+            }
           >
             <Minus size={14} strokeWidth={1.8} />
           </IconButton>
@@ -509,7 +512,9 @@ function Changes({ view }: { view: ReadyOverview }) {
               size="sm"
               disabled={Boolean(busy)}
               onClick={() =>
-                void runGit('Unstaging', () => invoke('git:unstage', paths(view.staged)))
+                void runGit('Unstaging', () =>
+                  invoke('git:unstage', view.staged.flatMap(stagedPaths)),
+                )
               }
             >
               <Minus size={14} strokeWidth={1.8} />

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { commitMessage, type ReadyOverview } from '@shared/git';
+import { commitMessage, stagedPaths, type ReadyOverview } from '@shared/git';
 import {
   abortOperation,
   commit,
@@ -147,6 +147,22 @@ describe('a local repository', () => {
     expect(readFileSync(join(dir, 'a.txt'), 'utf8')).toBe('one\n');
     expect(existsSync(join(dir, 'new.txt'))).toBe(false);
     await expect(discard(dir, ['../outside'])).rejects.toThrow();
+  });
+
+  it('unstages both halves of a rename', async () => {
+    const dir = await fresh('renames');
+    writeFileSync(join(dir, 'old.py'), 'one\ntwo\nthree\n');
+    await commit(dir, 'First');
+    run(dir, 'mv', 'old.py', 'new.py');
+    const { staged } = await ready(dir);
+    expect(staged).toEqual([{ path: 'new.py', code: 'R', from: 'old.py' }]);
+    await unstage(dir, staged.flatMap(stagedPaths));
+    const view = await ready(dir);
+    expect(view.staged).toEqual([]);
+    expect(view.unstaged).toEqual([
+      { path: 'old.py', code: 'D' },
+      { path: 'new.py', code: '?' },
+    ]);
   });
 
   it('undoes, rewords and folds unpushed commits without touching staged work', async () => {
