@@ -166,7 +166,10 @@ export function CodeEditor({ path }: { path: string }) {
       if (python) setPythonText(state.doc.toString());
       // The stored state may predate a change to the wrap setting.
       view.dispatch({ effects: wrapping.reconfigure(wrapExtension(setting('editor.wordWrap'))) });
-      useStatus.setState({ language: language.name });
+      useStatus.setState({
+        language: language.name,
+        encoding: getDocument(path)?.encoding ?? null,
+      });
       reportCursor(state);
       view.focus();
     };
@@ -191,7 +194,7 @@ export function CodeEditor({ path }: { path: string }) {
         detachView(path, view);
         view.destroy();
       }
-      useStatus.setState({ cursor: null, language: null });
+      useStatus.setState({ cursor: null, language: null, encoding: null });
     };
   }, [path, python]);
 

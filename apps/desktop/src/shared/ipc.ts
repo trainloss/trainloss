@@ -86,9 +86,13 @@ export interface DirEntry {
   link?: true;
 }
 
+/** How a text file is stored. A file is written back the way it was read. */
+export type TextEncoding = 'utf-8' | 'utf-8-bom' | 'utf-16le' | 'utf-16be' | 'windows-1252';
+
 export interface FileContent {
   path: string;
   text: string;
+  encoding: TextEncoding;
   size: number;
   mtimeMs: number;
 }
@@ -128,7 +132,14 @@ export interface IpcRequests {
   'fs:readBytes': { args: [path: string]; result: Uint8Array };
   /** Whether each path is still there. */
   'fs:exists': { args: [paths: string[]]; result: boolean[] };
-  'fs:write': { args: [path: string, text: string]; result: { mtimeMs: number } };
+  /**
+   * Writes text in `encoding`, or in UTF-8 when it has a character with no place there.
+   * Resolves with the one used.
+   */
+  'fs:write': {
+    args: [path: string, text: string, encoding: TextEncoding];
+    result: { mtimeMs: number; encoding: TextEncoding };
+  };
   /** Writes files inside the workspace, making folders as needed. Never overwrites. */
   'fs:writeFiles': { args: [files: WrittenFile[]]; result: void };
   'fs:create': { args: [path: string, kind: 'file' | 'directory']; result: void };

@@ -16,7 +16,7 @@ const NOTEBOOK = JSON.stringify({
 
 vi.mock('../lib/bridge', () => ({
   invoke: async (channel: string, path: string) =>
-    channel === 'fs:read' ? { path, text: NOTEBOOK, size: 1, mtimeMs: 1 } : [],
+    channel === 'fs:read' ? { path, text: NOTEBOOK, encoding: 'utf-8', size: 1, mtimeMs: 1 } : [],
   subscribe: () => () => undefined,
   errorMessage: (error: unknown) => String(error),
 }));
@@ -31,7 +31,7 @@ describe('renaming a folder with unsaved files open from it', () => {
     const { open } = useEditors.getState();
     open({ kind: 'file', path: '/work/old/a.py' });
     const loaded = EditorState.create({ doc: 'a = 1\n' });
-    openDocument('/work/old/a.py', loaded, { text: 'a = 1\n', mtimeMs: 1 }, '');
+    openDocument('/work/old/a.py', loaded, { text: 'a = 1\n', mtimeMs: 1, encoding: 'utf-8' }, '');
     storeState('/work/old/a.py', loaded.update({ changes: { from: 0, insert: 'NEW ' } }).state);
     useEditors.getState().setDirty('file:/work/old/a.py', true);
 

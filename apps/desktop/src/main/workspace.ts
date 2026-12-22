@@ -1,7 +1,6 @@
 import {
   lstat,
   mkdir,
-  open,
   readdir,
   readFile,
   realpath,
@@ -11,10 +10,11 @@ import {
 } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { BrowserWindow, dialog, shell } from 'electron';
-import type { DirEntry, FileContent, WorkspaceInfo, WrittenFile } from '@shared/ipc';
+import type { DirEntry, FileContent, TextEncoding, WorkspaceInfo, WrittenFile } from '@shared/ipc';
 import { broadcast } from './broadcast';
 import { JsonStore } from './json-store';
 import { resolveInside } from './paths';
+import { decodeText, encodeText } from './text-encoding';
 import { releaseUnsaved } from './unsaved';
 import { TreeWatcher } from './watcher';
 
@@ -164,26 +164,15 @@ export async function listDirectory(dir: string): Promise<DirEntry[]> {
   });
 }
 
-async function looksBinary(path: string): Promise<boolean> {
-  const handle = await open(path, 'r');
-  try {
-    const buffer = Buffer.alloc(8192);
-    const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
-    return buffer.subarray(0, bytesRead).includes(0);
-  } finally {
-    await handle.close();
-  }
-}
-
 export async function readTextFile(path: string): Promise<FileContent> {
   const resolved = await workspacePath(path);
   const info = await stat(resolved);
   if (info.size > MAX_TEXT_BYTES) {
     throw new Error(`File is larger than ${MAX_TEXT_BYTES / 1024 / 1024} MB`);
   }
-  if (await looksBinary(resolved)) throw new Error('File is binary');
-  const text = await readFile(resolved, 'utf8');
-  return { path: resolved, text, size: info.size, mtimeMs: info.mtimeMs };
+  const decoded = decodeText(await readFile(resolved));
+  if (!decoded) throw new Error('File is binary');
+  return { path: resolved, ...decoded, size: info.size, mtimeMs: info.mtimeMs };
 }
 
 /** Files up to this size are read whole, for viewers such as the PDF viewer. */
@@ -199,12 +188,17 @@ export async function readBinaryFile(path: string): Promise<Uint8Array> {
   return new Uint8Array(await readFile(resolved));
 }
 
-export async function writeTextFile(path: string, text: string): Promise<{ mtimeMs: number }> {
+export async function writeTextFile(
+  path: string,
+  text: string,
+  encoding: TextEncoding,
+): Promise<{ mtimeMs: number; encoding: TextEncoding }> {
   const resolved = await workspacePath(path);
+  const bytes = encodeText(text, encoding);
   // A file kept open after its folder was deleted brings the folder back.
   await mkdir(dirname(resolved), { recursive: true });
-  await writeFile(resolved, text, 'utf8');
-  return { mtimeMs: (await stat(resolved)).mtimeMs };
+  await writeFile(resolved, bytes ?? text);
+  return { mtimeMs: (await stat(resolved)).mtimeMs, encoding: bytes ? encoding : 'utf-8' };
 }
 
 /** Whether anything has this path, a link that leads nowhere included. */

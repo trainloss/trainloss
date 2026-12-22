@@ -20,7 +20,7 @@ vi.mock('../lib/bridge', () => ({
 function openAndType(path: string, saved: string, edit: string): EditorState {
   useEditors.getState().open({ kind: 'file', path });
   const loaded = EditorState.create({ doc: saved });
-  openDocument(path, loaded, { text: saved, mtimeMs: 1 }, 'Plain text');
+  openDocument(path, loaded, { text: saved, mtimeMs: 1, encoding: 'utf-8' }, 'Plain text');
   const typed = loaded.update({ changes: { from: 0, insert: edit } }).state;
   storeState(path, typed);
   useEditors.getState().setDirty(`file:${path}`, isDirty(path));

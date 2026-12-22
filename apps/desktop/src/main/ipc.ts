@@ -115,7 +115,9 @@ export function registerIpc(): void {
   handle('fs:read', (_context, path) => inWords(path, () => readTextFile(path)));
   handle('fs:readBytes', (_context, path) => inWords(path, () => readBinaryFile(path)));
   handle('fs:exists', (_context, paths) => filesExist(paths));
-  handle('fs:write', (_context, path, text) => inWords(path, () => writeTextFile(path, text)));
+  handle('fs:write', (_context, path, text, encoding) =>
+    inWords(path, () => writeTextFile(path, text, encoding)),
+  );
   handle('fs:writeFiles', (_context, files) => writeFiles(files));
   handle('fs:create', (_context, path, kind) => inWords(path, () => createEntry(path, kind)));
   handle('fs:rename', (_context, from, to) => inWords(from, () => renameEntry(from, to)));

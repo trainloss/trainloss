@@ -1,9 +1,11 @@
 import type { EditorState, Text } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
-import type { FileContent } from '@shared/ipc';
+import type { FileContent, TextEncoding } from '@shared/ipc';
 import { invoke, subscribe } from '../lib/bridge';
 import { basename, isWithin, movedPath } from '../lib/paths';
 import { editorId, useEditors } from '../state/editors';
+import { notify } from '../state/notifications';
+import { ENCODING_NAMES, useStatus } from '../state/status';
 import {
   type LineEnding,
   lineEnding,
@@ -22,6 +24,7 @@ interface OpenDocument {
   saved: Text;
   mtimeMs: number;
   ending: LineEnding;
+  encoding: TextEncoding;
   /** The language the state was made for; a rename can change it. */
   language: string;
 }
@@ -46,7 +49,7 @@ export function storeState(path: string, state: EditorState): void {
 export function openDocument(
   path: string,
   state: EditorState,
-  file: Pick<FileContent, 'text' | 'mtimeMs'>,
+  file: Pick<FileContent, 'text' | 'mtimeMs' | 'encoding'>,
   language: string,
 ): void {
   documents.set(path, {
@@ -54,6 +57,7 @@ export function openDocument(
     saved: state.doc,
     mtimeMs: file.mtimeMs,
     ending: lineEnding(file.text),
+    encoding: file.encoding,
     language,
   });
 }
@@ -119,11 +123,19 @@ export async function saveDocument(path: string): Promise<void> {
   if (!document) return;
   if ((await changedOnDisk(path, document)) && !(await confirmOverwrite(path))) return;
   const text = document.state.doc;
-  const { mtimeMs } = await invoke(
+  const { mtimeMs, encoding } = await invoke(
     'fs:write',
     path,
     withLineEnding(text.toString(), document.ending),
+    document.encoding,
   );
+  if (encoding !== document.encoding) {
+    notify(
+      `${basename(path)} is now UTF-8. It has characters that ${ENCODING_NAMES[document.encoding]} does not.`,
+    );
+    document.encoding = encoding;
+    if (views.has(path)) useStatus.setState({ encoding });
+  }
   markSaved(document, text, mtimeMs);
   useEditors.getState().setDirty(editorId({ kind: 'file', path }), isDirty(path));
 }
@@ -144,6 +156,7 @@ async function reloadFromDisk(path: string): Promise<void> {
   const text = normalizeLineEndings(file.text);
   if (text === document.saved.toString()) {
     document.mtimeMs = file.mtimeMs;
+    document.encoding = file.encoding;
     return;
   }
   if (isDirty(path)) return;
@@ -155,6 +168,7 @@ async function reloadFromDisk(path: string): Promise<void> {
     else document.state = state.update({ changes: change }).state;
   }
   markSaved(document, (view?.state ?? document.state).doc, file.mtimeMs, file.text);
+  document.encoding = file.encoding;
   useEditors.getState().setDirty(editorId({ kind: 'file', path }), false);
 }
 

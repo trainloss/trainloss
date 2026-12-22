@@ -160,7 +160,7 @@ export async function saveNotebook(path: string): Promise<void> {
   const latest = current(path) ?? open;
   const version = latest.version;
   const text = serializeNotebook(latest.notebook);
-  await invoke('fs:write', path, text);
+  await invoke('fs:write', path, text, 'utf-8');
   update(path, () => ({ savedVersion: version, diskText: text }));
 }
 

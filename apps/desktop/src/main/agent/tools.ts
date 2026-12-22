@@ -9,7 +9,7 @@ import { readRun } from '../runs';
 import { getSetting } from '../settings';
 import { commandInvocation, shellCommand } from '../shell';
 import { terminalEnv } from '../terminal';
-import { currentWorkspace, readTextFile, workspacePath } from '../workspace';
+import { currentWorkspace, readTextFile, workspacePath, writeTextFile } from '../workspace';
 import { replaceOnce, toolSchema } from './input';
 import type { Tool } from './types';
 
@@ -205,13 +205,13 @@ const editFile: Tool = {
   subject: 'path',
   async run(input) {
     const path = await resolvePath(input['path']);
-    const { text } = await readTextFile(path);
+    const { text, encoding } = await readTextFile(path);
     // Files may use CRLF; the model sees and writes LF.
     const crlf = text.includes('\r\n');
     const normal = crlf ? text.replaceAll('\r\n', '\n') : text;
     let next = replaceOnce(normal, String(input['old_text']), String(input['new_text']));
     if (crlf) next = next.replaceAll('\n', '\r\n');
-    await writeFile(path, next, 'utf8');
+    await writeTextFile(path, next, encoding);
     return `Edited ${display(path)}.`;
   },
 };

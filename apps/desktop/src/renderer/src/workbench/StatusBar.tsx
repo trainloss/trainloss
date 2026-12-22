@@ -3,7 +3,7 @@ import { executeCommand } from '../commands/registry';
 import { useGit } from '../state/git';
 import { useLayout } from '../state/layout';
 import { useEngine } from '../state/engine';
-import { useStatus } from '../state/status';
+import { ENCODING_NAMES, useStatus } from '../state/status';
 import styles from './StatusBar.module.css';
 import { tip } from '../ui/Tooltip';
 
@@ -100,6 +100,7 @@ function GitItem() {
 
 export function StatusBar() {
   const language = useStatus((state) => state.language);
+  const encoding = useStatus((state) => state.encoding);
   return (
     <footer className={styles.bar} aria-label="Status">
       <div className={styles.group}>
@@ -108,6 +109,9 @@ export function StatusBar() {
       </div>
       <div className={styles.group}>
         <CursorPosition />
+        {encoding && encoding !== 'utf-8' ? (
+          <span className={styles.item}>{ENCODING_NAMES[encoding]}</span>
+        ) : null}
         {language ? <span className={styles.item}>{language}</span> : null}
       </div>
     </footer>
