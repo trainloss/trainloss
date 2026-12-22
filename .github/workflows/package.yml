@@ -1,6 +1,6 @@
-# Builds the installers on each operating system. A version tag (v0.1.0) also gathers the
-# Windows and Linux installers into a draft release, which a maintainer reviews and
-# publishes on GitHub.
+# Builds the installers on each operating system and signs the Linux app and the checksums
+# with the TrainLoss release key. A version tag (v0.1.0) also gathers the Windows and Linux
+# installers into a draft release, which a maintainer reviews and publishes on GitHub.
 name: Package
 
 on:
@@ -20,7 +20,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     env:
-      # The builds are not code-signed.
+      # The Windows and macOS builds are not code-signed.
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
     steps:
       - uses: actions/checkout@v7
@@ -46,10 +46,58 @@ jobs:
             apps/desktop/release/*.dmg
             apps/desktop/release/*.AppImage
 
+  sign:
+    name: Sign the Linux app and the checksums
+    needs: package
+    # Runs without the macOS build too, which is not released and may get no machine. Forks do
+    # not have the signing key, so they stop after the installers.
+    if: ${{ !cancelled() && github.repository == 'trainloss/trainloss' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: trainloss-*
+          path: artifacts
+          merge-multiple: true
+      # TrainLoss supports Windows and Linux; the macOS build only checks that it packages.
+      - name: Write checksums
+        working-directory: artifacts
+        run: sha256sum *.exe *.AppImage > SHA256SUMS.txt
+      - name: Sign
+        working-directory: artifacts
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -z "$RELEASE_SIGNING_KEY" ]; then
+            echo "::error::The RELEASE_SIGNING_KEY secret is not set"
+            exit 1
+          fi
+          export GNUPGHOME="$(mktemp -d)"
+          gpg --batch --quiet --import <<< "$RELEASE_SIGNING_KEY"
+          for file in *.AppImage SHA256SUMS.txt; do
+            gpg --batch --armor --detach-sign "$file"
+          done
+      - name: Check the signatures with the published key
+        working-directory: artifacts
+        run: |
+          export GNUPGHOME="$(mktemp -d)"
+          gpg --batch --quiet --import ../apps/website/public/release-key.asc
+          for signature in *.asc; do
+            gpg --batch --verify "$signature" "${signature%.asc}"
+          done
+      - uses: actions/upload-artifact@v7
+        with:
+          name: trainloss-signatures
+          if-no-files-found: error
+          path: |
+            artifacts/SHA256SUMS.txt
+            artifacts/*.asc
+
   release:
     name: Draft the release
-    needs: package
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: sign
+    if: ${{ !cancelled() && needs.sign.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -67,14 +115,10 @@ jobs:
           pattern: trainloss-*
           path: artifacts
           merge-multiple: true
-      # TrainLoss supports Windows and Linux; the macOS build only checks that it packages.
-      - name: Write checksums
-        working-directory: artifacts
-        run: sha256sum *.exe *.AppImage > SHA256SUMS.txt
       - name: Create the draft release
         working-directory: artifacts
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files=(*.exe *.AppImage SHA256SUMS.txt)
+          files=(*.exe *.AppImage *.asc SHA256SUMS.txt)
           gh release create "$GITHUB_REF_NAME" "${files[@]}" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --generate-notes --title "TrainLoss ${GITHUB_REF_NAME#v}"
