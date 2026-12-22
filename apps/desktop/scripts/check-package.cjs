@@ -8,9 +8,10 @@
 //   node scripts/check-package.cjs [--app <executable>] [--require-webgl]
 //     [--screenshot <file.png>]
 //
-// Without --app it starts the unpacked build that `pnpm dist` leaves in release/ for this
-// operating system. The engine check needs Python 3.10 or later on PATH. --screenshot saves
-// the window with the 3D view open. The script exits with code 1 if a check fails.
+// Without --app it starts what `pnpm dist` leaves in release/ for this operating system: the
+// AppImage on Linux, as a user would, and the unpacked build elsewhere. The engine check
+// needs Python 3.10 or later on PATH. --screenshot saves the window with the 3D view open.
+// The script exits with code 1 if a check fails.
 
 const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
@@ -31,8 +32,19 @@ function readArgs(argv) {
   return args;
 }
 
-/** The unpacked executable that electron-builder writes for this operating system. */
+/** The newest AppImage in release/, if there is one. */
+function newestAppImage() {
+  if (!fs.existsSync(RELEASE)) return null;
+  const images = fs.readdirSync(RELEASE).filter((name) => name.endsWith('.AppImage'));
+  const age = (name) => fs.statSync(path.join(RELEASE, name)).mtimeMs;
+  const newest = images.sort((a, b) => age(b) - age(a))[0];
+  return newest ? path.join(RELEASE, newest) : null;
+}
+
+/** What electron-builder writes for this operating system. */
 function defaultApp() {
+  const appImage = process.platform === 'linux' ? newestAppImage() : null;
+  if (appImage) return appImage;
   const candidates = {
     win32: [path.join(RELEASE, 'win-unpacked', 'TrainLoss.exe')],
     darwin: ['mac-arm64', 'mac', 'mac-universal'].map((folder) =>
@@ -287,17 +299,26 @@ async function main() {
   }
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'trainloss-check-'));
   const port = await freePort();
-  // Unpacked Linux builds have no setuid sandbox helper, and CI runners often block the
-  // namespace sandbox.
-  const extra = process.platform === 'linux' ? ['--no-sandbox'] : [];
+  // An unpacked Linux build has no setuid sandbox helper, and CI runners often block the
+  // namespace sandbox. An AppImage finds out by itself whether the sandbox can run.
+  const unpacked = process.platform === 'linux' && !app.endsWith('.AppImage');
+  const extra = unpacked ? ['--no-sandbox'] : [];
   const child = spawn(
     app,
     [...extra, `--user-data-dir=${userData}`, `--remote-debugging-port=${port}`],
     {
-      stdio: 'ignore',
+      stdio: ['ignore', 'ignore', 'pipe'],
       detached: process.platform !== 'win32',
     },
   );
+  // Shown when a check fails, as when a library is missing and no window opens.
+  let printed = '';
+  child.stderr.setEncoding('utf8').on('data', (text) => {
+    printed = (printed + text).slice(-4000);
+  });
+  child.once('error', (error) => {
+    printed += error.message;
+  });
   const stop = () => {
     try {
       if (process.platform === 'win32') {
@@ -361,6 +382,7 @@ async function main() {
     await wait(1000);
     fs.rmSync(userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
   }
+  if (failed && printed.trim()) console.error(`\nThe app printed:\n${printed.trim()}`);
   process.exit(failed ? 1 : 0);
 }
 
