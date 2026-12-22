@@ -443,7 +443,6 @@ function NetworkPanel({
       </section>
 
       <NetworkExport
-        id={model.id}
         title={model.name}
         spec={spec}
         analysis={analysis}

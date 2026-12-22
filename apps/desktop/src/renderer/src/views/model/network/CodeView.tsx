@@ -91,7 +91,6 @@ interface ProjectAssets {
 }
 
 interface Props {
-  id: string;
   title: string;
   spec: NetworkSpec;
   analysis: NetworkAnalysis;
@@ -105,7 +104,6 @@ interface Props {
 
 /** The model as a Python project or a notebook, to train or test it outside the app. */
 export function NetworkExport({
-  id,
   title,
   spec,
   analysis,
@@ -238,7 +236,7 @@ export function NetworkExport({
     setWriting(true);
     try {
       const separator = workspace.root.includes('\\') ? '\\' : '/';
-      const base = projectFolderName(id);
+      const base = projectFolderName(title);
       let folderName = base;
       try {
         const existing = new Set(
