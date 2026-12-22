@@ -2,6 +2,7 @@ import type { GitDiffFile } from '@shared/git';
 import { openChange } from './actions';
 import { splitPath } from './diff';
 import styles from './Git.module.css';
+import { RowDir } from './RowDir';
 
 interface FolderBodyProps {
   root: string;
@@ -34,7 +35,7 @@ export function FolderBody({ root, path, folder }: FolderBodyProps) {
                 onClick={() => openChange(root, { path: file, code: '?' }, false)}
               >
                 <span className={styles.rowName}>{name}</span>
-                {dir ? <span className={styles.rowDir}>{dir}</span> : null}
+                {dir ? <RowDir dir={dir} /> : null}
               </button>
             </li>
           );

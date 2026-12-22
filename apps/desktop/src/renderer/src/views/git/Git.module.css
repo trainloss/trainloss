@@ -366,6 +366,7 @@
   font-size: var(--text-sm);
   text-overflow: ellipsis;
   white-space: nowrap;
+  /* A long path loses its start, not the folder the file is in. */
   direction: rtl;
   text-align: left;
 }

@@ -34,6 +34,7 @@ import { IconButton } from '../../ui/IconButton';
 import { SideView } from '../../ui/SideList';
 import { confirmDiscard, openChange, openCommit, openFile } from './actions';
 import { compactAge, splitPath } from './diff';
+import { RowDir } from './RowDir';
 import styles from './Git.module.css';
 import { tip } from '../../ui/Tooltip';
 
@@ -434,7 +435,7 @@ function ChangeRow({ root, change, bucket }: { root: string; change: GitChange; 
           {change.code === '?' ? 'N' : change.code}
         </span>
         <span className={styles.rowName}>{name}</span>
-        {dir ? <span className={styles.rowDir}>{dir}</span> : null}
+        {dir ? <RowDir dir={dir} /> : null}
       </button>
       <span className={styles.rowActions}>
         {change.code !== 'D' && !change.path.endsWith('/') ? (
