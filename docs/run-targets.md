@@ -46,7 +46,7 @@ Run on target, next to Run Python file in the editor tab bar, lists the project'
 
 ## Fetching runs
 
-Fetch runs from a target, in the Runs view, lists the targets that have a `fetch` command. Choosing one types that command into the active terminal. Refresh in the Runs view lists runs that the fetch added. A run that is already open reloads when its files change.
+Fetch runs from a target, in the Runs view, lists the targets that have a `fetch` command. Choosing one types that command into the active terminal. The Runs view lists the runs that the fetch adds. A run that is already open reloads when its files change.
 
 ## The starter target
 

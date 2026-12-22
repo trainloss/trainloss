@@ -11,7 +11,7 @@ A project is a folder on your computer. Open folder, in the Explorer, opens an e
 
 The Explorer lists the project's files. Notebooks open in the notebook editor, PDFs in the PDF viewer, and other files in the code editor. Run Python file, in the editor tab bar, runs the open file in the terminal.
 
-The PDF viewer shows page thumbnails down the side and draws pages as they scroll into view. Zoom with the buttons or Ctrl and the mouse wheel, fit the page width or the whole page, rotate the pages, or show the file in its folder. It reloads when the file changes on disk.
+The PDF viewer shows page thumbnails down the side and draws pages as they scroll into view. Zoom with the buttons or Ctrl and the mouse wheel, fit the page width or the whole page, rotate the pages, or show the file in its folder. Ctrl+F finds text on every page. The viewer reloads when the file changes on disk, and stays where it was.
 
 ## Set up Python
 
@@ -108,11 +108,11 @@ Blocks of attention and feed-forward layers are drawn as a transformer stack. Sh
 
 Other models open in the Architecture view only:
 
-- **Any other model with safetensors weights**, such as a ResNet or a vision transformer from the Hub, is drawn from its tensor names and shapes. Each repeated block becomes a column, and modules appear in the order their names suggest.
+- **Any other model with safetensors weights**, such as T5, a ResNet or a vision transformer from the Hub, is drawn from its tensor names and shapes. Each repeated block becomes a column, and modules appear in the order their names suggest.
 
 ## Track training runs
 
-The Runs view lists training logs in the project: `metrics.jsonl` files, `metrics.csv` files from Lightning and output folders of the Hugging Face Trainer. Opening a run charts every metric it logs, and the charts follow the files while training writes to them.
+The Runs view lists training logs in the project: `metrics.jsonl` files, `metrics.csv` files from Lightning and output folders of the Hugging Face Trainer. New runs are added as they start. Opening a run charts every metric it logs, and the charts follow the files while training writes to them. Where a metric is NaN or infinite, its line stops and the steps are marked in red.
 
 A `metrics.jsonl` file holds one JSON object per line. Numeric fields become charts, and the `step` field, when present, sets the x axis:
 
@@ -165,7 +165,7 @@ The entry is listed under Your models in the Models view and opens like the buil
 
 ## Use source control
 
-The Source control view in the activity bar shows the Git repository of the open folder, or creates one. It lists conflicts, staged changes and other changes, opens each as a diff, and stages, unstages or discards them. The commit box commits what is staged, or every change when nothing is staged, and can amend the last commit. TrainLoss never commits by itself.
+The Source control view in the activity bar shows the Git repository of the open folder, or creates one. It lists conflicts, staged changes and other changes, opens each as a diff, and stages, unstages or discards them. Discarding a change goes back to the staged version of the file when there is one. In a new folder, it leaves files that Git ignores, such as checkpoints, and repositories of their own. The commit box commits what is staged, or every change when nothing is staged, and can amend the last commit. TrainLoss never commits by itself.
 
 The history lists the branch's commits and marks the last one the remote branch has. A commit that is not pushed yet can be reworded or undone, which returns its changes staged, and several can be folded into one. The branch name in the bar switches or creates branches, and the buttons beside it fetch, pull and push.
 
