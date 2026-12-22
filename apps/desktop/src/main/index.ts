@@ -1,11 +1,12 @@
 import { join, resolve } from 'node:path';
-import { app, BrowserWindow } from 'electron';
+import { app, BrowserWindow, Menu } from 'electron';
 import { initAgent, stopAgent } from './agent';
 import { engine } from './engine/engine';
 import { stopAppToolServer } from './agent/app-server';
 import { initGit } from './git';
 import { registerIpc } from './ipc';
 import { loadLoginPath } from './login-path';
+import { menuTemplate } from './menu';
 import { handleAppScheme, registerAppScheme } from './protocol';
 import { applySecurityDefaults } from './security';
 import { initSettings } from './settings';
@@ -36,6 +37,10 @@ if (!app.requestSingleInstanceLock()) {
 
   void app.whenReady().then(async () => {
     if (process.platform === 'win32') app.setAppUserModelId('com.trainloss.desktop');
+    const dev = Boolean(process.env['ELECTRON_RENDERER_URL']);
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate(menuTemplate(process.platform === 'darwin', dev)),
+    );
     applySecurityDefaults();
     handleAppScheme(join(__dirname, '../renderer'));
     registerIpc();
