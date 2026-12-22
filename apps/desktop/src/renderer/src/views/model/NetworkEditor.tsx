@@ -1,10 +1,5 @@
-import {
-  moduleComponent,
-  networkFromTensors,
-  type NetworkAnalysis,
-  type NetworkComponent,
-} from '@trainloss/models';
-import { checkpointLayout, sequenceLayout, type NetworkTarget } from '@trainloss/viz';
+import { moduleComponent, networkFromTensors, type NetworkComponent } from '@trainloss/models';
+import { checkpointLayout, type NetworkTarget } from '@trainloss/viz';
 import { useMemo, useState } from 'react';
 import type { ModelInfo } from '@shared/models';
 import { count, formatBytes } from '../../lib/format';
@@ -13,13 +8,8 @@ import type { DetailRow } from './describe';
 import { Rows } from './InspectorParts';
 import styles from './ModelEditor.module.css';
 import { NetworkCanvas } from './NetworkCanvas';
-import {
-  layerCountRows,
-  moduleRows,
-  NETWORK_COMPONENT_LABELS,
-  networkLayerRows,
-  networkTargetName,
-} from './network-describe';
+import { moduleRows, NETWORK_COMPONENT_LABELS } from './network-describe';
+import { SidePanel } from './SidePanel';
 import { tip } from '../../ui/Tooltip';
 
 type Components = Partial<Record<NetworkComponent | 'other', number>>;
@@ -69,69 +59,6 @@ export function Parameters({ total, components }: { total: number; components: C
 }
 
 /**
- * A network drawn in 3D from its layer list, with the selected layer's details and the
- * facts about the model beside it.
- */
-export function NetworkStructure({
-  analysis,
-  facts,
-  note,
-  about,
-}: {
-  analysis: NetworkAnalysis;
-  /** Rows about the model, such as its input and output. */
-  facts: DetailRow[];
-  note: string | null;
-  /** Where the model came from, in rows. */
-  about: DetailRow[];
-}) {
-  const layout = useMemo(() => sequenceLayout(analysis), [analysis]);
-  const [selected, setSelected] = useState<NetworkTarget | null>(null);
-  const entry = selected ? analysis.layers[selected.layer] : undefined;
-
-  const architecture: DetailRow[] = [...facts, ...layerCountRows(analysis)];
-  if (analysis.connections) architecture.push(['Connections', count(analysis.connections)]);
-
-  return (
-    <div className={styles.editor}>
-      <NetworkCanvas
-        layout={layout}
-        selected={selected}
-        onSelect={setSelected}
-        nameOf={(target) => {
-          const item = analysis.layers[target.layer];
-          return item ? networkTargetName(item, target.part) : '';
-        }}
-      />
-      <aside className={styles.inspector} aria-label="Model details">
-        {entry && selected ? (
-          <section className={styles.section}>
-            <h3 className={styles.heading}>{entry.layer.name}</h3>
-            <Rows rows={networkLayerRows(entry, selected.part)} />
-            {entry.layer.note ? <p className={styles.note}>{entry.layer.note}</p> : null}
-          </section>
-        ) : null}
-
-        <Parameters total={analysis.total} components={analysis.components} />
-
-        <section className={styles.section}>
-          <h3 className={styles.heading}>Architecture</h3>
-          <Rows rows={architecture} />
-          {note ? <p className={styles.note}>{note}</p> : null}
-        </section>
-
-        {about.length ? (
-          <section className={styles.section}>
-            <h3 className={styles.heading}>Source</h3>
-            <Rows rows={about} />
-          </section>
-        ) : null}
-      </aside>
-    </div>
-  );
-}
-
-/**
  * A checkpoint whose architecture TrainLoss has no description for, drawn from the
  * names and shapes of its tensors.
  */
@@ -164,7 +91,7 @@ function CheckpointNetworkView({ info, reason }: { info: ModelInfo; reason: stri
         onSelect={setSelected}
         nameOf={(target) => network.modules[target.layer]?.path ?? ''}
       />
-      <aside className={styles.inspector} aria-label="Model details">
+      <SidePanel>
         {module ? (
           <section className={styles.section}>
             <h3 className={styles.heading} {...tip(module.path, { overflow: true })}>
@@ -217,7 +144,7 @@ function CheckpointNetworkView({ info, reason }: { info: ModelInfo; reason: stri
             ]}
           />
         </section>
-      </aside>
+      </SidePanel>
     </div>
   );
 }

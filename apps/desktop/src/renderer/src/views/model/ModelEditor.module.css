@@ -6,13 +6,7 @@
 
 .editor > :first-child {
   flex: 1;
-  min-width: 0;
-}
-
-.inspector {
-  overflow-y: auto;
-  border-left: 1px solid var(--line);
-  background: var(--bg-panel);
+  min-width: 280px;
 }
 
 .section {
