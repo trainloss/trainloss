@@ -102,7 +102,9 @@ Create notebook saves a notebook in `notebooks/` in the open folder, with the sa
 
 ### Models in your own code
 
-When a notebook or Python file defines a PyTorch model, a bar above the code names it. Select the name to open the model in the same view, under the layer names from your code. TrainLoss reads the layers from `__init__` and their order from `forward`, and the input shape from a `torch.randn` call, a dataset such as MNIST or CIFAR-10, or the first layer's sizes. It also recognizes torchvision models such as `resnet50()` and Hugging Face models loaded with `from_pretrained`. Layers it cannot read, such as attention modules, `Conv1d` and layers built in loops, are listed with a note.
+When a notebook or Python file defines a PyTorch model, a bar above the code names it. Select the name to open the model in the same view, under the layer names from your code. TrainLoss follows `__init__` and `forward` without running them, through loops and blocks made from your own classes. Sizes come from the code that makes the model, a configuration class or default arguments. The input shape comes from a `torch.randn` call, a dataset such as MNIST or CIFAR-10, or the sizes of the layers. TrainLoss also recognizes torchvision models such as `resnet50()` and Hugging Face models loaded with `from_pretrained`.
+
+Blocks of attention and feed-forward layers are drawn as a transformer stack. Shortcuts, side branches and layers such as `Conv1d` and `ConvTranspose2d` are not drawn. A note names what is left out, and compares the number of parameters in your code with the number drawn.
 
 Other models open in the Architecture view only:
 
