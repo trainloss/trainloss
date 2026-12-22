@@ -109,6 +109,22 @@ def test_rejects_files_outside_the_folder(model: dict[str, str]) -> None:
         weights.stats(model, [{"file": "../other.safetensors", "name": "x"}])
 
 
+def test_reads_files_linked_from_elsewhere(tmp_path: Path) -> None:
+    """A Hugging Face cache links each file of a snapshot to a blob stored elsewhere."""
+    blobs = tmp_path / "blobs"
+    snapshot = tmp_path / "snapshots" / "0123abcd"
+    blobs.mkdir()
+    snapshot.mkdir(parents=True)
+    write_safetensors(blobs / "9f8e7d", {"w": ("F32", np.ones((2, 2), dtype=np.float32))})
+    try:
+        (snapshot / "model.safetensors").symlink_to(blobs / "9f8e7d")
+    except OSError:
+        pytest.skip("This system cannot create symbolic links")
+    source = {"kind": "local", "path": str(snapshot)}
+    norms = weights.unit_norms(source, "model.safetensors", "w")
+    assert decode(norms["data"]) == pytest.approx([np.sqrt(2.0), np.sqrt(2.0)])
+
+
 def test_reports_unknown_tensors(model: dict[str, str]) -> None:
     with pytest.raises(EngineError, match="No tensor named missing"):
         weights.stats(model, [{"file": "model.safetensors", "name": "missing"}])

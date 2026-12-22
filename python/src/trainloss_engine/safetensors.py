@@ -119,10 +119,12 @@ class LocalSource(Source):
         self._lock = threading.Lock()
 
     def _path(self, file: str) -> Path:
-        path = (self.folder / file).resolve()
-        if path.parent != self.folder.resolve() or path.suffix != ".safetensors":
+        # The name is checked, not where it leads: a Hugging Face cache links each file of
+        # a snapshot to a blob stored elsewhere.
+        name = Path(file)
+        if name.name != file or name.suffix != ".safetensors":
             raise EngineError("Weight files must be safetensors files in the model folder")
-        return path
+        return self.folder / name
 
     def header(self, file: str) -> Header:
         with self._lock:
