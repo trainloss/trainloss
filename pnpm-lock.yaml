@@ -127,8 +127,8 @@ importers:
         specifier: ^18.4.0
         version: 18.4.0
       openai:
-        specifier: ^7.67.0
-        version: 7.67.0(undici@7.30.5)(zod@4.6.7)
+        specifier: ^7.79.0
+        version: 7.79.0(undici@7.30.5)(zod@4.6.7)
       pdfjs-dist:
         specifier: 6.2.108
         version: 6.2.108
@@ -2331,8 +2331,8 @@ packages:
   once@1.4.0:
     resolution: {integrity: sha512-lNaJgI+2Q5URQBkccEKHTQOPaXdUxnZZElQTZY0MFUAuaEqe1E+Nyvgdz/aIyNi6Z9MzO5dv1H8n58/GELp3+w==}
 
-  openai@7.67.0:
-    resolution: {integrity: sha512-N2zbnOG1Y7+MuGRwvBaehAyH3Lothtfr2YAig+SHuIBClzRmux13CS9h6JXplAAUzSvGQr2eKokLFXa9xCoo/A==}
+  openai@7.79.0:
+    resolution: {integrity: sha512-7xnV6rv/rJjkCcC2KfMWVWAbsDP3n0nWm3z7AtJuigaCYBevxvTtQt5l/G+PC18hbG5fUVl3G/tHActX2SFpFA==}
     engines: {node: '>=22.0.0'}
     peerDependencies:
       '@aws-sdk/credential-provider-node': '>=3.972.0 <4'
@@ -5082,7 +5082,7 @@ snapshots:
     dependencies:
       wrappy: 1.0.2
 
-  openai@7.67.0(undici@7.30.5)(zod@4.6.7):
+  openai@7.79.0(undici@7.30.5)(zod@4.6.7):
     optionalDependencies:
       undici: 7.30.5
       zod: 4.6.7
