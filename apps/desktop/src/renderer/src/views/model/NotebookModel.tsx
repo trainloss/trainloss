@@ -81,11 +81,11 @@ export function NotebookModelEditor({ source }: { source: string }) {
   if (disk?.error && !openCells) return <EmptyState message={disk.error} />;
   if (deferred === null) return <EmptyState message={`Reading ${basename(path)}`} />;
   if (!found || found.kind !== 'network')
-    return <EmptyState message={`${basename(path)} no longer defines ${className}`} />;
+    return <EmptyState message={`There is no model named ${className} in ${basename(path)}`} />;
   if (found.error || !model) {
     return (
       <EmptyState
-        message={`${className}’s layers do not fit together yet: ${found.error ?? 'no layers were read'}. ${found.notes.join(' ')}`}
+        message={[`TrainLoss cannot draw ${className} yet.`, found.error, ...found.notes].join(' ')}
       />
     );
   }

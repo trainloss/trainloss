@@ -62,15 +62,11 @@ export function ModelBanner({ path, code }: { path: string; code: string }) {
           key={`${model.kind}:${foundLabel(model)}`}
           type="button"
           className={styles.open}
-          {...tip(
-            model.kind === 'network' && model.error
-              ? `Its layers do not fit together yet: ${model.error}`
-              : null,
-          )}
+          {...tip(model.kind === 'network' ? model.error : null)}
           onClick={() => openFound(path, model)}
         >
           {foundLabel(model)}
-          {model.kind === 'network' && model.error ? ' (needs a look)' : ''}
+          {model.kind === 'network' && model.error ? ' (cannot be drawn yet)' : ''}
         </button>
       ))}
     </div>
