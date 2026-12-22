@@ -131,6 +131,19 @@ export function NetworkExport({
   const names = sampleProjectNames(title, edited);
   const reverseSource = demo.input.kind === 'sentences' && demo.input.reverseSource;
 
+  /** What the network reads and how much it answers, for the code that feeds it. */
+  const shapes = useMemo(() => {
+    const first = spec.layers[0];
+    const answer = analysis.layers[analysis.layers.length - 1]?.output ?? [];
+    return {
+      inputShape: first?.kind === 'input' ? first.shape.slice() : null,
+      vocabularies: spec.layers.flatMap((layer) =>
+        layer.kind === 'embedding' ? [layer.vocab] : [],
+      ),
+      outputs: answer[answer.length - 1] ?? 0,
+    };
+  }, [spec, analysis]);
+
   const openProject = () => {
     const saved = weightsToSave(weights, analysis.total);
     setAssets({
@@ -150,9 +163,6 @@ export function NetworkExport({
     (choices: ProjectChoices) => {
       const model = generated.model;
       if (!model || !assets) throw new Error('The model has no code yet');
-      const first = spec.layers[0];
-      const last = analysis.layers[analysis.layers.length - 1];
-      const shape = last?.output ?? [];
       return networkProject({
         title: projectTitle,
         folder: choices.folder,
@@ -160,11 +170,7 @@ export function NetworkExport({
         layout: choices.layout,
         readme: choices.readme,
         generated: model,
-        inputShape: first?.kind === 'input' ? first.shape.slice() : null,
-        vocabularies: spec.layers.flatMap((layer) =>
-          layer.kind === 'embedding' ? [layer.vocab] : [],
-        ),
-        outputs: shape[shape.length - 1] ?? 0,
+        ...shapes,
         output: outputKind(spec),
         training: demo.training,
         labels: demo.labels,
@@ -195,7 +201,7 @@ export function NetworkExport({
       generated.model,
       assets,
       spec,
-      analysis,
+      shapes,
       projectTitle,
       demo,
       reverseSource,
@@ -277,6 +283,7 @@ export function NetworkExport({
         labels: demo.labels,
         output: outputKind(spec),
         training: demo.training,
+        ...shapes,
         countNote: countNote(model),
       });
       const notebookPath = `${folder}${separator}${base}.ipynb`;

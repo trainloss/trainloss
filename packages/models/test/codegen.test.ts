@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { analyzeNetwork, NETWORK_LANDMARKS } from '../src';
 import { npyBytes, readSafetensors, safetensorsBytes } from '../src/codegen/files';
 import { ADAPT_SOURCE } from '../src/codegen/adapt-source';
-import { notebookJson } from '../src/codegen/notebook';
+import { notebookJson, type NotebookPlan } from '../src/codegen/notebook';
 import { className, generateModel } from '../src/codegen/pytorch';
 import { transformerCode, transformerNotebookJson } from '../src/codegen/transformers';
 import { networkParameters, pytorchParameterCount } from '../src/sim/parameters';
@@ -71,6 +71,9 @@ describe('generateModel', () => {
         labels: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
         output: 'distances',
         training: { kind: 'mnist', size: 32, padding: 6, low: -0.1, high: 1.175 },
+        inputShape: [1, 32, 32],
+        vocabularies: [],
+        outputs: 10,
         countNote: null,
       }),
     ) as { nbformat: number; cells: { cell_type: string; source: string[] }[] };
@@ -80,6 +83,39 @@ describe('generateModel', () => {
     expect(text).toContain('load_file("lenet-5.safetensors")');
     expect(text).toContain('C1 has 8 filters instead of 6');
     expect(text).toContain('F.cross_entropy(-out, labels)');
+  });
+
+  it('trains on stand-in examples when the reader has to bring the data', () => {
+    const train = (id: string, more: Partial<NotebookPlan>) => {
+      const model = NETWORK_LANDMARKS.find((entry) => entry.id === id)!;
+      const notebook = JSON.parse(
+        notebookJson({
+          title: model.name,
+          generated: generateModel(model.network, { title: model.name }),
+          changes: [],
+          ablations: [],
+          weightsFile: null,
+          allWeights: false,
+          inputFile: null,
+          tokens: null,
+          labels: null,
+          output: 'logits',
+          training: { kind: 'custom' },
+          inputShape: null,
+          vocabularies: [],
+          outputs: 26,
+          countNote: null,
+          ...more,
+        }),
+      ) as { cells: { source: string[] }[] };
+      return notebook.cells.map((cell) => cell.source.join('')).join('\n');
+    };
+    const letters = train('nettalk', { inputShape: [203] });
+    expect(letters).toContain('inputs = torch.randn(64, 203)\nlabels = torch.randint(26, (64,))');
+    expect(letters).not.toContain('the answer after the last word');
+    const words = train('seq2seq', { vocabularies: [160000] });
+    expect(words).toContain('inputs = torch.randint(160000, (64, 12))');
+    expect(words).toContain('the answer after the last word');
   });
 });
 

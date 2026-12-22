@@ -1264,6 +1264,9 @@ function notebook(plan: NetworkProjectPlan): string {
     labels: plan.labels ? [...plan.labels] : null,
     output: plan.output,
     training: plan.training,
+    inputShape: plan.inputShape,
+    vocabularies: plan.vocabularies,
+    outputs: plan.outputs,
     countNote: plan.countNote,
     note: [
       'This notebook sits in the project’s `notebooks/` folder and holds its own copy of the code, so it runs without installing the package.',

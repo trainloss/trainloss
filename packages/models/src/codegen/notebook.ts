@@ -41,6 +41,12 @@ export interface NotebookPlan {
   labels: string[] | null;
   output: OutputKind;
   training: TrainingData;
+  /** One example's shape, such as [1, 32, 32]; null for networks that read words. */
+  inputShape: readonly number[] | null;
+  /** The vocabulary of each embedding, in the order `forward` takes its sequences. */
+  vocabularies: readonly number[];
+  /** Numbers in the last layer's output for one example (or one word). */
+  outputs: number;
   /** Notes on the parameter count, such as PyTorch's second LSTM bias. */
   countNote: string | null;
   /** A paragraph for the end of the introduction, such as where the notebook sits. */
@@ -260,13 +266,29 @@ for epoch in range(10):
       ),
     ];
   }
+  const [vocabulary] = plan.vocabularies;
+  const random = vocabulary
+    ? `torch.randint(${vocabulary}, (64, 12))`
+    : `torch.randn(${[64, ...(plan.inputShape ?? [])].join(', ')})`;
   return [
     cell(
       'markdown',
-      '## Training\n\nReplace `train_loader` with a loader of (input, label) batches for this model.',
+      '## Training\n\nThe examples below are random numbers, so the loop runs and shows the shapes it needs but has nothing to learn. Replace `inputs` and `labels` with your own: each label is the index of the right output.',
     ),
-    cell('code', 'train_loader = []  # your (input, label) batches'),
-    cell('code', trainLoop(output, 'inputs, labels', `model(inputs)`, 'Adam', 'lr=1e-3', 5)),
+    cell(
+      'code',
+      `inputs = ${random}
+labels = torch.randint(${plan.outputs}, (64,))
+examples = torch.utils.data.TensorDataset(inputs, labels)
+train_loader = torch.utils.data.DataLoader(examples, batch_size=16, shuffle=True)`,
+    ),
+    cell(
+      'code',
+      trainLoop(output, 'inputs, labels', `model(inputs)`, 'Adam', 'lr=1e-3', 5, {
+        // A network that scores every word is read at the last one.
+        lastWord: vocabulary !== undefined,
+      }),
+    ),
   ];
 }
 
@@ -282,16 +304,19 @@ function trainLoop(
   optimizer: string,
   args: string,
   epochs: number,
+  { lastWord = false } = {},
 ): string {
   return `optimizer = torch.optim.${optimizer}(model.parameters(), ${args})
 for epoch in range(${epochs}):
     model.train()
     for ${unpack} in train_loader:
         out = ${call}
-${lossCode(output)
-  .split('\n')
-  .map((line) => `        ${line}`)
-  .join('\n')}
+${lastWord ? '        if out.dim() == 3:\n            out = out[:, -1]  # the answer after the last word\n' : ''}${lossCode(
+    output,
+  )
+    .split('\n')
+    .map((line) => `        ${line}`)
+    .join('\n')}
         optimizer.zero_grad()
         loss.backward()
         optimizer.step()
