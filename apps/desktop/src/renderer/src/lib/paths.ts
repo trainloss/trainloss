@@ -27,8 +27,20 @@ export function extension(path: string): string {
   return index <= 0 ? '' : name.slice(index + 1).toLowerCase();
 }
 
+/** Whether `path` is `dir` itself or something inside it. */
+export function isWithin(dir: string, path: string): boolean {
+  if (path === dir) return true;
+  const folder = dir.replace(/[\\/]+$/, '');
+  return path.startsWith(folder) && /[\\/]/.test(path.charAt(folder.length));
+}
+
+/** Where `path` is once `from`, a file or a folder, is renamed to `to`. */
+export function movedPath(path: string, from: string, to: string): string {
+  return isWithin(from, path) ? to + path.slice(from.length) : path;
+}
+
 export function relativeTo(root: string, path: string): string {
-  if (!path.startsWith(root)) return path;
+  if (!isWithin(root, path)) return path;
   return path.slice(root.length).replace(/^[\\/]/, '');
 }
 

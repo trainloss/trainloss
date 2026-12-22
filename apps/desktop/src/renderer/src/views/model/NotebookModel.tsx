@@ -1,9 +1,10 @@
 import { findModels, notebookCode } from '@trainloss/models';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { parseNotebookModelSource } from '@shared/models';
 import { errorMessage, invoke } from '../../lib/bridge';
 import { EmptyState } from '../../ui/EmptyState';
 import { useNotebooks } from '../notebook/store';
-import { cellsCode, parseNotebookModelSource } from './ModelBanner';
+import { cellsCode } from './ModelBanner';
 import { NetworkWorkbench, type WorkbenchModel } from './network/NetworkWorkbench';
 
 function basename(path: string): string {

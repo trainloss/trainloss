@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { errorMessage, invoke, subscribe } from '../../lib/bridge';
-import { dirname } from '../../lib/paths';
+import { dirname, movedPath } from '../../lib/paths';
 import { confirmOverwrite } from '../../editor/documents';
 import { editorId, useEditors } from '../../state/editors';
 import { callEngine, missingPackagesOf, useEngine } from '../../state/engine';
@@ -58,16 +58,42 @@ export function isNotebookPath(path: string): boolean {
   return path.toLowerCase().endsWith('.ipynb');
 }
 
+/** Where notebooks renamed while open went, so work under way on the old path still lands. */
+const renamed = new Map<string, string>();
+
+function livePath(path: string): string {
+  let live = path;
+  for (let next = renamed.get(live); next !== undefined; next = renamed.get(live)) live = next;
+  return live;
+}
+
 function current(path: string): OpenNotebook | undefined {
-  return useNotebooks.getState().open[path];
+  return useNotebooks.getState().open[livePath(path)];
 }
 
 function update(path: string, change: (notebook: OpenNotebook) => Partial<OpenNotebook>): void {
+  const live = livePath(path);
   useNotebooks.setState((state) => {
-    const existing = state.open[path];
+    const existing = state.open[live];
     if (!existing) return state;
-    return { open: { ...state.open, [path]: { ...existing, ...change(existing) } } };
+    return { open: { ...state.open, [live]: { ...existing, ...change(existing) } } };
   });
+}
+
+/** Keeps open notebooks, with their unsaved cells and kernels, when they are renamed. */
+export function moveNotebooks(from: string, to: string): void {
+  const move = <T>(entries: Record<string, T>) =>
+    Object.fromEntries(
+      Object.entries(entries).map(([path, value]) => [movedPath(path, from, to), value]),
+    );
+  for (const path of Object.keys(useNotebooks.getState().open)) {
+    const moved = movedPath(path, from, to);
+    if (moved === path) continue;
+    // A path a notebook lives at leads nowhere else, so a chain of renames always ends.
+    renamed.delete(moved);
+    renamed.set(path, moved);
+  }
+  useNotebooks.setState((state) => ({ open: move(state.open), errors: move(state.errors) }));
 }
 
 /** Replaces cells, counting the change towards the dirty state. */
@@ -86,7 +112,9 @@ function changeCell(path: string, key: string, change: (cell: Cell) => Cell): vo
 }
 
 export function loadNotebook(path: string): Promise<void> {
-  if (current(path)) return Promise.resolve();
+  if (useNotebooks.getState().open[path]) return Promise.resolve();
+  // A new file where a renamed notebook used to be is a notebook of its own.
+  renamed.delete(path);
   let pending = loading.get(path);
   if (!pending) {
     pending = invoke('fs:read', path)

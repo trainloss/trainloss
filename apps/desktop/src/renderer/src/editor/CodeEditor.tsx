@@ -34,17 +34,34 @@ import { setting, useSettings } from '../state/settings';
 import { useStatus } from '../state/status';
 import { EmptyState } from '../ui/EmptyState';
 import styles from './CodeEditor.module.css';
-import { attachView, detachView, getDocument, isDirty, markSaved, storeState } from './documents';
-import { languageFor } from './languages';
+import {
+  attachView,
+  detachView,
+  getDocument,
+  isDirty,
+  openDocument,
+  storeState,
+} from './documents';
+import { languageFor, type LanguageInfo } from './languages';
 import { editorHighlighting, editorTheme } from './theme';
 
 const wrapping = new Compartment();
+const languageOf = new Compartment();
 
 function wrapExtension(enabled: boolean): Extension {
   return enabled ? EditorView.lineWrapping : [];
 }
 
-function baseExtensions(indent: string): Extension[] {
+/** What depends on the file's type: how it is colored and how far Tab indents. */
+async function languageExtensions(language: LanguageInfo): Promise<Extension> {
+  return [
+    indentUnit.of(language.indent),
+    EditorState.tabSize.of(language.indent.length),
+    language.load ? await language.load() : [],
+  ];
+}
+
+function baseExtensions(language: Extension): Extension[] {
   return [
     wrapping.of(wrapExtension(setting('editor.wordWrap'))),
     lineNumbers(),
@@ -56,8 +73,7 @@ function baseExtensions(indent: string): Extension[] {
     dropCursor(),
     EditorState.allowMultipleSelections.of(true),
     indentOnInput(),
-    indentUnit.of(indent),
-    EditorState.tabSize.of(indent.length),
+    languageOf.of(language),
     editorHighlighting,
     bracketMatching(),
     closeBrackets(),
@@ -108,17 +124,25 @@ export function CodeEditor({ path }: { path: string }) {
     let textTimer: ReturnType<typeof setTimeout> | null = null;
 
     const mount = async () => {
-      let state = getDocument(path)?.state ?? null;
-      if (!state) {
-        const file = await invoke('fs:read', path);
-        const languageSupport = language.load ? await language.load() : [];
+      const open = getDocument(path);
+      let state: EditorState;
+      if (!open) {
+        const [file, extensions] = await Promise.all([
+          invoke('fs:read', path),
+          languageExtensions(language),
+        ]);
         // The tab may have closed or changed while the file was being read.
         if (cancelled) return;
-        state = EditorState.create({
-          doc: file.text,
-          extensions: [baseExtensions(language.indent), languageSupport],
-        });
-        markSaved(path, state.doc, file.mtimeMs, file.text);
+        state = EditorState.create({ doc: file.text, extensions: baseExtensions(extensions) });
+        openDocument(path, state, file, language.name);
+      } else if (open.language === language.name) {
+        state = open.state;
+      } else {
+        // Renamed to another kind of file since it was opened.
+        const extensions = await languageExtensions(language);
+        if (cancelled) return;
+        state = open.state.update({ effects: languageOf.reconfigure(extensions) }).state;
+        open.language = language.name;
         storeState(path, state);
       }
 

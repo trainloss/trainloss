@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
 import { MENU_SEPARATOR, type DirEntry, type MenuItemSpec } from '@shared/ipc';
+import { renameEntry } from '../../editor/actions';
 import { invoke } from '../../lib/bridge';
 import { basename, dirname, isValidName, joinPath } from '../../lib/paths';
 import { useEditors } from '../../state/editors';
@@ -57,8 +58,7 @@ function NameInput({ edit, onDone }: { edit: Edit; onDone(): void }) {
         if (edit.kind === 'file') useEditors.getState().open({ kind: 'file', path });
       } else {
         const path = joinPath(dirname(edit.target.path), name);
-        await invoke('fs:rename', edit.target.path, path);
-        useEditors.getState().rename(edit.target.path, path);
+        await renameEntry(edit.target.path, path);
       }
     } catch (error) {
       notifyError(error);

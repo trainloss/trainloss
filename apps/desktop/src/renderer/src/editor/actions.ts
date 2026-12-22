@@ -1,9 +1,11 @@
 import { UNSAVED_ANSWER, unsavedQuestion } from '@shared/unsaved';
 import { invoke } from '../lib/bridge';
-import { useEditors, type EditorTab } from '../state/editors';
+import { movedModelSource, useEditors, type EditorTab } from '../state/editors';
+import { useModelEdits } from '../state/model-edits';
 import { notifyError } from '../state/notifications';
-import { isNotebookPath, saveNotebook } from '../views/notebook/store';
-import { saveDocument } from './documents';
+import { useTree } from '../state/tree';
+import { isNotebookPath, moveNotebooks, saveNotebook } from '../views/notebook/store';
+import { moveDocuments, saveDocument } from './documents';
 
 export function saveFile(path: string): Promise<void> {
   return isNotebookPath(path) ? saveNotebook(path) : saveDocument(path);
@@ -62,6 +64,17 @@ export async function mayClose(tabs: readonly EditorTab[]): Promise<boolean> {
   const answer = await invoke('dialog:message', unsavedQuestion(unsaved.map((tab) => tab.title)));
   if (answer === UNSAVED_ANSWER.discard) return true;
   return answer === UNSAVED_ANSWER.save && saveTabs(unsaved);
+}
+
+/** Renames a file or folder. What is open from it stays open, with its unsaved changes. */
+export async function renameEntry(from: string, to: string): Promise<void> {
+  await invoke('fs:rename', from, to);
+  // The text moves before the tabs: text whose tab is gone is dropped.
+  moveDocuments(from, to);
+  moveNotebooks(from, to);
+  useModelEdits.getState().move((source) => movedModelSource(source, from, to));
+  useEditors.getState().rename(from, to);
+  useTree.getState().rename(from, to);
 }
 
 /** Closes a tab, asking whether to save first when it has unsaved changes. */

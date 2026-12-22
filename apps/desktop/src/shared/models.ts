@@ -48,6 +48,23 @@ export function cacheFolderRepo(name: string): string | null {
   return name.slice('models--'.length).split('--').join('/');
 }
 
+const CODE_PREFIX = 'notebook:';
+
+/** A model class defined in a notebook or Python file, as `notebook:<path>#<class>`. */
+export function notebookModelSource(path: string, className: string): string {
+  return `${CODE_PREFIX}${path}#${className}`;
+}
+
+export function parseNotebookModelSource(
+  source: string,
+): { path: string; className: string } | null {
+  if (!source.startsWith(CODE_PREFIX)) return null;
+  const rest = source.slice(CODE_PREFIX.length);
+  const hash = rest.lastIndexOf('#');
+  if (hash < 0) return null;
+  return { path: rest.slice(0, hash), className: rest.slice(hash + 1) };
+}
+
 /** Prefix of the built-in networks drawn from their papers, which have no files. */
 const BUILTIN_PREFIX = 'builtin:';
 

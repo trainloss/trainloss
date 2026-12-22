@@ -1,28 +1,11 @@
 import { findModels, networkSource, NETWORK_LANDMARKS, type FoundModel } from '@trainloss/models';
 import { Boxes } from 'lucide-react';
 import { useDeferredValue, useMemo } from 'react';
-import { hubSource } from '@shared/models';
+import { hubSource, notebookModelSource } from '@shared/models';
 import { useEditors } from '../../state/editors';
 import type { Cell } from '../notebook/nbformat';
 import styles from './NotebookModel.module.css';
 import { tip } from '../../ui/Tooltip';
-
-/** Models defined in a notebook or Python file open under `notebook:<path>#<class>`. */
-export const NOTEBOOK_MODEL_PREFIX = 'notebook:';
-
-export function notebookModelSource(path: string, className: string): string {
-  return `${NOTEBOOK_MODEL_PREFIX}${path}#${className}`;
-}
-
-export function parseNotebookModelSource(
-  source: string,
-): { path: string; className: string } | null {
-  if (!source.startsWith(NOTEBOOK_MODEL_PREFIX)) return null;
-  const rest = source.slice(NOTEBOOK_MODEL_PREFIX.length);
-  const hash = rest.lastIndexOf('#');
-  if (hash < 0) return null;
-  return { path: rest.slice(0, hash), className: rest.slice(hash + 1) };
-}
 
 /** The code of a notebook's code cells, without IPython magics and shell lines. */
 export function cellsCode(cells: readonly Cell[]): string {

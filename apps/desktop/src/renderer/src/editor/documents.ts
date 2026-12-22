@@ -1,7 +1,8 @@
 import type { EditorState, Text } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
+import type { FileContent } from '@shared/ipc';
 import { invoke, subscribe } from '../lib/bridge';
-import { basename } from '../lib/paths';
+import { basename, movedPath } from '../lib/paths';
 import { editorId, useEditors } from '../state/editors';
 import {
   type LineEnding,
@@ -16,11 +17,13 @@ import {
  * history and cursor even though the editor view itself is unmounted.
  */
 interface OpenDocument {
-  state: EditorState | null;
+  state: EditorState;
   /** The text as it was last loaded from or written to disk. */
-  saved: Text | null;
+  saved: Text;
   mtimeMs: number;
   ending: LineEnding;
+  /** The language the state was made for; a rename can change it. */
+  language: string;
 }
 
 const documents = new Map<string, OpenDocument>();
@@ -39,13 +42,37 @@ export function storeState(path: string, state: EditorState): void {
   if (document) document.state = state;
 }
 
+/** Starts keeping a file that was just read, with the editor state made for it. */
+export function openDocument(
+  path: string,
+  state: EditorState,
+  file: Pick<FileContent, 'text' | 'mtimeMs'>,
+  language: string,
+): void {
+  documents.set(path, {
+    state,
+    saved: state.doc,
+    mtimeMs: file.mtimeMs,
+    ending: lineEnding(file.text),
+    language,
+  });
+}
+
 /** Records the text on disk. `diskText` is the file as read, to keep its line ending. */
-export function markSaved(path: string, saved: Text, mtimeMs: number, diskText?: string): void {
-  const document = documents.get(path) ?? { state: null, saved: null, mtimeMs: 0, ending: '\n' };
+function markSaved(document: OpenDocument, saved: Text, mtimeMs: number, diskText?: string): void {
   document.saved = saved;
   document.mtimeMs = mtimeMs;
   if (diskText !== undefined) document.ending = lineEnding(diskText);
-  documents.set(path, document);
+}
+
+/** Keeps open files, with their unsaved text and undo history, when they are renamed. */
+export function moveDocuments(from: string, to: string): void {
+  for (const [path, document] of [...documents]) {
+    const moved = movedPath(path, from, to);
+    if (moved === path) continue;
+    documents.delete(path);
+    documents.set(moved, document);
+  }
 }
 
 export function attachView(path: string, view: EditorView): void {
@@ -58,8 +85,7 @@ export function detachView(path: string, view: EditorView): void {
 
 export function isDirty(path: string): boolean {
   const document = documents.get(path);
-  if (!document?.state || !document.saved) return false;
-  return !document.state.doc.eq(document.saved);
+  return document ? !document.state.doc.eq(document.saved) : false;
 }
 
 /** True when the file on disk changed since it was loaded and differs from the editor. */
@@ -68,7 +94,7 @@ async function changedOnDisk(path: string, document: OpenDocument): Promise<bool
     const file = await invoke('fs:read', path);
     return (
       file.mtimeMs !== document.mtimeMs &&
-      normalizeLineEndings(file.text) !== document.saved?.toString()
+      normalizeLineEndings(file.text) !== document.saved.toString()
     );
   } catch {
     // A file that was deleted or cannot be read is written again.
@@ -90,7 +116,7 @@ export async function confirmOverwrite(path: string): Promise<boolean> {
 
 export async function saveDocument(path: string): Promise<void> {
   const document = documents.get(path);
-  if (!document?.state) return;
+  if (!document) return;
   if ((await changedOnDisk(path, document)) && !(await confirmOverwrite(path))) return;
   const text = document.state.doc;
   const { mtimeMs } = await invoke(
@@ -98,12 +124,8 @@ export async function saveDocument(path: string): Promise<void> {
     path,
     withLineEnding(text.toString(), document.ending),
   );
-  markSaved(path, text, mtimeMs);
+  markSaved(document, text, mtimeMs);
   useEditors.getState().setDirty(editorId({ kind: 'file', path }), isDirty(path));
-}
-
-export function forgetDocument(path: string): void {
-  documents.delete(path);
 }
 
 /**
@@ -112,7 +134,7 @@ export function forgetDocument(path: string): void {
  */
 async function reloadFromDisk(path: string): Promise<void> {
   const document = documents.get(path);
-  if (!document?.saved) return;
+  if (!document) return;
   let file;
   try {
     file = await invoke('fs:read', path);
@@ -127,13 +149,12 @@ async function reloadFromDisk(path: string): Promise<void> {
   if (isDirty(path)) return;
   const view = views.get(path);
   const state = view?.state ?? document.state;
-  if (!state) return;
   const change = minimalChange(state.doc.toString(), text);
   if (change) {
     if (view) view.dispatch({ changes: change });
     else document.state = state.update({ changes: change }).state;
   }
-  markSaved(path, (view?.state ?? document.state!).doc, file.mtimeMs, file.text);
+  markSaved(document, (view?.state ?? document.state).doc, file.mtimeMs, file.text);
   useEditors.getState().setDirty(editorId({ kind: 'file', path }), false);
 }
 

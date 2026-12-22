@@ -1,7 +1,8 @@
 import { networkLandmarkFor } from '@trainloss/models';
 import { create } from 'zustand';
-import { cacheFolderRepo } from '@shared/models';
+import { cacheFolderRepo, notebookModelSource, parseNotebookModelSource } from '@shared/models';
 import { runName } from '@shared/runs';
+import { basename, movedPath } from '../lib/paths';
 import { documentedDataset } from '../views/dataset/composition';
 import { customModelFor } from './custom-models';
 
@@ -39,19 +40,13 @@ export function editorId(input: EditorInput): string {
   }
 }
 
-function basename(path: string): string {
-  const parts = path.split(/[\\/]/);
-  return parts[parts.length - 1] || path;
-}
-
 export function editorTitle(input: EditorInput): string {
   switch (input.kind) {
     case 'file':
       return basename(input.path);
     case 'model': {
-      // Models from notebooks are named by their class: notebook:<path>#<class>.
-      if (input.source.startsWith('notebook:'))
-        return input.source.slice(input.source.lastIndexOf('#') + 1);
+      const code = parseNotebookModelSource(input.source);
+      if (code) return code.className;
       return (
         networkLandmarkFor(input.source)?.name ??
         customModelFor(input.source)?.name ??
@@ -72,6 +67,29 @@ export function editorTitle(input: EditorInput): string {
   }
 }
 
+/** A model's source once a file or folder it is read from was renamed. */
+export function movedModelSource(source: string, from: string, to: string): string {
+  const code = parseNotebookModelSource(source);
+  return code
+    ? notebookModelSource(movedPath(code.path, from, to), code.className)
+    : movedPath(source, from, to);
+}
+
+/** What a tab shows once `from`, a file or a folder, was renamed to `to`. */
+function movedInput(input: EditorInput, from: string, to: string): EditorInput {
+  switch (input.kind) {
+    case 'file':
+      return { ...input, path: movedPath(input.path, from, to) };
+    case 'model':
+      return { ...input, source: movedModelSource(input.source, from, to) };
+    case 'dataset':
+    case 'run':
+      return { ...input, source: movedPath(input.source, from, to) };
+    default:
+      return input;
+  }
+}
+
 interface EditorsState {
   tabs: EditorTab[];
   activeId: string | null;
@@ -80,7 +98,8 @@ interface EditorsState {
   close(id: string): void;
   closeOthers(id: string): void;
   setDirty(id: string, dirty: boolean): void;
-  rename(oldPath: string, newPath: string): void;
+  /** Follows a renamed file or folder in every tab that shows something from it. */
+  rename(from: string, to: string): void;
 }
 
 export const useEditors = create<EditorsState>()((set, get) => ({
@@ -116,21 +135,25 @@ export const useEditors = create<EditorsState>()((set, get) => ({
   },
 
   setDirty(id, dirty) {
+    // Whoever follows the tabs hears only of real changes. A notebook on its way to a new
+    // path has no tab there yet, and must not look closed.
+    const tab = get().tabs.find((candidate) => candidate.id === id);
+    if (!tab || tab.dirty === dirty) return;
     set((state) => ({
-      tabs: state.tabs.map((tab) =>
-        tab.id === id && tab.dirty !== dirty ? { ...tab, dirty } : tab,
-      ),
+      tabs: state.tabs.map((entry) => (entry.id === id ? { ...entry, dirty } : entry)),
     }));
   },
 
-  rename(oldPath, newPath) {
+  rename(from, to) {
     set((state) => {
+      let { activeId } = state;
       const tabs = state.tabs.map((tab) => {
-        if (tab.input.kind !== 'file' || tab.input.path !== oldPath) return tab;
-        const input: EditorInput = { kind: 'file', path: newPath };
-        return { ...tab, input, id: editorId(input), title: editorTitle(input) };
+        const input = movedInput(tab.input, from, to);
+        const id = editorId(input);
+        if (id === tab.id) return tab;
+        if (activeId === tab.id) activeId = id;
+        return { ...tab, input, id, title: editorTitle(input) };
       });
-      const activeId = state.activeId === `file:${oldPath}` ? `file:${newPath}` : state.activeId;
       return { tabs, activeId };
     });
   },

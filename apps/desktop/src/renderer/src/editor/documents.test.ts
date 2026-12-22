@@ -1,7 +1,14 @@
 import { EditorState } from '@codemirror/state';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useEditors } from '../state/editors';
-import { getDocument, initDocuments, isDirty, markSaved, storeState } from './documents';
+import {
+  getDocument,
+  initDocuments,
+  isDirty,
+  moveDocuments,
+  openDocument,
+  storeState,
+} from './documents';
 
 vi.mock('../lib/bridge', () => ({
   invoke: vi.fn(),
@@ -13,10 +20,10 @@ vi.mock('../lib/bridge', () => ({
 function openAndType(path: string, saved: string, edit: string): EditorState {
   useEditors.getState().open({ kind: 'file', path });
   const loaded = EditorState.create({ doc: saved });
-  markSaved(path, loaded.doc, 1, saved);
-  storeState(path, loaded);
+  openDocument(path, loaded, { text: saved, mtimeMs: 1 }, 'Plain text');
   const typed = loaded.update({ changes: { from: 0, insert: edit } }).state;
   storeState(path, typed);
+  useEditors.getState().setDirty(`file:${path}`, isDirty(path));
   return typed;
 }
 
@@ -31,5 +38,21 @@ describe('open documents', () => {
     // The editor view unmounts after the tab is gone and hands over its last state.
     storeState('/work/a.py', typed);
     expect(getDocument('/work/a.py')).toBeUndefined();
+  });
+
+  it('keeps unsaved text when a file or its folder is renamed', () => {
+    openAndType('/work/old/a.py', 'x = 1\n', 'one ');
+    openAndType('/work/older.py', 'y = 2\n', 'two ');
+    moveDocuments('/work/old', '/work/new');
+    useEditors.getState().rename('/work/old', '/work/new');
+
+    expect(getDocument('/work/new/a.py')?.state.doc.toString()).toBe('one x = 1\n');
+    expect(isDirty('/work/new/a.py')).toBe(true);
+    expect(getDocument('/work/old/a.py')).toBeUndefined();
+    expect(getDocument('/work/older.py')?.state.doc.toString()).toBe('two y = 2\n');
+    expect(useEditors.getState().tabs.map((tab) => [tab.id, tab.title, tab.dirty])).toEqual([
+      ['file:/work/new/a.py', 'a.py', true],
+      ['file:/work/older.py', 'older.py', true],
+    ]);
   });
 });

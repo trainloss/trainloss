@@ -15,7 +15,12 @@ import {
 } from '@trainloss/models';
 import type { ElementTarget } from '@trainloss/viz';
 import { useEffect, useMemo, useState } from 'react';
-import { hubSource, parseModelSource, type ModelInfo } from '@shared/models';
+import {
+  hubSource,
+  parseModelSource,
+  parseNotebookModelSource,
+  type ModelInfo,
+} from '@shared/models';
 import { errorMessage, invoke } from '../../lib/bridge';
 import { useCustomModels } from '../../state/custom-models';
 import { onModeRequest } from '../../state/model-mode';
@@ -40,7 +45,6 @@ import { Rows } from './InspectorParts';
 import styles from './ModelEditor.module.css';
 import { NetworkWorkbench, type WorkbenchModel } from './network/NetworkWorkbench';
 import { NetworkEditor } from './NetworkEditor';
-import { NOTEBOOK_MODEL_PREFIX } from './ModelBanner';
 import { NotebookModelEditor } from './NotebookModel';
 import { PapersSection } from './PapersView';
 import { SidePanel } from './SidePanel';
@@ -350,7 +354,7 @@ function landmarkModel(source: string, landmark: NetworkLandmark): WorkbenchMode
 }
 
 export function ModelEditor({ source }: { source: string }) {
-  if (source.startsWith(NOTEBOOK_MODEL_PREFIX)) return <NotebookModelEditor source={source} />;
+  if (parseNotebookModelSource(source)) return <NotebookModelEditor source={source} />;
   if (customIdOf(source) !== null) return <CustomModelEditor source={source} />;
   return <BuiltInOrHubEditor source={source} />;
 }

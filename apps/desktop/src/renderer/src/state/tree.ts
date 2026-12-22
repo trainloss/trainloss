@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { DirEntry } from '@shared/ipc';
 import { invoke, subscribe } from '../lib/bridge';
+import { movedPath } from '../lib/paths';
 import { useWorkspace } from './workspace';
 
 export interface TreeRow {
@@ -18,6 +19,8 @@ interface TreeState {
   toggle(dir: string): void;
   expand(dir: string): Promise<void>;
   select(path: string | null): void;
+  /** Keeps a renamed folder open, and the selection on what was renamed. */
+  rename(from: string, to: string): void;
   reset(): void;
 }
 
@@ -60,6 +63,24 @@ export const useTree = create<TreeState>()((set, get) => ({
   },
 
   select: (path) => set({ selected: path }),
+
+  rename(from, to) {
+    const move = <T>(entries: Record<string, T>) =>
+      Object.fromEntries(
+        Object.entries(entries).map(([path, value]) => [movedPath(path, from, to), value]),
+      );
+    set((state) => ({
+      // The listings hold full paths, so the ones that moved are read again.
+      children: Object.fromEntries(
+        Object.entries(state.children).filter(([path]) => movedPath(path, from, to) === path),
+      ),
+      expanded: move(state.expanded),
+      selected: state.selected && movedPath(state.selected, from, to),
+    }));
+    for (const dir of Object.keys(get().expanded)) {
+      if (!get().children[dir]) void get().load(dir);
+    }
+  },
 
   reset: () => set({ children: {}, expanded: {}, selected: null }),
 }));

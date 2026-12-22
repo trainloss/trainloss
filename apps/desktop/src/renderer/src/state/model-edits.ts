@@ -22,6 +22,8 @@ interface ModelEditsState {
   bySource: Record<string, ModelEdits>;
   update(source: string, patch: Partial<ModelEdits>): void;
   reset(source: string): void;
+  /** Files edits under new sources, as when the file a model is read from is renamed. */
+  move(newSource: (source: string) => string): void;
 }
 
 /** Edits survive closing the model and restarting the app, until the reader resets them. */
@@ -39,6 +41,12 @@ export const useModelEdits = create<ModelEditsState>()(
           delete next[source];
           return { bySource: next };
         }),
+      move: (newSource) =>
+        set((state) => ({
+          bySource: Object.fromEntries(
+            Object.entries(state.bySource).map(([source, edits]) => [newSource(source), edits]),
+          ),
+        })),
     }),
     { name: 'trainloss.model-edits', version: 1 },
   ),
