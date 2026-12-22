@@ -4,6 +4,7 @@ import { net } from 'electron';
 import type { ModelFile, ModelInfo, ModelTensor } from '@shared/models';
 import { hubSource } from '@shared/models';
 import { readSecret } from '../secrets';
+import { hubProblem } from './hub-problem';
 import { huggingFaceCache } from './local';
 import { headerLength, parseHeader } from './safetensors';
 
@@ -20,15 +21,9 @@ async function hubFetch(path: string, range?: [number, number]): Promise<Respons
   if (token) headers['Authorization'] = `Bearer ${token}`;
   if (range) headers['Range'] = `bytes=${range[0]}-${range[1]}`;
   const response = await net.fetch(`${HUB}${path}`, { headers });
-  if (response.status === 401 || response.status === 403) {
-    throw new Error(
-      token
-        ? 'The Hugging Face token in Settings cannot access this repository'
-        : 'This repository needs a Hugging Face token, which you can add in Settings',
-    );
-  }
-  if (response.status === 404) throw new Error('Not found on the Hugging Face Hub');
-  if (!response.ok) throw new Error(`The Hugging Face Hub returned status ${response.status}`);
+  const code = response.headers.get('X-Error-Code');
+  const problem = hubProblem(response.status, code, Boolean(token));
+  if (problem) throw new Error(problem);
   return response;
 }
 
