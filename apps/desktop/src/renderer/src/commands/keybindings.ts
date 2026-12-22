@@ -47,6 +47,16 @@ export function matchesBinding(event: KeyboardEvent, binding: string): boolean {
   return event.code === `Key${parsed.key.toUpperCase()}` || event.code === `Digit${parsed.key}`;
 }
 
+/**
+ * Whether a shortcut belongs to the shell in the terminal, where Ctrl with a letter edits
+ * the command line: Ctrl+W deletes a word there, and must not close an editor. Ctrl+J still
+ * closes the panel. On macOS the app's shortcuts use Command, so none of them are in the way.
+ */
+export function belongsToShell(binding: string): boolean {
+  const { key, mod, ctrl, shift, alt } = parseBinding(binding);
+  return !isMac() && (mod || ctrl) && !shift && !alt && /^[a-z]$/.test(key) && key !== 'j';
+}
+
 const MAC_SYMBOLS: Record<string, string> = {
   mod: '⌘',
   ctrl: '⌃',

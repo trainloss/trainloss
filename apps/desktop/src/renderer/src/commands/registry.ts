@@ -1,5 +1,5 @@
 import { modalOpen } from '../ui/modal';
-import { matchesBinding } from './keybindings';
+import { belongsToShell, matchesBinding } from './keybindings';
 
 export interface Command {
   id: string;
@@ -49,8 +49,10 @@ export async function executeCommand(id: string): Promise<void> {
 /** Runs the first command whose keybinding matches. Returns true when one ran. */
 export function dispatchKeyboardEvent(event: KeyboardEvent): boolean {
   if (modalOpen()) return false;
+  const inTerminal = event.target instanceof Element && event.target.closest('.xterm') !== null;
   for (const command of commands.values()) {
     if (!command.keybinding || !matchesBinding(event, command.keybinding)) continue;
+    if (inTerminal && belongsToShell(command.keybinding)) continue;
     if (command.enabled?.() === false) continue;
     event.preventDefault();
     event.stopPropagation();
