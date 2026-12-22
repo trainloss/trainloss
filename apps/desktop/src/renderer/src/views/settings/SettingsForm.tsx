@@ -263,13 +263,15 @@ function GitIdentity({ section }: { section: SettingsSection }) {
         <label htmlFor={nameId} className={styles.label}>
           Commit name
         </label>
-        <input
-          id={nameId}
-          className={styles.input}
-          value={name}
-          spellCheck={false}
-          onChange={(event) => setName(event.target.value)}
-        />
+        <div className={styles.inline}>
+          <input
+            id={nameId}
+            className={styles.input}
+            value={name}
+            spellCheck={false}
+            onChange={(event) => setName(event.target.value)}
+          />
+        </div>
       </div>
       <div className={styles.row}>
         <label htmlFor={emailId} className={styles.label}>
