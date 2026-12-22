@@ -41,6 +41,22 @@ describe('opening another folder', () => {
   });
 });
 
+describe('deleting what tabs show', () => {
+  it('closes everything open from it except unsaved files', () => {
+    open({ kind: 'file', path: '/work/src/a.py' });
+    open({ kind: 'file', path: '/work/src/b.py' });
+    open({ kind: 'model', source: notebookModelSource('/work/src/a.py', 'Net') });
+    open({ kind: 'file', path: '/work/src.md' });
+    useEditors.getState().setDirty('file:/work/src/b.py', true);
+
+    useEditors.getState().closeDeleted('/work/src');
+    expect(inputs()).toEqual([
+      { kind: 'file', path: '/work/src/b.py' },
+      { kind: 'file', path: '/work/src.md' },
+    ]);
+  });
+});
+
 describe('renaming what tabs show', () => {
   it('follows a folder in every kind of tab that reads from it', () => {
     open({ kind: 'file', path: 'C:\\work\\src\\model.py' });

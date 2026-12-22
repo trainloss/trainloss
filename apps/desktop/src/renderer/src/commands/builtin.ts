@@ -57,7 +57,11 @@ export function registerBuiltinCommands(): () => void {
       title: 'Save',
       category: 'File',
       keybinding: 'Mod+S',
-      enabled: () => editors().tabs.some((tab) => tab.id === editors().activeId && tab.dirty),
+      // A file deleted elsewhere can be saved back as it is.
+      enabled: () =>
+        editors().tabs.some(
+          (tab) => tab.id === editors().activeId && (tab.dirty || Boolean(tab.missing)),
+        ),
       run: () => saveActiveEditor(),
     },
     {

@@ -23,6 +23,8 @@ export interface EditorTab {
   input: EditorInput;
   title: string;
   dirty: boolean;
+  /** The file is gone from disk, deleted or moved by another program. */
+  missing?: boolean;
 }
 
 export function editorId(input: EditorInput): string {
@@ -90,24 +92,35 @@ function movedInput(input: EditorInput, from: string, to: string): EditorInput {
   }
 }
 
-/** Whether a tab still works once the open folder changes from `from` to `to`. */
-function outlives(input: EditorInput, from: string, to: string | null): boolean {
-  const stays = (path: string) => !isWithin(from, path) || (to !== null && isWithin(to, path));
+/** The file or folder a tab reads from; null for what comes from elsewhere. */
+function readsFrom(input: EditorInput): string | null {
   switch (input.kind) {
     case 'file':
-      return stays(input.path);
+      return input.path;
     case 'model':
-      return stays(parseNotebookModelSource(input.source)?.path ?? input.source);
+      return parseNotebookModelSource(input.source)?.path ?? input.source;
     case 'dataset':
     case 'run':
-      return stays(input.source);
-    case 'diff':
-    case 'commit':
-      // Git answers for the repository the open folder is in.
-      return to !== null && isWithin(input.root, to);
-    case 'paper':
-      return true;
+      return input.source;
+    default:
+      return null;
   }
+}
+
+/** Whether a tab still works once the open folder changes from `from` to `to`. */
+function outlives(input: EditorInput, from: string, to: string | null): boolean {
+  // Git answers for the repository the open folder is in.
+  if (input.kind === 'diff' || input.kind === 'commit') {
+    return to !== null && isWithin(input.root, to);
+  }
+  const path = readsFrom(input);
+  return path === null || !isWithin(from, path) || (to !== null && isWithin(to, path));
+}
+
+/** The tabs in `kept`, with the last one active when the active one is not among them. */
+function keeping(kept: EditorTab[], activeId: string | null) {
+  const stays = kept.some((tab) => tab.id === activeId);
+  return { tabs: kept, activeId: stays ? activeId : (kept[kept.length - 1]?.id ?? null) };
 }
 
 interface EditorsState {
@@ -119,6 +132,9 @@ interface EditorsState {
   closeOthers(id: string): void;
   /** Closes the tabs that belong to a folder no longer open. */
   leaveFolder(from: string, to: string | null): void;
+  /** Closes what was open from a deleted file or folder, except unsaved work. */
+  closeDeleted(path: string): void;
+  setMissing(id: string, missing: boolean): void;
   setDirty(id: string, dirty: boolean): void;
   /** Follows a renamed file or folder in every tab that shows something from it. */
   rename(from: string, to: string): void;
@@ -157,11 +173,32 @@ export const useEditors = create<EditorsState>()((set, get) => ({
   },
 
   leaveFolder(from, to) {
-    set((state) => {
-      const tabs = state.tabs.filter((tab) => outlives(tab.input, from, to));
-      const kept = tabs.some((tab) => tab.id === state.activeId);
-      return { tabs, activeId: kept ? state.activeId : (tabs[tabs.length - 1]?.id ?? null) };
-    });
+    set((state) =>
+      keeping(
+        state.tabs.filter((tab) => outlives(tab.input, from, to)),
+        state.activeId,
+      ),
+    );
+  },
+
+  closeDeleted(path) {
+    set((state) =>
+      keeping(
+        state.tabs.filter((tab) => {
+          const source = readsFrom(tab.input);
+          return tab.dirty || source === null || !isWithin(path, source);
+        }),
+        state.activeId,
+      ),
+    );
+  },
+
+  setMissing(id, missing) {
+    const tab = get().tabs.find((candidate) => candidate.id === id);
+    if (!tab || Boolean(tab.missing) === missing) return;
+    set((state) => ({
+      tabs: state.tabs.map((entry) => (entry.id === id ? { ...entry, missing } : entry)),
+    }));
   },
 
   setDirty(id, dirty) {

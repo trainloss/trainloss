@@ -2,7 +2,7 @@ import type { EditorState, Text } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import type { FileContent } from '@shared/ipc';
 import { invoke, subscribe } from '../lib/bridge';
-import { basename, movedPath } from '../lib/paths';
+import { basename, isWithin, movedPath } from '../lib/paths';
 import { editorId, useEditors } from '../state/editors';
 import {
   type LineEnding,
@@ -158,6 +158,22 @@ async function reloadFromDisk(path: string): Promise<void> {
   useEditors.getState().setDirty(editorId({ kind: 'file', path }), false);
 }
 
+/** Marks the tabs of files that are gone from disk, and clears the mark when they are back. */
+async function checkMissing(changed: string[]): Promise<void> {
+  const files = useEditors
+    .getState()
+    .tabs.flatMap((tab) =>
+      tab.input.kind === 'file' ? [{ id: tab.id, path: tab.input.path }] : [],
+    )
+    .filter(({ path }) => changed.some((dir) => isWithin(dir, path)));
+  if (!files.length) return;
+  const found = await invoke(
+    'fs:exists',
+    files.map(({ path }) => path),
+  );
+  files.forEach(({ id }, index) => useEditors.getState().setMissing(id, !found[index]));
+}
+
 /** Drops documents whose tabs were closed and follows changes on disk. */
 export function initDocuments(): void {
   useEditors.subscribe((state, previous) => {
@@ -174,5 +190,6 @@ export function initDocuments(): void {
     for (const path of paths) {
       if (documents.has(path)) void reloadFromDisk(path);
     }
+    void checkMissing(paths);
   });
 }

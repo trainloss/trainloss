@@ -204,6 +204,7 @@ export function Explorer() {
   const trash = async (entry: DirEntry) => {
     try {
       await invoke('fs:trash', entry.path);
+      useEditors.getState().closeDeleted(entry.path);
     } catch (error) {
       notifyError(error);
     }

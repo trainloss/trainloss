@@ -201,6 +201,8 @@ export async function readBinaryFile(path: string): Promise<Uint8Array> {
 
 export async function writeTextFile(path: string, text: string): Promise<{ mtimeMs: number }> {
   const resolved = await workspacePath(path);
+  // A file kept open after its folder was deleted brings the folder back.
+  await mkdir(dirname(resolved), { recursive: true });
   await writeFile(resolved, text, 'utf8');
   return { mtimeMs: (await stat(resolved)).mtimeMs };
 }
@@ -214,6 +216,12 @@ async function exists(path: string): Promise<boolean> {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
     throw error;
   }
+}
+
+/** Whether each path still has something in the workspace. */
+export function filesExist(paths: unknown): Promise<boolean[]> {
+  if (!Array.isArray(paths)) throw new Error('Expected a list of paths');
+  return Promise.all(paths.map((path) => workspacePath(String(path)).then(exists, () => false)));
 }
 
 /** Writes new files inside the workspace, refusing to replace any that exist. */

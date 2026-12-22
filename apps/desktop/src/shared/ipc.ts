@@ -126,6 +126,8 @@ export interface IpcRequests {
   'fs:read': { args: [path: string]; result: FileContent };
   /** A file's bytes, such as a PDF to show. Only inside the workspace. */
   'fs:readBytes': { args: [path: string]; result: Uint8Array };
+  /** Whether each path is still there. */
+  'fs:exists': { args: [paths: string[]]; result: boolean[] };
   'fs:write': { args: [path: string, text: string]; result: { mtimeMs: number } };
   /** Writes files inside the workspace, making folders as needed. Never overwrites. */
   'fs:writeFiles': { args: [files: WrittenFile[]]; result: void };
@@ -286,6 +288,7 @@ const REQUESTS: Record<RequestChannel, true> = {
   'fs:list': true,
   'fs:read': true,
   'fs:readBytes': true,
+  'fs:exists': true,
   'fs:write': true,
   'fs:writeFiles': true,
   'fs:create': true,

@@ -58,6 +58,7 @@ import {
   closeWorkspace,
   createEntry,
   currentWorkspace,
+  filesExist,
   listDirectory,
   openWorkspace,
   readBinaryFile,
@@ -113,6 +114,7 @@ export function registerIpc(): void {
   handle('fs:list', (_context, dir) => inWords(dir, () => listDirectory(dir)));
   handle('fs:read', (_context, path) => inWords(path, () => readTextFile(path)));
   handle('fs:readBytes', (_context, path) => inWords(path, () => readBinaryFile(path)));
+  handle('fs:exists', (_context, paths) => filesExist(paths));
   handle('fs:write', (_context, path, text) => inWords(path, () => writeTextFile(path, text)));
   handle('fs:writeFiles', (_context, files) => writeFiles(files));
   handle('fs:create', (_context, path, kind) => inWords(path, () => createEntry(path, kind)));

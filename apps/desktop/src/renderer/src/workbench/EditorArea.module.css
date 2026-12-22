@@ -46,6 +46,11 @@
   white-space: nowrap;
 }
 
+.tab[data-missing] .tabTitle {
+  color: var(--bad);
+  text-decoration: line-through;
+}
+
 .tabClose {
   position: relative;
   display: inline-flex;

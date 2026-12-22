@@ -34,9 +34,13 @@ function Tab({ tab, active }: { tab: EditorTab; active: boolean }) {
       aria-selected={active}
       className={styles.tab}
       data-active={active || undefined}
-      {...tip(tab.input.kind === 'file' ? tab.input.path : tab.title, {
-        overflow: tab.input.kind !== 'file',
-      })}
+      data-missing={tab.missing || undefined}
+      {...tip(
+        tab.input.kind === 'file'
+          ? `${tab.input.path}${tab.missing ? '\nDeleted from disk' : ''}`
+          : tab.title,
+        { overflow: tab.input.kind !== 'file' },
+      )}
       onClick={() => activate(tab.id)}
       onAuxClick={onAuxClick}
       onKeyDown={onKeyDown}
