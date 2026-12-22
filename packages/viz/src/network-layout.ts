@@ -70,6 +70,8 @@ export interface Label {
   position: Vec3;
   kind: 'layer' | 'group';
   layer: number | null;
+  /** For a group's name, the left and right of the layers it names. */
+  span?: [number, number];
 }
 
 export interface NetworkLayout {
@@ -192,8 +194,16 @@ class Builder {
     this.layout.hits.push({ center, size, layer, part });
   }
 
-  label(text: string, position: Vec3, kind: 'layer' | 'group', layer: number | null): void {
-    this.layout.labels.push({ text, position, kind, layer });
+  label(
+    text: string,
+    position: Vec3,
+    kind: 'layer' | 'group',
+    layer: number | null,
+    span?: [number, number],
+  ): void {
+    this.layout.labels.push(
+      span ? { text, position, kind, layer, span } : { text, position, kind, layer },
+    );
   }
 }
 
@@ -736,7 +746,7 @@ export function sequenceLayout(analysis: NetworkAnalysis): NetworkLayout {
       const left = span[0]!.left;
       const right = span[span.length - 1]!.right;
       const top = Math.max(...span.map((item) => item.half));
-      b.label(group, [(left + right) / 2, top + 0.75, 0], 'group', null);
+      b.label(group, [(left + right) / 2, top + 0.75, 0], 'group', null, [left, right]);
     }
     start = index + 1;
   });
@@ -916,7 +926,8 @@ export function checkpointLayout(network: CheckpointNetwork): NetworkLayout {
       const text = parent === lastParent ? lastPart(column.block) : blockLabel(column.block);
       lastParent = parent;
       staggered = !staggered && center - lastLabel < 1.25 && text.length > 3;
-      b.label(text, [center, height / 2 + 0.45 + (staggered ? 0.55 : 0), 0], 'group', null);
+      const above = height / 2 + 0.45 + (staggered ? 0.55 : 0);
+      b.label(text, [center, above, 0], 'group', null, [x0, x1]);
     } else {
       const index = column.modules[0]!;
       const path = network.modules[index]!.path;

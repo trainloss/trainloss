@@ -52,6 +52,9 @@ export interface NetworkFocus {
 /** How long hidden layers take to fade out, in seconds. */
 const FADE_SECONDS = 0.35;
 
+/** About half the height of a name written in the scene, in scene units at a usual zoom. */
+const LABEL_HALF_HEIGHT = 0.2;
+
 export const TONE_COLORS: Record<Tone, Color> = {
   input: PALETTE.embedding,
   conv: PALETTE.query,
@@ -695,12 +698,16 @@ export class NetworkModel {
     return new Vector3(center.x, (box.isEmpty() ? 0 : box.max.y) + 0.3, center.z);
   }
 
-  /** A box around the layers from `from` to `to`, in world space. */
+  /** A box around the layers from `from` to `to` and the group names over them, in world space. */
   layersBox(from: number, to: number): Box3 {
     const box = new Box3();
     const point = new Vector3();
+    let left = Infinity;
+    let right = -Infinity;
     for (const hit of this.layout.hits) {
       if (hit.layer < from || hit.layer > to) continue;
+      left = Math.min(left, hit.center[0] - hit.size[0] / 2);
+      right = Math.max(right, hit.center[0] + hit.size[0] / 2);
       for (const sign of [-0.5, 0.5]) {
         point.set(
           hit.center[0] + sign * hit.size[0],
@@ -710,7 +717,19 @@ export class NetworkModel {
         box.expandByPoint(point.clone().applyMatrix4(this.group.matrixWorld));
       }
     }
+    // A group's name stands over its layers, higher than any of them.
+    for (const entry of this.layout.labels) {
+      if (!entry.span || entry.span[1] < left || entry.span[0] > right) continue;
+      point.set(entry.position[0], entry.position[1] + LABEL_HALF_HEIGHT, entry.position[2]);
+      box.expandByPoint(point.applyMatrix4(this.group.matrixWorld));
+    }
     return box;
+  }
+
+  /** A box around the whole network and the names over it, in world space. */
+  bounds(): Box3 {
+    this.group.updateMatrixWorld(true);
+    return new Box3().setFromObject(this.group).union(this.layersBox(-Infinity, Infinity));
   }
 
   /** Brightens the hovered and selected layers or parts. */

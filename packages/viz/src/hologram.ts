@@ -36,6 +36,11 @@ export interface FitView {
   direction?: Vector3;
   /** Camera distance as a multiple of the closest distance that shows the whole box. */
   margin?: number;
+  /**
+   * Keeps a band across the top of the view clear for the notes in the scene, as tall as
+   * they are, and frames the box below it. The notes stand in the band.
+   */
+  roomForNotes?: boolean;
 }
 
 /** Pixels along each edge of the canvas that panels cover; the model frames in the rest. */
@@ -71,6 +76,13 @@ interface PlacedAnchor {
 /** Space kept between a note and the edges of the free part of the view, in pixels. */
 const NOTE_MARGIN = 10;
 
+/** The direction that is up on screen for a camera looking back along `toward`. */
+function screenUp(toward: Vector3, up: Vector3): Vector3 {
+  const forward = toward.clone().normalize().negate();
+  const right = new Vector3().crossVectors(forward, up).normalize();
+  return new Vector3().crossVectors(right, forward);
+}
+
 export interface HologramOptions {
   container: HTMLElement;
 }
@@ -101,6 +113,8 @@ export class Hologram {
   /** The last framed box, refit on resize until the user moves the camera. */
   private framed: { box: Box3; view: Required<FitView> } | null = null;
   private insets: Insets = NO_INSETS;
+  /** Pixels across the top of the free area kept for notes; zero when they need none. */
+  private noteBand = 0;
   private flight: {
     fromPosition: Vector3;
     toPosition: Vector3;
@@ -187,7 +201,10 @@ export class Hologram {
     const content = document.createElement('div');
     element.appendChild(content);
     const placed: PlacedAnchor = { outer: element, content, shift: { x: 0, y: 0 } };
-    const resized = new ResizeObserver(() => this.requestRender());
+    const resized = new ResizeObserver(() => {
+      this.requestRender();
+      this.notesResized();
+    });
     resized.observe(content);
     const object = new CSS2DObject(element);
     object.center.set(center.x, center.y);
@@ -284,12 +301,12 @@ export class Hologram {
     this.camera.setViewOffset(width, height, (right - left) / 2, (bottom - top) / 2, width, height);
   }
 
-  /** The field of view and aspect of the area panels leave free. */
-  private freeView(): { fov: number; aspect: number } {
+  /** The field of view and aspect of the area panels leave free, less `reserved` at the top. */
+  private freeView(reserved = 0): { fov: number; aspect: number } {
     const { clientWidth: width, clientHeight: height } = this.container;
     const { top, right, bottom, left } = this.insets;
     const freeWidth = Math.max(80, width - left - right);
-    const freeHeight = Math.max(80, height - top - bottom);
+    const freeHeight = Math.max(80, height - top - bottom - reserved);
     if (!width || !height || (freeWidth === width && freeHeight === height)) {
       return { fov: this.camera.fov, aspect: this.camera.aspect };
     }
@@ -308,17 +325,50 @@ export class Hologram {
     const resolved: Required<FitView> = {
       direction: (view.direction ?? VIEW_DIRECTION).clone().normalize(),
       margin: view.margin ?? 1.04,
+      roomForNotes: view.roomForNotes ?? false,
     };
     this.framed = { box: box.clone(), view: resolved };
+    this.noteBand = resolved.roomForNotes ? this.notesHeight() : 0;
     const center = box.getCenter(new Vector3());
-    const free = this.freeView();
+    const free = this.freeView(this.noteBand);
     const distance =
       resolved.margin * fitDistance(box, resolved.direction, this.camera.up, free.fov, free.aspect);
     if (this.scene.fog instanceof Fog) {
       this.scene.fog.near = distance * 0.7;
       this.scene.fog.far = distance * 1.7;
     }
-    this.flyTo(center.clone().addScaledVector(resolved.direction, distance), center, animate);
+    // The camera looks half the band above the middle of the box, which puts the box in
+    // the middle of the area under the band.
+    const target = center.clone();
+    const height = this.container.clientHeight;
+    if (this.noteBand && height) {
+      const perPixel = (2 * distance * Math.tan(MathUtils.degToRad(this.camera.fov) / 2)) / height;
+      target.addScaledVector(
+        screenUp(resolved.direction, this.camera.up),
+        (this.noteBand / 2) * perPixel,
+      );
+    }
+    this.flyTo(target.clone().addScaledVector(resolved.direction, distance), target, animate);
+  }
+
+  /** The height the shown notes need at the top of the view, with space around them. */
+  private notesHeight(): number {
+    let height = 0;
+    for (const anchor of this.anchors) height = Math.max(height, anchor.content.offsetHeight);
+    return height ? height + 2 * NOTE_MARGIN : 0;
+  }
+
+  /**
+   * A note appeared, went or changed size: the band follows it, and a model framed with
+   * room for notes is framed again under the new band.
+   */
+  private notesResized(): void {
+    const roomForNotes = this.framed?.view.roomForNotes ?? false;
+    if (!roomForNotes && !this.noteBand) return;
+    const height = this.notesHeight();
+    if (Math.abs(height - this.noteBand) < 2) return;
+    if (this.framed && roomForNotes) this.fit(this.framed.box, true, this.framed.view);
+    else this.noteBand = height;
   }
 
   /** Places the floor grid under an object without moving the camera. */
@@ -329,10 +379,10 @@ export class Hologram {
   }
 
   /** Fits the camera to an object's bounds and returns the bottom of those bounds. */
-  fitObject(object: Object3D, animate = true): number {
+  fitObject(object: Object3D, animate = true, view: FitView = {}): number {
     object.updateMatrixWorld(true);
     const box = new Box3().setFromObject(object);
-    this.fit(box, animate);
+    this.fit(box, animate, view);
     return box.min.y;
   }
 
@@ -414,12 +464,18 @@ export class Hologram {
     }
   };
 
-  /** Moves a note's content so all of it is inside the part of the view text leaves free. */
+  /**
+   * Moves a note's content so all of it is inside the part of the view text leaves free,
+   * and inside the band kept for notes when there is one.
+   */
   private keepInside(anchor: PlacedAnchor): void {
     const rect = anchor.content.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const box = this.container.getBoundingClientRect();
     const { top, right, bottom, left } = this.insets;
+    const lowest = this.noteBand
+      ? box.top + top + this.noteBand - NOTE_MARGIN
+      : box.bottom - bottom - NOTE_MARGIN;
     const fit = (start: number, size: number, low: number, high: number) => {
       if (size > high - low || start < low) return low - start;
       if (start + size > high) return high - (start + size);
@@ -432,9 +488,7 @@ export class Hologram {
       x: Math.round(
         fit(x, rect.width, box.left + left + NOTE_MARGIN, box.right - right - NOTE_MARGIN),
       ),
-      y: Math.round(
-        fit(y, rect.height, box.top + top + NOTE_MARGIN, box.bottom - bottom - NOTE_MARGIN),
-      ),
+      y: Math.round(fit(y, rect.height, box.top + top + NOTE_MARGIN, lowest)),
     };
     if (shift.x === anchor.shift.x && shift.y === anchor.shift.y) return;
     anchor.shift = shift;

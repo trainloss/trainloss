@@ -73,6 +73,8 @@ interface Props {
 }
 
 const CLICK_TOLERANCE = 4;
+/** A pass is seen from the side, under a band kept clear for the note about the step. */
+const PASS_VIEW = { direction: SIDE_VIEW, roomForNotes: true };
 
 function Ramp({
   label,
@@ -159,7 +161,7 @@ export function ArchitectureCanvas({
     scene.fitObject(current.group, animate);
   };
 
-  /** The whole model and the tokens it reads, from the side, with room above for notes. */
+  /** The whole model and the tokens it reads, from the side, under the band for notes. */
   const fitPass = () => {
     const scene = hologram.current;
     const stream = tokenStream.current;
@@ -167,8 +169,7 @@ export function ArchitectureCanvas({
     if (!scene || !stream || !current) return;
     const box = current.bounds();
     if (!stream.bounds.isEmpty()) box.union(stream.bounds);
-    box.max.y += (box.max.y - box.min.y) * 0.85;
-    scene.fit(box, true, { direction: SIDE_VIEW });
+    scene.fit(box, true, PASS_VIEW);
   };
 
   const focusOnLayer = (layer: number) => {
@@ -279,18 +280,13 @@ export function ArchitectureCanvas({
     const stream = tokenStream.current;
     const current = model.current;
     if (!scene || !stream || !current || !passView) return;
-    // Room above the model for the note about the step.
-    const roomAbove = (box: ReturnType<typeof current.stagesBox>) => {
-      box.max.y += (box.max.y - box.min.y) * 0.6;
-      return box;
-    };
     const stoppedFollowing = followed.current && !follow;
     followed.current = follow;
     // Zoomed into a part, the camera flies in to it whether or not it follows the pass.
     if (shownFocus) {
       framedPart.current = true;
       const box = current.focusBox(shownFocus.keep);
-      if (!box.isEmpty()) scene.fit(roomAbove(box), true, { direction: SIDE_VIEW });
+      if (!box.isEmpty()) scene.fit(box, true, PASS_VIEW);
       return;
     }
     const leftPart = framedPart.current;
@@ -299,10 +295,9 @@ export function ArchitectureCanvas({
       if (leftPart || stoppedFollowing) fitPass();
       return;
     }
-    const side = { direction: SIDE_VIEW };
     if (progress === null || progress <= -2) {
-      scene.fit(roomAbove(current.stagesBox(-1, 1).union(stream.bounds)), true, side);
-    } else scene.fit(roomAbove(current.stagesBox(progress - 2, progress + 2)), true, side);
+      scene.fit(current.stagesBox(-1, 1).union(stream.bounds), true, PASS_VIEW);
+    } else scene.fit(current.stagesBox(progress - 2, progress + 2), true, PASS_VIEW);
     // The model is read when the step changes, not when an edit rebuilds it; the focus
     // by its key.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -610,7 +605,7 @@ export function ArchitectureCanvas({
               const current = model.current;
               if (shownFocus && scene && current) {
                 const box = current.focusBox(shownFocus.keep);
-                if (!box.isEmpty()) scene.fit(box, true, { direction: SIDE_VIEW });
+                if (!box.isEmpty()) scene.fit(box, true, PASS_VIEW);
               } else if (passView) fitPass();
               else fitAll();
             }}

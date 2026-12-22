@@ -249,6 +249,8 @@ const NOTE_LIFT = 0.35;
 const NOTE_ROW = 0.45;
 /** Room for a row of notes' own height, so what is written above them clears them. */
 const NOTE_HEIGHT = 0.85;
+/** About half the height of a note's text, in scene units at a usual zoom. */
+const NOTE_LABEL_HALF_HEIGHT = 0.2;
 
 function label(text: string, className: string): CSS2DObject {
   const element = document.createElement('div');
@@ -760,10 +762,20 @@ export class ArchitectureModel {
     return new Vector3(along, 0, 0).applyMatrix4(this.group.matrixWorld);
   }
 
-  /** A box around the whole model, in world space. */
+  /** A box around the whole model and the notes over it, in world space. */
   bounds(): Box3 {
     this.group.updateMatrixWorld(true);
-    return new Box3().setFromObject(this.group);
+    return this.withNotes(new Box3().setFromObject(this.group));
+  }
+
+  /** Raises the top of a box to the notes written over the stream, which have no shape. */
+  private withNotes(box: Box3): Box3 {
+    const point = new Vector3();
+    for (const note of this.notes) {
+      note.getWorldPosition(point);
+      box.max.y = Math.max(box.max.y, point.y + NOTE_LABEL_HALF_HEIGHT);
+    }
+    return box;
   }
 
   /**
@@ -779,7 +791,7 @@ export class ArchitectureModel {
     box.max.y += radius;
     box.min.z -= radius;
     box.max.z += radius;
-    return box;
+    return this.withNotes(box);
   }
 
   /**

@@ -22,6 +22,8 @@ import { hasWebGL2 } from './webgl';
 import './viz-labels.css';
 
 const CLICK_TOLERANCE = 4;
+/** In a pass the note about the step stands in a band kept clear above the network. */
+const NOTE_ROOM = { roomForNotes: true };
 const NO_PAINT: NetworkPaint[] = [];
 
 interface Props {
@@ -160,9 +162,12 @@ export function NetworkCanvas({
   const activeLayer = active?.layer ?? null;
   const framedPart = useRef(false);
   const followed = useRef(follow);
+  const inPass = useRef(passView);
   useEffect(() => {
     const scene = hologram.current;
     const current = model.current;
+    const enteredPass = passView && !inPass.current;
+    inPass.current = passView;
     if (!scene || !current) return;
     const stoppedFollowing = followed.current && !follow;
     followed.current = follow;
@@ -170,28 +175,20 @@ export function NetworkCanvas({
     if (shownFocus) {
       framedPart.current = true;
       const box = current.focusBox(shownFocus.keep);
-      if (!box.isEmpty()) {
-        box.max.y += (box.max.y - box.min.y) * 0.6;
-        scene.fit(box);
-      }
+      if (!box.isEmpty()) scene.fit(box, true, NOTE_ROOM);
       return;
     }
     const leftPart = framedPart.current;
     framedPart.current = false;
-    // Back out of a part, or no longer following: the whole network again.
-    if (passView && !follow && (leftPart || stoppedFollowing)) {
-      scene.fitObject(current.group);
+    if (!passView) return;
+    if (follow && activeLayer !== null) {
+      // The step in the middle, with the layers on either side for context.
+      const box = current.layersBox(activeLayer - 1, activeLayer + 1);
+      if (!box.isEmpty()) scene.fit(box, true, NOTE_ROOM);
       return;
     }
-    if (passView && follow && activeLayer !== null) {
-      // The step in the middle, with the layers on either side for context, and room
-      // above for the note about it.
-      const box = current.layersBox(activeLayer - 1, activeLayer + 1);
-      if (!box.isEmpty()) {
-        box.max.y += (box.max.y - box.min.y) * 0.6;
-        scene.fit(box);
-      }
-    }
+    // Into the pass, back out of a part, or no longer following: the whole network.
+    if (enteredPass || leftPart || stoppedFollowing) scene.fit(current.bounds(), true, NOTE_ROOM);
     // The network is read when the step changes, not when an edit rebuilds it; the focus
     // by its key.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -366,7 +363,8 @@ export function NetworkCanvas({
               const current = model.current;
               if (!scene || !current) return;
               const box = shownFocus ? current.focusBox(shownFocus.keep) : null;
-              if (box && !box.isEmpty()) scene.fit(box);
+              if (box && !box.isEmpty()) scene.fit(box, true, NOTE_ROOM);
+              else if (passView) scene.fit(current.bounds(), true, NOTE_ROOM);
               else scene.fitObject(current.group);
             }}
           >
