@@ -82,6 +82,8 @@ export interface DirEntry {
   name: string;
   path: string;
   kind: 'file' | 'directory';
+  /** A link. Changes to what it leads to are reported under that path, not this one. */
+  link?: true;
 }
 
 export interface FileContent {

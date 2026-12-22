@@ -126,20 +126,35 @@ export async function recentWorkspaces(): Promise<string[]> {
   return (await store.read()).recent;
 }
 
+/** What a link leads to. One that leads nowhere counts as a file, which says so when opened. */
+async function linkKind(path: string): Promise<DirEntry['kind']> {
+  try {
+    return (await stat(path)).isDirectory() ? 'directory' : 'file';
+  } catch {
+    return 'file';
+  }
+}
+
 export async function listDirectory(dir: string): Promise<DirEntry[]> {
-  const resolved = await workspacePath(dir);
-  const entries = await readdir(resolved, { withFileTypes: true });
-  return entries
-    .filter((entry) => !HIDDEN_NAMES.has(entry.name))
-    .map<DirEntry>((entry) => ({
-      name: entry.name,
-      path: join(resolved, entry.name),
-      kind: entry.isDirectory() ? 'directory' : 'file',
-    }))
-    .sort((a, b) => {
-      if (a.kind !== b.kind) return a.kind === 'directory' ? -1 : 1;
-      return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
-    });
+  // Entries keep the path they are shown under, so a linked folder's files stay apart from
+  // the same files in the folder it leads to.
+  const folder = resolve(dir);
+  const entries = await readdir(await workspacePath(folder), { withFileTypes: true });
+  const listed = await Promise.all(
+    entries
+      .filter((entry) => !HIDDEN_NAMES.has(entry.name))
+      .map(async (entry): Promise<DirEntry> => {
+        const path = join(folder, entry.name);
+        if (entry.isSymbolicLink()) {
+          return { name: entry.name, path, kind: await linkKind(path), link: true };
+        }
+        return { name: entry.name, path, kind: entry.isDirectory() ? 'directory' : 'file' };
+      }),
+  );
+  return listed.sort((a, b) => {
+    if (a.kind !== b.kind) return a.kind === 'directory' ? -1 : 1;
+    return a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
+  });
 }
 
 async function looksBinary(path: string): Promise<boolean> {

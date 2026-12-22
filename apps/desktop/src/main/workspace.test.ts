@@ -49,6 +49,31 @@ afterAll(async () => {
   await rm(base, { recursive: true, force: true });
 });
 
+describe('listDirectory', () => {
+  it('lists a link to a folder as a folder, with its own path for what is inside', async (context) => {
+    if (!linked) context.skip();
+    const link = join(root, 'link');
+    expect(await workspace.listDirectory(root)).toContainEqual({
+      name: 'link',
+      path: link,
+      kind: 'directory',
+      link: true,
+    });
+    expect(await workspace.listDirectory(link)).toEqual([
+      { name: 'kept.txt', path: join(link, 'kept.txt'), kind: 'file' },
+    ]);
+  });
+
+  it('says that a link leads out of the folder', async (context) => {
+    if (!linked) context.skip();
+    await mkdir(join(base, 'elsewhere'));
+    await symlink(join(base, 'elsewhere'), join(root, 'away'), 'junction');
+    await expect(workspace.listDirectory(join(root, 'away'))).rejects.toThrow(
+      'away leads outside the open folder through a link',
+    );
+  });
+});
+
 describe('renameEntry', () => {
   it('changes only the capitals of a name', async () => {
     await writeFile(join(root, 'readme.md'), 'text');

@@ -22,7 +22,9 @@ export async function resolveInside(root: string, target: string): Promise<strin
     try {
       const real = await realpath(existing);
       const full = missing.length > 0 ? join(real, ...missing.reverse()) : real;
-      if (!isInside(root, full)) throw new Error(`Path is outside the workspace: ${target}`);
+      if (!isInside(root, full)) {
+        throw new Error(`${basename(absolute)} leads outside the open folder through a link`);
+      }
       return full;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;

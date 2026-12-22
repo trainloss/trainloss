@@ -1,7 +1,8 @@
 import { create } from 'zustand';
 import type { DirEntry } from '@shared/ipc';
 import { invoke, subscribe } from '../lib/bridge';
-import { movedPath } from '../lib/paths';
+import { isWithin, movedPath } from '../lib/paths';
+import { notifyError } from './notifications';
 import { useWorkspace } from './workspace';
 
 export interface TreeRow {
@@ -30,19 +31,9 @@ export const useTree = create<TreeState>()((set, get) => ({
   selected: null,
 
   async load(dir) {
-    try {
-      const entries = await invoke('fs:list', dir);
-      set((state) => ({ children: { ...state.children, [dir]: entries } }));
-    } catch {
-      // The folder was removed or is unreadable; drop it from the tree.
-      set((state) => {
-        const children = { ...state.children };
-        delete children[dir];
-        const expanded = { ...state.expanded };
-        delete expanded[dir];
-        return { children, expanded };
-      });
-    }
+    const error = await read(dir);
+    // A folder removed since then closes without a word.
+    if (error) forget(dir);
   },
 
   toggle(dir) {
@@ -59,7 +50,11 @@ export const useTree = create<TreeState>()((set, get) => ({
 
   async expand(dir) {
     set((state) => ({ expanded: { ...state.expanded, [dir]: true } }));
-    if (!get().children[dir]) await get().load(dir);
+    if (get().children[dir]) return;
+    const error = await read(dir);
+    if (!error) return;
+    forget(dir);
+    notifyError(error);
   },
 
   select: (path) => set({ selected: path }),
@@ -84,6 +79,28 @@ export const useTree = create<TreeState>()((set, get) => ({
 
   reset: () => set({ children: {}, expanded: {}, selected: null }),
 }));
+
+/** Reads a folder's listing into the tree. Returns what went wrong, if anything did. */
+async function read(dir: string): Promise<unknown> {
+  try {
+    const entries = await invoke('fs:list', dir);
+    useTree.setState((state) => ({ children: { ...state.children, [dir]: entries } }));
+    return null;
+  } catch (error) {
+    return error;
+  }
+}
+
+/** Drops a folder that cannot be listed from the tree. */
+function forget(dir: string): void {
+  useTree.setState((state) => {
+    const children = { ...state.children };
+    delete children[dir];
+    const expanded = { ...state.expanded };
+    delete expanded[dir];
+    return { children, expanded };
+  });
+}
 
 /** Flattens the visible part of the tree into rows for rendering. */
 export function visibleRows(
@@ -112,9 +129,15 @@ export function initTree(): void {
 
   subscribe('fs:changed', ({ paths }) => {
     const { children, load } = useTree.getState();
-    for (const path of paths) {
-      if (children[path]) void load(path);
+    const stale = new Set(paths.filter((path) => children[path]));
+    // What is listed through a link may be the folder that changed, under another path.
+    const links = Object.values(children)
+      .flat()
+      .filter((entry) => entry.link);
+    for (const dir of Object.keys(children)) {
+      if (links.some((link) => isWithin(link.path, dir))) stale.add(dir);
     }
+    for (const dir of stale) void load(dir);
   });
 
   const root = useWorkspace.getState().workspace?.root;
