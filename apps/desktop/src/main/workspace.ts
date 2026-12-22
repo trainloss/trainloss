@@ -1,4 +1,5 @@
 import {
+  lstat,
   mkdir,
   open,
   readdir,
@@ -8,7 +9,7 @@ import {
   stat,
   writeFile,
 } from 'node:fs/promises';
-import { basename, dirname, join } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { BrowserWindow, dialog, shell } from 'electron';
 import type { DirEntry, FileContent, WorkspaceInfo, WrittenFile } from '@shared/ipc';
 import { broadcast } from './broadcast';
@@ -54,6 +55,15 @@ function requireRoot(): string {
 /** Resolves a path for a file operation, refusing anything outside the open folder. */
 export async function workspacePath(path: string): Promise<string> {
   return resolveInside(requireRoot(), path);
+}
+
+/**
+ * The path of an entry in its folder, for changing the entry itself. `workspacePath`
+ * follows a link to what it points to; renaming or deleting a link must act on the link.
+ */
+async function entryPath(path: string): Promise<string> {
+  const absolute = resolve(path);
+  return join(await workspacePath(dirname(absolute)), basename(absolute));
 }
 
 async function activate(folder: string): Promise<WorkspaceInfo> {
@@ -173,6 +183,17 @@ export async function writeTextFile(path: string, text: string): Promise<{ mtime
   return { mtimeMs: (await stat(resolved)).mtimeMs };
 }
 
+/** Whether anything has this path, a link that leads nowhere included. */
+async function exists(path: string): Promise<boolean> {
+  try {
+    await lstat(path);
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
 /** Writes new files inside the workspace, refusing to replace any that exist. */
 export async function writeFiles(files: WrittenFile[]): Promise<void> {
   if (!Array.isArray(files) || files.length > 64) throw new Error('Expected a list of files');
@@ -185,12 +206,7 @@ export async function writeFiles(files: WrittenFile[]): Promise<void> {
   }
   const resolved = await Promise.all(files.map((file) => workspacePath(file.path)));
   for (const path of resolved) {
-    try {
-      await stat(path);
-      throw new Error(`${basename(path)} already exists`);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-    }
+    if (await exists(path)) throw new Error(`${basename(path)} already exists`);
   }
   for (const [index, file] of files.entries()) {
     const path = resolved[index]!;
@@ -209,22 +225,29 @@ export async function createEntry(path: string, kind: 'file' | 'directory'): Pro
   }
 }
 
+/** Whether two paths that differ only in capitals are one entry, on a disk that ignores case. */
+async function sameEntry(a: string, b: string): Promise<boolean> {
+  if (a.toLowerCase() !== b.toLowerCase()) return false;
+  const [first, second] = await Promise.all([
+    lstat(a, { bigint: true }),
+    lstat(b, { bigint: true }),
+  ]);
+  return first.ino === second.ino && first.dev === second.dev;
+}
+
 export async function renameEntry(from: string, to: string): Promise<void> {
-  const source = await workspacePath(from);
-  const target = await workspacePath(to);
-  try {
-    await stat(target);
+  const source = await entryPath(from);
+  const target = await entryPath(to);
+  if ((await exists(target)) && !(await sameEntry(source, target))) {
     throw new Error(`${basename(target)} already exists`);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
   await rename(source, target);
 }
 
 export async function trashEntry(path: string): Promise<void> {
-  await shell.trashItem(await workspacePath(path));
+  await shell.trashItem(await entryPath(path));
 }
 
 export async function revealEntry(path: string): Promise<void> {
-  shell.showItemInFolder(await workspacePath(path));
+  shell.showItemInFolder(await entryPath(path));
 }
