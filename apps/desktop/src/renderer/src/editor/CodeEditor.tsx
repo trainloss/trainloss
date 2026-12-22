@@ -12,7 +12,7 @@ import {
   indentOnInput,
   indentUnit,
 } from '@codemirror/language';
-import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
+import { searchKeymap } from '@codemirror/search';
 import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import {
   crosshairCursor,
@@ -43,6 +43,7 @@ import {
   storeState,
 } from './documents';
 import { languageFor, type LanguageInfo } from './languages';
+import { find } from './find';
 import { editorHighlighting, editorTheme } from './theme';
 
 const wrapping = new Compartment();
@@ -81,7 +82,7 @@ function baseExtensions(language: Extension): Extension[] {
     rectangularSelection(),
     crosshairCursor(),
     highlightActiveLine(),
-    highlightSelectionMatches(),
+    find,
     editorTheme,
     keymap.of([
       indentWithTab,

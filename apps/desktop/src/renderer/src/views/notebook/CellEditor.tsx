@@ -8,10 +8,11 @@ import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirro
 import { markdown } from '@codemirror/lang-markdown';
 import { python } from '@codemirror/lang-python';
 import { bracketMatching, indentOnInput, indentUnit } from '@codemirror/language';
-import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
+import { searchKeymap } from '@codemirror/search';
 import { EditorState, Prec, type Extension } from '@codemirror/state';
 import { drawSelection, EditorView, keymap } from '@codemirror/view';
 import { useEffect, useRef } from 'react';
+import { find } from '../../editor/find';
 import { editorHighlighting, editorTheme } from '../../editor/theme';
 import { setting } from '../../state/settings';
 import type { CellType } from './nbformat';
@@ -84,7 +85,7 @@ function extensions(type: CellType, cellKey: string): Extension[] {
     bracketMatching(),
     closeBrackets(),
     autocompletion({ activateOnTyping: type === 'code' }),
-    highlightSelectionMatches(),
+    find,
     editorHighlighting,
     editorTheme,
     Prec.highest(cellTheme),
