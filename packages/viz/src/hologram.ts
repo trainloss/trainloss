@@ -477,9 +477,10 @@ export class Hologram {
 
   /**
    * Moves names written in the scene down where they would cover names placed before them,
-   * such as the tokens of a text seen from the side. Layers' names are placed after the
-   * rest, and each moves at most its own height; one that would still cover another is
-   * hidden, since the layer list names it.
+   * such as the tokens of a text seen from the side. Names are placed from the top down, so
+   * a column of them keeps its order, and layers' names after the rest; a layer's name moves
+   * at most its own height, and one that would still cover another is hidden, since the
+   * layer list names it.
    */
   private spreadLabels(): void {
     const items: {
@@ -507,7 +508,7 @@ export class Hologram {
         height: rect.height,
       });
     }
-    items.sort((a, b) => Number(a.layerName) - Number(b.layerName));
+    items.sort((a, b) => Number(a.layerName) - Number(b.layerName) || a.top - b.top);
     const placed: { left: number; right: number; top: number; bottom: number }[] = [];
     for (const { element, layerName, left, right, top: start, height } of items) {
       let top = start;
