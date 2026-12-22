@@ -6,6 +6,13 @@ import { useCallback, useState } from 'react';
  */
 export function useDraft<T>(value: T) {
   const [state, setState] = useState<{ base: T; draft: T } | null>(null);
+  // A draft is dropped as soon as the value changes, so it does not come back when the
+  // value later returns to what it was typed over, as a reset does.
+  const [seen, setSeen] = useState(value);
+  if (!Object.is(seen, value)) {
+    setSeen(value);
+    setState(null);
+  }
   const draft = state && Object.is(state.base, value) ? state.draft : value;
   const set = useCallback(
     (next: T | ((previous: T) => T)) =>
