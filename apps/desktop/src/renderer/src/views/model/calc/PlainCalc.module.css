@@ -128,13 +128,15 @@
 
 .head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 8px;
+  gap: 2px 8px;
 }
 
+/* Too narrow for the title and the zoom button, the button goes on a line of its own. */
 .stepButton {
   display: flex;
-  flex: 1;
+  flex: 1 1 11em;
   gap: 8px;
   min-width: 0;
   padding: 1px 0;
@@ -166,7 +168,7 @@
 
 .group {
   display: flex;
-  flex: 1;
+  flex: 1 1 11em;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 4px 8px;

@@ -5,7 +5,7 @@
 .note {
   position: relative;
   width: max-content;
-  max-width: 540px;
+  max-width: min(540px, var(--note-room, 540px));
   padding-bottom: 6px;
   color: #dff4ff;
   font-family: var(--font-ui);
@@ -17,7 +17,7 @@
 
 /* With a calculation open under it, the note keeps to the calculation's width. */
 .note[data-calc] {
-  max-width: 420px;
+  max-width: min(420px, var(--note-room, 420px));
 }
 
 .note[data-calc] .chips {
@@ -160,7 +160,7 @@
 /* Predictions at the end of a pass, as bars. */
 .bars {
   display: grid;
-  grid-template-columns: auto 160px auto;
+  grid-template-columns: auto minmax(20px, 160px) auto;
   align-items: center;
   gap: 4px 8px;
 }

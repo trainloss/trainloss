@@ -295,6 +295,7 @@ export class Hologram {
     this.renderer.domElement.style.width = `${width}px`;
     this.renderer.domElement.style.height = `${height}px`;
     this.labels.setSize(width, height);
+    this.fitNotes(width);
     if (this.framed) this.fit(this.framed.box, false, this.framed.view);
     this.requestRender();
   }
@@ -313,10 +314,17 @@ export class Hologram {
     this.insets = { ...insets };
     const { clientWidth: width, clientHeight: height } = this.container;
     if (width === 0 || height === 0) return;
+    this.fitNotes(width);
     this.applyViewOffset(width, height);
     this.camera.updateProjectionMatrix();
     if (this.framed) this.fit(this.framed.box, true, this.framed.view);
     this.requestRender();
+  }
+
+  /** Tells notes how wide they can be, as `--note-room`, and still fit beside panels. */
+  private fitNotes(width: number): void {
+    const room = width - this.insets.left - this.insets.right - 2 * NOTE_MARGIN;
+    this.labels.domElement.style.setProperty('--note-room', `${Math.max(80, room)}px`);
   }
 
   private applyViewOffset(width: number, height: number): void {
