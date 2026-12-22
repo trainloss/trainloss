@@ -9,6 +9,7 @@ import {
   NetworkWeights,
   NO_ABLATIONS,
   planPass,
+  sameLayer,
   type Ablations,
   type NetworkAnalysis,
   type NetworkSpec,
@@ -347,6 +348,11 @@ function NetworkPanel({
   onReset,
 }: PanelProps) {
   const entry = selected ? analysis.layers[selected.layer] : undefined;
+  // An edit drops a layer's note, and it comes back once the layer is as published again.
+  const published = entry && model.spec.layers.find((layer) => layer.name === entry.layer.name);
+  const note =
+    entry?.layer.note ??
+    (published && sameLayer(published, entry.layer) ? published.note : undefined);
   const architecture: DetailRow[] = [...model.facts, ...layerCountRows(analysis)];
   if (analysis.connections) architecture.push(['Connections', count(analysis.connections)]);
 
@@ -356,7 +362,7 @@ function NetworkPanel({
         <section className={inspector.section} aria-label="Selected layer">
           <h3 className={inspector.heading}>{entry.layer.name}</h3>
           <Rows rows={networkLayerRows(entry, selected.part)} />
-          {entry.layer.note ? <p className={inspector.note}>{entry.layer.note}</p> : null}
+          {note ? <p className={inspector.note}>{note}</p> : null}
           {mode === 'weights' ? (
             <>
               <h4 className={inspector.subheading}>Weights</h4>

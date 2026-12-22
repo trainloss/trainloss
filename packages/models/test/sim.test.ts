@@ -138,7 +138,7 @@ describe('pass', () => {
   });
 });
 
-import { describeChanges, insertLayer, patchLayer, removeLayer } from '../src';
+import { describeChanges, insertLayer, patchLayer, removeLayer, sameLayer } from '../src';
 
 describe('edits', () => {
   it('describes changed, added and removed layers', () => {
@@ -153,6 +153,18 @@ describe('edits', () => {
     expect(changes).toContain('C3 reads every input map instead of the paper’s connection table');
     expect(changes).toContain('Added fc_new (fully connected layer) after F6');
     expect(() => analyzeNetwork(edited)).not.toThrow();
+  });
+
+  it('drops what is written about a layer once the layer is another one', () => {
+    const lenet = network('lenet-5');
+    const s2 = lenet.layers[2]!;
+    expect(s2.note).toContain('2 × 2 window');
+    const edited = patchLayer(lenet, 2, { size: 3 });
+    expect(edited.layers[2]!.note).toBeUndefined();
+    expect(edited.layers[3]!.note).toBe(lenet.layers[3]!.note);
+    // Setting it back makes it the published layer again.
+    expect(sameLayer(edited.layers[2]!, s2)).toBe(false);
+    expect(sameLayer(patchLayer(edited, 2, { size: 2 }).layers[2]!, s2)).toBe(true);
   });
 
   it('keeps shared tables the same size', () => {

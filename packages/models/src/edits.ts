@@ -76,11 +76,22 @@ function clone<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
-/** Applies a patch to one layer and keeps layers that depend on it consistent. */
+/** Whether two layers are the same but for what is written about them. */
+export function sameLayer(a: NetworkLayer, b: NetworkLayer): boolean {
+  const settings = (layer: NetworkLayer) =>
+    JSON.stringify(Object.entries({ ...layer, note: undefined }).sort());
+  return settings(a) === settings(b);
+}
+
+/**
+ * Applies a patch to one layer and keeps layers that depend on it consistent. The layer's
+ * note describes the published design, so it goes once the layer is another one.
+ */
 export function patchLayer(spec: NetworkSpec, index: number, patch: LayerPatch): NetworkSpec {
   const next = clone(spec);
   const layer = next.layers[index]!;
   Object.assign(layer, patch);
+  if (!sameLayer(layer, spec.layers[index]!)) delete layer.note;
   for (const [key, value] of Object.entries(patch)) {
     if (value === undefined) delete (layer as unknown as Record<string, unknown>)[key];
   }

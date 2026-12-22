@@ -203,7 +203,7 @@ export const NETWORK_LANDMARKS: readonly NetworkLandmark[] = [
           units: 10,
           bias: false,
           activation: 'rbf',
-          note: 'Euclidean radial basis function units: each class scores the distance between F6 and a stored 84-value pattern.',
+          note: 'Euclidean radial basis function units: each class scores the distance between F6 and a stored pattern.',
         },
       ],
     },
