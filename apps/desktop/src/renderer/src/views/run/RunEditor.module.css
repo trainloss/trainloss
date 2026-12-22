@@ -108,9 +108,21 @@
   font-variant-numeric: tabular-nums;
 }
 
+.latest[data-broken] {
+  color: var(--bad);
+}
+
 .plot {
   position: relative;
   height: 180px;
+}
+
+.noPlot {
+  margin: 0;
+  color: var(--ink-3);
+  font-size: var(--text-sm);
+  line-height: 180px;
+  text-align: center;
 }
 
 .plot svg {
@@ -144,6 +156,14 @@
 .raw {
   stroke-width: 1;
   opacity: 0.3;
+}
+
+/* Where a metric is NaN or infinite. */
+.broken {
+  fill: none;
+  stroke: var(--bad);
+  stroke-width: 4;
+  stroke-linecap: round;
 }
 
 .crosshair {

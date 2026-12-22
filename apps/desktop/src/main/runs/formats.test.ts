@@ -4,14 +4,37 @@ import {
   numericFields,
   parseCsv,
   parseJsonLines,
+  parsePythonJson,
   parseTrainerState,
 } from './formats';
 
 describe('numericFields', () => {
-  it('keeps finite numbers and flattens nested objects', () => {
+  it('keeps numbers and flattens nested objects', () => {
     expect(
-      numericFields({ step: 3, loss: 2.5, tag: 'a', nan: Number.NaN, train: { lr: 1e-4 } }),
-    ).toEqual({ step: 3, loss: 2.5, 'train/lr': 1e-4 });
+      numericFields({ step: 3, loss: Number.NaN, tag: 'a', note: null, train: { lr: 1e-4 } }),
+    ).toEqual({ step: 3, loss: Number.NaN, 'train/lr': 1e-4 });
+  });
+});
+
+describe('parsePythonJson', () => {
+  it('reads the numbers Python writes that JSON does not have', () => {
+    expect(parsePythonJson('{"a": NaN, "b": [Infinity, -Infinity], "c": 1}')).toEqual({
+      a: Number.NaN,
+      b: [Infinity, -Infinity],
+      c: 1,
+    });
+  });
+
+  it('leaves the same words alone inside strings', () => {
+    expect(parsePythonJson('{"NaN": NaN, "note": "loss is \\"NaN\\", not -Infinity"}')).toEqual({
+      NaN: Number.NaN,
+      note: 'loss is "NaN", not -Infinity',
+    });
+  });
+
+  it('still refuses what is not JSON', () => {
+    expect(() => parsePythonJson('loss: NaN')).toThrow();
+    expect(() => parsePythonJson('{"loss": NaNs}')).toThrow();
   });
 });
 
@@ -26,6 +49,16 @@ describe('parseJsonLines', () => {
       { step: 2, loss: 2.9 },
     ]);
     expect(chunk.subarray(consumed).toString()).toBe('{"step": 3');
+  });
+
+  it('keeps the records of a run that diverged', () => {
+    const chunk = Buffer.from(
+      '{"step": 1, "loss": 3}\n{"step": 2, "loss": NaN, "grad": Infinity}\n',
+    );
+    expect(parseJsonLines(chunk).rows).toEqual([
+      { step: 1, loss: 3 },
+      { step: 2, loss: Number.NaN, grad: Infinity },
+    ]);
   });
 
   it('consumes nothing without a newline', () => {
@@ -43,6 +76,14 @@ describe('parseCsv', () => {
     ]);
     expect(consumed).toBe(chunk.length - 3);
   });
+
+  it('reads nan and inf, and leaves out words', () => {
+    const { rows } = parseCsv('step,loss,grad,note', Buffer.from('1,nan,-inf,ok\n2,NaN,inf,\n'));
+    expect(rows).toEqual([
+      { step: 1, loss: Number.NaN, grad: -Infinity },
+      { step: 2, loss: Number.NaN, grad: Infinity },
+    ]);
+  });
 });
 
 describe('parseTrainerState', () => {
@@ -57,6 +98,17 @@ describe('parseTrainerState', () => {
     expect(parseTrainerState(text)).toEqual([
       { epoch: 0.5, grad_norm: 1.2, learning_rate: 5e-5, loss: 2.4, step: 10 },
       { epoch: 1, eval_loss: 2.2, eval_runtime: 3.1, step: 20 },
+    ]);
+  });
+});
+
+describe('parseTrainerState with NaN', () => {
+  it('opens a state that holds one', () => {
+    const text =
+      '{"best_metric": NaN, "log_history": [{"loss": NaN, "step": 10}, {"loss": 2, "step": 20}]}';
+    expect(parseTrainerState(text)).toEqual([
+      { loss: Number.NaN, step: 10 },
+      { loss: 2, step: 20 },
     ]);
   });
 });

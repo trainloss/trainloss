@@ -17,7 +17,7 @@ export class RunSeries {
       // Without a step field, records are numbered in order.
       const x = this.xField !== null ? row[this.xField] : this.rows;
       this.rows += 1;
-      if (x === undefined) continue;
+      if (x === undefined || !Number.isFinite(x)) continue;
       for (const [field, value] of Object.entries(row)) {
         if (field === this.xField) continue;
         let series = this.metrics.get(field);
@@ -34,7 +34,8 @@ export class RunSeries {
 
 /**
  * Exponential moving average with the start-up bias removed, as TensorBoard smooths.
- * `weight` 0 leaves values unchanged.
+ * `weight` 0 leaves values unchanged. NaN and infinite values stay as they are and do not
+ * enter the average.
  */
 export function smooth(values: number[], weight: number): number[] {
   if (weight <= 0) return values;
@@ -43,6 +44,10 @@ export function smooth(values: number[], weight: number): number[] {
   let count = 0;
   for (let i = 0; i < values.length; i += 1) {
     const value = values[i]!;
+    if (!Number.isFinite(value)) {
+      out[i] = value;
+      continue;
+    }
     last = last * weight + (1 - weight) * value;
     count += 1;
     out[i] = last / (1 - weight ** count);
@@ -51,8 +56,9 @@ export function smooth(values: number[], weight: number): number[] {
 }
 
 /**
- * Reduces a series to at most two points per bucket, its lowest and highest, so a line
- * drawn from it keeps every spike. Points stay in x order.
+ * Reduces a series to the lowest and highest point of each bucket, so a line drawn from it
+ * keeps every spike, and one that is not finite, so it keeps its gaps. Points stay in x
+ * order.
  */
 export function downsample(series: Series, buckets: number): Series {
   const length = series.x.length;
@@ -63,19 +69,38 @@ export function downsample(series: Series, buckets: number): Series {
   for (let b = 0; b < buckets; b += 1) {
     const start = Math.floor(b * size);
     const end = Math.min(length, Math.floor((b + 1) * size));
-    let low = start;
-    let high = start;
+    let low = -1;
+    let high = -1;
+    let broken = -1;
     for (let i = start; i < end; i += 1) {
-      if (series.y[i]! < series.y[low]!) low = i;
-      if (series.y[i]! > series.y[high]!) high = i;
+      const value = series.y[i]!;
+      if (!Number.isFinite(value)) broken = i;
+      else {
+        if (low < 0 || value < series.y[low]!) low = i;
+        if (high < 0 || value > series.y[high]!) high = i;
+      }
     }
-    for (const i of low <= high ? [low, high] : [high, low]) {
+    for (const i of [low, high, broken].sort((a, b) => a - b)) {
+      if (i < 0) continue;
       if (x.length && x[x.length - 1] === series.x[i] && y[y.length - 1] === series.y[i]) continue;
       x.push(series.x[i]!);
       y.push(series.y[i]!);
     }
   }
   return { x, y };
+}
+
+/** The stretches of x over which a series is NaN or infinite, each from its first to its last. */
+export function brokenStretches(series: Series): [number, number][] {
+  const stretches: [number, number][] = [];
+  let open = false;
+  series.y.forEach((value, i) => {
+    const broken = !Number.isFinite(value);
+    if (broken && open) stretches[stretches.length - 1]![1] = series.x[i]!;
+    else if (broken) stretches.push([series.x[i]!, series.x[i]!]);
+    open = broken;
+  });
+  return stretches;
 }
 
 /** The lowest and highest finite values, without spreading a long array into arguments. */

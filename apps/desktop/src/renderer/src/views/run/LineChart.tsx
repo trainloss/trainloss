@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'r
 import { tip } from '../../ui/Tooltip';
 import styles from './RunEditor.module.css';
 import {
+  brokenStretches,
   downsample,
   extent,
   formatValue,
@@ -21,19 +22,40 @@ const LABEL_CHARACTER = 6;
 /** Pixels from the right edge within which a step label is set to end at the edge. */
 const END_ROOM = 24;
 
+/** A line through the values that are finite. It stops where they are not. */
 function linePath(series: Series, toX: (x: number) => number, toY: (y: number) => number): string {
   let path = '';
+  let drawing = false;
   for (let i = 0; i < series.x.length; i += 1) {
     const y = series.y[i]!;
-    if (!Number.isFinite(y)) continue;
-    path += `${path ? 'L' : 'M'}${toX(series.x[i]!).toFixed(1)},${toY(y).toFixed(1)}`;
+    const finite = Number.isFinite(y);
+    if (finite) {
+      const point = `${toX(series.x[i]!).toFixed(1)},${toY(y).toFixed(1)}`;
+      // A line of no length draws a value between two gaps as a dot.
+      path += drawing ? `L${point}` : `M${point}h0`;
+    }
+    drawing = finite;
+  }
+  return path;
+}
+
+/** Marks along the bottom of a chart over the steps where a series is NaN or infinite. */
+function brokenPath(series: Series, toX: (x: number) => number): string {
+  let path = '';
+  let end = -Infinity;
+  for (const [from, to] of brokenStretches(series)) {
+    // Stretches closer than a pixel are one mark.
+    path += toX(from) - end < 1 ? '' : `M${toX(from).toFixed(1)},${HEIGHT - MARGIN.bottom}`;
+    end = toX(to);
+    path += `H${end.toFixed(1)}`;
   }
   return path;
 }
 
 /**
  * One metric against the step: the raw values faintly and, with smoothing, the smoothed
- * line on top. Hovering shows the nearest record.
+ * line on top. Steps where the value is NaN or infinite are marked along the bottom.
+ * Hovering shows the nearest record.
  */
 export function LineChart({
   name,
@@ -66,9 +88,10 @@ export function LineChart({
   const plot = useMemo(() => {
     const innerHeight = HEIGHT - MARGIN.top - MARGIN.bottom;
     const range = extent(series.y);
-    if (!range || !width) return null;
-    const xMin = series.x[0]!;
-    const xMax = series.x[series.x.length - 1]!;
+    // A run that was resumed can go back to an earlier step.
+    const steps = extent(series.x);
+    if (!range || !steps || !width) return null;
+    const [xMin, xMax] = steps;
     let [yMin, yMax] = range;
     if (yMin === yMax) {
       yMin -= Math.abs(yMin) * 0.1 || 1;
@@ -99,6 +122,7 @@ export function LineChart({
       line: smoothed
         ? linePath(downsample({ x: series.x, y: smoothed }, innerWidth), toX, toY)
         : null,
+      broken: brokenPath(series, toX),
       yTicks,
       yLabels,
       xTicks,
@@ -118,6 +142,7 @@ export function LineChart({
 
   const latest = series.y[series.y.length - 1];
   const shown = hover !== null && hover < series.x.length ? hover : null;
+  const shownY = shown === null ? Number.NaN : (plot?.smoothed ?? series.y)[shown]!;
   const single = series.x.length === 1;
 
   return (
@@ -125,7 +150,11 @@ export function LineChart({
       <figcaption className={styles.chartHeader}>
         <span className={styles.chartName}>{name}</span>
         {latest !== undefined ? (
-          <span className={styles.latest} {...tip('Latest value')}>
+          <span
+            className={styles.latest}
+            data-broken={!Number.isFinite(latest) || undefined}
+            {...tip('Latest value')}
+          >
             {formatValue(latest)}
           </span>
         ) : null}
@@ -182,6 +211,7 @@ export function LineChart({
                 {plot.line ? <path className={styles.line} d={plot.line} /> : null}
               </>
             )}
+            {plot.broken ? <path className={styles.broken} d={plot.broken} /> : null}
             {shown !== null ? (
               <g>
                 <line
@@ -191,12 +221,14 @@ export function LineChart({
                   y1={MARGIN.top}
                   y2={HEIGHT - MARGIN.bottom}
                 />
-                <circle
-                  className={styles.point}
-                  cx={plot.toX(series.x[shown]!)}
-                  cy={plot.toY((plot.smoothed ?? series.y)[shown]!)}
-                  r={4}
-                />
+                {Number.isFinite(shownY) ? (
+                  <circle
+                    className={styles.point}
+                    cx={plot.toX(series.x[shown]!)}
+                    cy={plot.toY(shownY)}
+                    r={4}
+                  />
+                ) : null}
               </g>
             ) : null}
             <rect
@@ -209,6 +241,8 @@ export function LineChart({
               onPointerLeave={() => setHover(null)}
             />
           </svg>
+        ) : width && series.y.length ? (
+          <p className={styles.noPlot}>Every value is NaN or infinite</p>
         ) : null}
         {plot && shown !== null ? (
           <div
@@ -226,10 +260,10 @@ export function LineChart({
               <span>Value</span>
               <span>{formatValue(series.y[shown]!)}</span>
             </div>
-            {plot.smoothed ? (
+            {plot.smoothed && Number.isFinite(shownY) ? (
               <div>
                 <span>Smoothed</span>
-                <span>{formatValue(plot.smoothed[shown]!)}</span>
+                <span>{formatValue(shownY)}</span>
               </div>
             ) : null}
           </div>

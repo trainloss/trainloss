@@ -346,14 +346,18 @@ interface MetricSummary {
   count: number;
   last: number;
   lastStep: number;
+  /** The lowest finite value and its step, once there is one. */
   min: number;
-  minStep: number;
+  minStep: number | null;
+  /** How many values are NaN or infinite, and the step of the first. */
+  broken: number;
+  brokenStep: number | null;
 }
 
 const readRunTool: Tool = {
   name: 'read_run',
   description:
-    "Summarizes a training run's logged metrics: for each metric, the number of records, the latest value, and the lowest value with its step. Give a metrics.jsonl or metrics.csv file, or a Hugging Face Trainer output folder.",
+    "Summarizes a training run's logged metrics: for each metric, the number of records, the latest value, the lowest value with its step, and from which step on there are NaN or infinite values. Give a metrics.jsonl or metrics.csv file, or a Hugging Face Trainer output folder.",
   schema: schema({ path: { type: 'string', description: 'Relative to the project root.' } }, [
     'path',
   ]),
@@ -373,15 +377,26 @@ const readRunTool: Tool = {
         records += 1;
         for (const [name, value] of Object.entries(row)) {
           if (name === stepField) continue;
-          const entry = metrics.get(name);
+          let entry = metrics.get(name);
           if (!entry) {
-            metrics.set(name, { count: 1, last: value, lastStep: step, min: value, minStep: step });
-            continue;
+            entry = {
+              count: 0,
+              last: value,
+              lastStep: step,
+              min: Infinity,
+              minStep: null,
+              broken: 0,
+              brokenStep: null,
+            };
+            metrics.set(name, entry);
           }
           entry.count += 1;
           entry.last = value;
           entry.lastStep = step;
-          if (value < entry.min) {
+          if (!Number.isFinite(value)) {
+            entry.broken += 1;
+            entry.brokenStep ??= step;
+          } else if (value < entry.min) {
             entry.min = value;
             entry.minStep = step;
           }
@@ -394,9 +409,15 @@ const readRunTool: Tool = {
     const label = stepField ?? 'record';
     return [
       `${records} records, x axis: ${label}`,
-      ...[...metrics].map(
-        ([name, m]) =>
-          `${name}: ${m.count} values, latest ${m.last} at ${label} ${m.lastStep}, lowest ${m.min} at ${label} ${m.minStep}`,
+      ...[...metrics].map(([name, m]) =>
+        [
+          `${name}: ${m.count} values`,
+          `latest ${m.last} at ${label} ${m.lastStep}`,
+          ...(m.minStep === null ? [] : [`lowest ${m.min} at ${label} ${m.minStep}`]),
+          ...(m.brokenStep === null
+            ? []
+            : [`${m.broken} NaN or infinite, the first at ${label} ${m.brokenStep}`]),
+        ].join(', '),
       ),
     ].join('\n');
   },

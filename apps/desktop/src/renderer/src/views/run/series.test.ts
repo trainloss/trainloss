@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  brokenStretches,
   downsample,
   extent,
   formatValue,
@@ -29,6 +30,15 @@ describe('RunSeries', () => {
     series.add([{ loss: 1 }]);
     expect(series.metrics.get('loss')?.x).toEqual([0, 1, 2]);
   });
+
+  it('keeps values that are not finite, and skips such steps', () => {
+    const series = new RunSeries();
+    series.add([
+      { step: 1, loss: Number.NaN },
+      { step: Number.NaN, loss: 2 },
+    ]);
+    expect(series.metrics.get('loss')).toEqual({ x: [1], y: [Number.NaN] });
+  });
 });
 
 describe('smooth', () => {
@@ -42,6 +52,10 @@ describe('smooth', () => {
     expect(out[0]).toBe(0);
     expect(out[1]).toBeCloseTo(10 * (0.5 / 0.75));
     expect(out[2]!).toBeGreaterThan(out[1]!);
+  });
+
+  it('goes on after a value that is not finite', () => {
+    expect(smooth([4, Number.NaN, Infinity, 4], 0.5)).toEqual([4, Number.NaN, Infinity, 4]);
   });
 
   it('leaves values alone at weight 0', () => {
@@ -60,9 +74,29 @@ describe('downsample', () => {
     expect(reduced.x).toEqual([...reduced.x].sort((a, b) => a - b));
   });
 
+  it('keeps the gaps, and the extremes beside them', () => {
+    const x = Array.from({ length: 1000 }, (_, i) => i);
+    const y = x.map((i) => (i >= 500 && i < 600 ? Number.NaN : i === 499 ? 9 : 1));
+    const reduced = downsample({ x, y }, 50);
+    expect(Math.max(...reduced.y.filter(Number.isFinite))).toBe(9);
+    expect(reduced.x.filter((_, i) => Number.isNaN(reduced.y[i]!)).length).toBe(5);
+    expect(reduced.x).toEqual([...reduced.x].sort((a, b) => a - b));
+  });
+
   it('returns short series unchanged', () => {
     const series = { x: [1, 2], y: [3, 4] };
     expect(downsample(series, 10)).toBe(series);
+  });
+});
+
+describe('brokenStretches', () => {
+  it('finds where a series is not finite', () => {
+    const y = [1, Number.NaN, Infinity, 2, Number.NaN];
+    expect(brokenStretches({ x: [10, 20, 30, 40, 50], y })).toEqual([
+      [20, 30],
+      [50, 50],
+    ]);
+    expect(brokenStretches({ x: [1, 2], y: [3, 4] })).toEqual([]);
   });
 });
 

@@ -2,14 +2,34 @@ import type { RunRow } from '@shared/runs';
 
 /**
  * Parsers for training logs. Each returns rows of the numeric fields in a record; other
- * fields are dropped. Nested objects are flattened with `/`, as in `train/loss`.
+ * fields are dropped. Nested objects are flattened with `/`, as in `train/loss`. NaN and
+ * infinity are values like any other: they are what shows that a run diverged.
  */
 
 const MAX_DEPTH = 3;
 
+/** Stands for NaN while a text is parsed. */
+const NAN = '\u0000NaN';
+/** The numbers Python writes that JSON has no way to write, and strings, to leave them alone. */
+const PYTHON_NUMBER = /"(?:[^"\\]|\\.)*"|-?\bInfinity\b|\bNaN\b/g;
+
+/** Parses JSON as Python's json module writes it, with NaN, Infinity and -Infinity. */
+export function parsePythonJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    if (!/NaN|Infinity/.test(text)) throw error;
+  }
+  const standard = text.replace(PYTHON_NUMBER, (token) => {
+    if (token.startsWith('"')) return token;
+    return token === 'NaN' ? JSON.stringify(NAN) : token.replace('Infinity', '1e999');
+  });
+  return JSON.parse(standard, (_key, value: unknown) => (value === NAN ? Number.NaN : value));
+}
+
 function flatten(value: unknown, prefix: string, row: RunRow, depth: number): void {
   if (typeof value === 'number') {
-    if (Number.isFinite(value) && prefix) row[prefix] = value;
+    if (prefix) row[prefix] = value;
     return;
   }
   if (!value || typeof value !== 'object' || Array.isArray(value) || depth >= MAX_DEPTH) return;
@@ -37,7 +57,7 @@ export function parseJsonLines(chunk: Buffer): { rows: RunRow[]; consumed: numbe
     const text = line.trim();
     if (!text) continue;
     try {
-      const row = numericFields(JSON.parse(text));
+      const row = numericFields(parsePythonJson(text));
       if (Object.keys(row).length) rows.push(row);
     } catch {
       // A line that is not JSON, such as a stray print, is skipped.
@@ -48,6 +68,14 @@ export function parseJsonLines(chunk: Buffer): { rows: RunRow[]; consumed: numbe
 
 function csvCells(line: string): string[] {
   return line.split(',').map((cell) => cell.trim().replace(/^"(.*)"$/, '$1'));
+}
+
+/** The number in a cell, or null. Python writes `nan`, `inf` and `-inf`. */
+function cellNumber(cell: string): number | null {
+  const special = /^([+-]?)(?:(nan)|inf(?:inity)?)$/i.exec(cell);
+  if (special) return special[2] ? Number.NaN : special[1] === '-' ? -Infinity : Infinity;
+  const value = cell === '' ? Number.NaN : Number(cell);
+  return Number.isFinite(value) ? value : null;
 }
 
 /** Parses complete CSV lines after the header, as Lightning's CSVLogger writes them. */
@@ -61,8 +89,8 @@ export function parseCsv(header: string, chunk: Buffer): { rows: RunRow[]; consu
     const row: RunRow = {};
     csvCells(line).forEach((cell, index) => {
       const name = names[index];
-      const value = cell === '' ? Number.NaN : Number(cell);
-      if (name && Number.isFinite(value)) row[name] = value;
+      const value = cellNumber(cell);
+      if (name && value !== null) row[name] = value;
     });
     if (Object.keys(row).length) rows.push(row);
   }
@@ -71,7 +99,7 @@ export function parseCsv(header: string, chunk: Buffer): { rows: RunRow[]; consu
 
 /** Rows of a Hugging Face Trainer state: its `log_history`. */
 export function parseTrainerState(text: string): RunRow[] {
-  const state = JSON.parse(text) as { log_history?: unknown };
+  const state = parsePythonJson(text) as { log_history?: unknown };
   if (!Array.isArray(state.log_history)) return [];
   return state.log_history.map(numericFields).filter((row) => Object.keys(row).length > 0);
 }
