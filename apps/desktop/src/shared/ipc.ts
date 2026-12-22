@@ -130,6 +130,8 @@ export interface IpcRequests {
   'fs:create': { args: [path: string, kind: 'file' | 'directory']; result: void };
   'fs:rename': { args: [from: string, to: string]; result: void };
   'fs:trash': { args: [path: string]; result: void };
+  /** Names of the open files with unsaved changes, sent whenever they change. */
+  'files:unsaved': { args: [names: string[]]; result: void };
   'shell:reveal': { args: [path: string]; result: void };
   'clipboard:write': { args: [text: string]; result: void };
   'menu:context': {
@@ -265,7 +267,7 @@ export interface IpcEvents {
   /** The repository changed: a command ran here or git ran elsewhere. */
   'git:changed': { payload: null };
   'models:customChanged': { payload: CustomModel[] };
-  /** Something for the window to do for the agent's app tools; it answers on `app:reply`. */
+  /** Something for the window to do; it answers on `app:reply`. */
   'app:command': { payload: AppRequest };
 }
 
@@ -287,6 +289,7 @@ const REQUESTS: Record<RequestChannel, true> = {
   'fs:create': true,
   'fs:rename': true,
   'fs:trash': true,
+  'files:unsaved': true,
   'shell:reveal': true,
   'clipboard:write': true,
   'menu:context': true,

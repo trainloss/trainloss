@@ -3,9 +3,9 @@ import { BrowserWindow } from 'electron';
 import type { AppCommand, AppReply } from '@shared/app-commands';
 
 /**
- * Requests from the main process to the window, for the agent's app tools: the window
- * owns the open tabs, the model edits and the PDF reader, so it carries out the command
- * and answers with text for the agent.
+ * Requests from the main process to the window, for the agent's app tools and for saving
+ * files before the window closes. The window owns the open tabs, the model edits and the
+ * PDF reader, so it carries out the command and answers with text.
  */
 
 const TIMEOUT_MS = 60_000;

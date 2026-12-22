@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { registerBuiltinCommands } from './commands/builtin';
+import { reportUnsaved } from './editor/actions';
 import { initDocuments } from './editor/documents';
 import { initEngine } from './state/engine';
 import { initConnections } from './state/connections';
@@ -17,6 +18,7 @@ import './styles/base.css';
 
 registerBuiltinCommands();
 initDocuments();
+reportUnsaved();
 initNotebooks();
 void initSettings();
 void initOutput();

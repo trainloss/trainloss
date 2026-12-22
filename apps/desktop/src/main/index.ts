@@ -11,6 +11,7 @@ import { handleAppScheme, registerAppScheme } from './protocol';
 import { applySecurityDefaults } from './security';
 import { initSettings } from './settings';
 import { allTerminalsExited, hasTerminals, killAllTerminals } from './terminal';
+import { answerForClosing, closingNeedsAnswer } from './unsaved';
 import { createMainWindow } from './window';
 import { restoreLastWorkspace } from './workspace';
 
@@ -58,6 +59,14 @@ if (!app.requestSingleInstanceLock()) {
   // Terminal processes get a moment to exit, so none outlive the app.
   let terminalsStopped = false;
   app.on('before-quit', (event) => {
+    // Asked first: a quit the user cancels must leave the agent and terminals running.
+    if (closingNeedsAnswer()) {
+      event.preventDefault();
+      void answerForClosing().then((yes) => {
+        if (yes) app.quit();
+      });
+      return;
+    }
     // Ends a command the agent is running.
     stopAgent();
     if (terminalsStopped || !hasTerminals()) return;

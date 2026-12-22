@@ -4,6 +4,7 @@ import icon from '../../resources/icon.png?asset';
 import { engine } from './engine/engine';
 import { APP_ORIGIN } from './protocol';
 import { killAllTerminals } from './terminal';
+import { answerForClosing, closingNeedsAnswer, setUnsaved } from './unsaved';
 
 export const TITLE_BAR_HEIGHT = 36;
 
@@ -41,10 +42,19 @@ export function createMainWindow(): BrowserWindow {
 
   window.once('ready-to-show', () => window.show());
 
+  window.on('close', (event) => {
+    if (!closingNeedsAnswer()) return;
+    event.preventDefault();
+    void answerForClosing().then((yes) => {
+      if (yes && !window.isDestroyed()) window.close();
+    });
+  });
+
   // Kernels and terminals belong to the page that started them. A reloaded page cannot
   // reach them.
   let loaded = false;
   window.webContents.on('did-navigate', () => {
+    setUnsaved([]);
     if (loaded) {
       void engine.shutdownKernels();
       killAllTerminals();
@@ -52,6 +62,7 @@ export function createMainWindow(): BrowserWindow {
     loaded = true;
   });
   window.on('closed', () => {
+    setUnsaved([]);
     void engine.shutdownKernels();
     killAllTerminals();
   });

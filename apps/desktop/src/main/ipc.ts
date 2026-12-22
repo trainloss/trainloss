@@ -51,6 +51,7 @@ import { createProject } from './projects';
 import { createFromTemplate, listTemplates } from './templates';
 import { readRun, scanRuns } from './runs';
 import { createTerminal, killTerminal, resizeTerminal, writeTerminal } from './terminal';
+import { setUnsaved } from './unsaved';
 import { allSettings, setSetting } from './settings';
 import {
   closeWorkspace,
@@ -116,6 +117,7 @@ export function registerIpc(): void {
   handle('fs:create', (_context, path, kind) => createEntry(path, kind));
   handle('fs:rename', (_context, from, to) => renameEntry(from, to));
   handle('fs:trash', (_context, path) => trashEntry(path));
+  handle('files:unsaved', (_context, names) => setUnsaved(names));
 
   handle('shell:reveal', (_context, path) => revealEntry(path));
   handle('clipboard:write', (_context, text) => clipboard.writeText(text));

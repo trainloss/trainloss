@@ -25,6 +25,19 @@ export function unsavedTabs(tabs: readonly EditorTab[]): EditorTab[] {
   return tabs.filter((tab) => tab.dirty && tab.input.kind === 'file');
 }
 
+/** Tells the main process which files are unsaved, so closing the window asks about them. */
+export function reportUnsaved(): void {
+  let reported = '[]';
+  useEditors.subscribe((state, previous) => {
+    if (state.tabs === previous.tabs) return;
+    const names = unsavedTabs(state.tabs).map((tab) => tab.title);
+    const next = JSON.stringify(names);
+    if (next === reported) return;
+    reported = next;
+    void invoke('files:unsaved', names);
+  });
+}
+
 /**
  * Saves the files of `tabs`. False when one is still unsaved: it could not be written, or
  * the user kept the version another program wrote to disk.

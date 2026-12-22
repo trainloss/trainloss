@@ -12,6 +12,7 @@ import {
 import type { AppCommand, AppRequest, ModelViewMode } from '@shared/app-commands';
 import { hubSource } from '@shared/models';
 import { paperKey, type PdfSource } from '@shared/papers';
+import { saveTabs, unsavedTabs } from '../editor/actions';
 import { errorMessage, invoke, subscribe } from '../lib/bridge';
 import { relativeTo } from '../lib/paths';
 import { rememberedMode } from '../views/model/CanvasOverlay';
@@ -224,6 +225,11 @@ async function run(command: AppCommand): Promise<string> {
       return pdfText(command.pdf, command.first, command.maxCharacters);
     case 'open-pdf':
       return openPdf(command.pdf, command.title);
+    case 'save-files':
+      if (!(await saveTabs(unsavedTabs(useEditors.getState().tabs)))) {
+        throw new Error('Some files are still unsaved');
+      }
+      return 'Saved every file.';
   }
 }
 
