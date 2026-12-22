@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { WorkspaceInfo } from '@shared/ipc';
 import { invoke, subscribe } from '../lib/bridge';
+import { useEditors } from './editors';
 
 interface WorkspaceState {
   workspace: WorkspaceInfo | null;
@@ -28,6 +29,10 @@ async function refreshRecent() {
 
 export async function initWorkspace(): Promise<void> {
   subscribe('workspace:changed', (workspace) => {
+    // The main process asked about unsaved files before it changed folders.
+    const left = useWorkspace.getState().workspace?.root;
+    const root = workspace?.root ?? null;
+    if (left && left !== root) useEditors.getState().leaveFolder(left, root);
     useWorkspace.setState({ workspace });
     void refreshRecent();
   });

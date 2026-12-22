@@ -13,6 +13,34 @@ const inputs = () => useEditors.getState().tabs.map((tab) => tab.input);
 
 beforeEach(() => useEditors.setState({ tabs: [], activeId: null }));
 
+describe('opening another folder', () => {
+  it('closes what belongs to the old folder and keeps the rest', () => {
+    open({ kind: 'file', path: '/work/old/a.py' });
+    open({ kind: 'model', source: notebookModelSource('/work/old/a.py', 'Net') });
+    open({ kind: 'run', source: '/work/old/runs/a' });
+    open({ kind: 'diff', root: '/work/old', path: 'a.py', staged: false });
+    open({ kind: 'dataset', source: '/data/elsewhere' });
+    open({ kind: 'model', source: 'builtin:lenet-5' });
+    useEditors.getState().activate('file:/work/old/a.py');
+
+    useEditors.getState().leaveFolder('/work/old', '/work/new');
+    expect(inputs()).toEqual([
+      { kind: 'dataset', source: '/data/elsewhere' },
+      { kind: 'model', source: 'builtin:lenet-5' },
+    ]);
+    expect(useEditors.getState().activeId).toBe('model:builtin:lenet-5');
+  });
+
+  it('keeps files the new folder also holds', () => {
+    open({ kind: 'file', path: '/work/old/a.py' });
+    open({ kind: 'commit', root: '/work', sha: 'abc1234' });
+    useEditors.getState().leaveFolder('/work/old', '/work');
+    expect(inputs()).toHaveLength(2);
+    useEditors.getState().leaveFolder('/work', null);
+    expect(inputs()).toHaveLength(0);
+  });
+});
+
 describe('renaming what tabs show', () => {
   it('follows a folder in every kind of tab that reads from it', () => {
     open({ kind: 'file', path: 'C:\\work\\src\\model.py' });

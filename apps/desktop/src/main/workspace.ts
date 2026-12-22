@@ -15,6 +15,7 @@ import type { DirEntry, FileContent, WorkspaceInfo, WrittenFile } from '@shared/
 import { broadcast } from './broadcast';
 import { JsonStore } from './json-store';
 import { resolveInside } from './paths';
+import { releaseUnsaved } from './unsaved';
 import { TreeWatcher } from './watcher';
 
 const MAX_RECENT = 10;
@@ -66,9 +67,14 @@ async function entryPath(path: string): Promise<string> {
   return join(await workspacePath(dirname(absolute)), basename(absolute));
 }
 
-async function activate(folder: string): Promise<WorkspaceInfo> {
+/**
+ * Makes `folder` the open one. Files open from the folder before it close with it, so the
+ * user is asked about unsaved ones first; null when they chose to stay.
+ */
+async function activate(folder: string): Promise<WorkspaceInfo | null> {
   const root = await realpath(folder);
   if (!(await stat(root)).isDirectory()) throw new Error(`Not a folder: ${folder}`);
+  if (current && current.root !== root && !(await releaseUnsaved())) return null;
 
   watcher?.stop();
   current = { root, name: basename(root) || root };
@@ -99,8 +105,8 @@ export async function openWorkspace(path?: string): Promise<WorkspaceInfo | null
   return activate(folder);
 }
 
-/** Opens a folder the main process chose, such as a new project. */
-export function openFolder(folder: string): Promise<WorkspaceInfo> {
+/** Opens a folder the main process chose, such as a new project. Null when the user stays. */
+export function openFolder(folder: string): Promise<WorkspaceInfo | null> {
   return activate(folder);
 }
 
@@ -115,6 +121,7 @@ export async function restoreLastWorkspace(): Promise<void> {
 }
 
 export async function closeWorkspace(): Promise<void> {
+  if (!(await releaseUnsaved())) return;
   watcher?.stop();
   watcher = null;
   current = null;

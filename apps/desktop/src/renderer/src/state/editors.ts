@@ -2,7 +2,7 @@ import { networkLandmarkFor } from '@trainloss/models';
 import { create } from 'zustand';
 import { cacheFolderRepo, notebookModelSource, parseNotebookModelSource } from '@shared/models';
 import { runName } from '@shared/runs';
-import { basename, movedPath } from '../lib/paths';
+import { basename, isWithin, movedPath } from '../lib/paths';
 import { documentedDataset } from '../views/dataset/composition';
 import { customModelFor } from './custom-models';
 
@@ -90,6 +90,26 @@ function movedInput(input: EditorInput, from: string, to: string): EditorInput {
   }
 }
 
+/** Whether a tab still works once the open folder changes from `from` to `to`. */
+function outlives(input: EditorInput, from: string, to: string | null): boolean {
+  const stays = (path: string) => !isWithin(from, path) || (to !== null && isWithin(to, path));
+  switch (input.kind) {
+    case 'file':
+      return stays(input.path);
+    case 'model':
+      return stays(parseNotebookModelSource(input.source)?.path ?? input.source);
+    case 'dataset':
+    case 'run':
+      return stays(input.source);
+    case 'diff':
+    case 'commit':
+      // Git answers for the repository the open folder is in.
+      return to !== null && isWithin(input.root, to);
+    case 'paper':
+      return true;
+  }
+}
+
 interface EditorsState {
   tabs: EditorTab[];
   activeId: string | null;
@@ -97,6 +117,8 @@ interface EditorsState {
   activate(id: string): void;
   close(id: string): void;
   closeOthers(id: string): void;
+  /** Closes the tabs that belong to a folder no longer open. */
+  leaveFolder(from: string, to: string | null): void;
   setDirty(id: string, dirty: boolean): void;
   /** Follows a renamed file or folder in every tab that shows something from it. */
   rename(from: string, to: string): void;
@@ -132,6 +154,14 @@ export const useEditors = create<EditorsState>()((set, get) => ({
 
   closeOthers(id) {
     set((state) => ({ tabs: state.tabs.filter((tab) => tab.id === id), activeId: id }));
+  },
+
+  leaveFolder(from, to) {
+    set((state) => {
+      const tabs = state.tabs.filter((tab) => outlives(tab.input, from, to));
+      const kept = tabs.some((tab) => tab.id === state.activeId);
+      return { tabs, activeId: kept ? state.activeId : (tabs[tabs.length - 1]?.id ?? null) };
+    });
   },
 
   setDirty(id, dirty) {

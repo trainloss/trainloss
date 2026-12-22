@@ -46,7 +46,7 @@ export async function listTemplates(): Promise<ProjectTemplate[]> {
 
 /**
  * Copies a template into an empty folder the user chooses and opens it. Returns null
- * when the user cancels.
+ * when the user cancels, or stays in the folder that is open.
  */
 export async function createFromTemplate(
   id: unknown,
@@ -73,5 +73,6 @@ export async function createFromTemplate(
     filter: (source) => !SKIPPED.has(basename(source)),
   });
   const workspace = await openFolder(folder);
+  if (!workspace) return null;
   return { root: workspace.root, open: meta.open ? join(workspace.root, meta.open) : null };
 }

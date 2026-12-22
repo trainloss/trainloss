@@ -97,7 +97,6 @@ export async function createProject(
     if (file.bytes) await writeFile(path, file.bytes, { flag: 'wx' });
     else await writeFile(path, file.text ?? '', { encoding: 'utf8', flag: 'wx' });
   }
-  const opened = open === true;
-  if (opened) await openFolder(root);
+  const opened = open === true && (await openFolder(root)) !== null;
   return { root, opened };
 }
