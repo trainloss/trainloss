@@ -31,8 +31,6 @@ type Corner = 'nw' | 'ne' | 'sw' | 'se';
 const CORNERS: readonly Corner[] = ['nw', 'ne', 'sw', 'se'];
 const MIN_WIDTH = 560;
 const MIN_HEIGHT = 380;
-/** Room kept around the window, so its edges never leave the app. */
-const EDGE = 24;
 const SIZE_KEY = 'trainloss.settings.size';
 const NAV_KEY = 'trainloss.settings.nav';
 const NAV_MIN = 140;
@@ -44,18 +42,16 @@ interface Size {
   height: number;
 }
 
-function clampSize(size: Size): Size {
-  return {
-    width: Math.min(window.innerWidth - EDGE, Math.max(MIN_WIDTH, size.width)),
-    height: Math.min(window.innerHeight - EDGE, Math.max(MIN_HEIGHT, size.height)),
-  };
+/** The stylesheet keeps the largest size inside the app, whatever size that has. */
+function atLeast(size: Size): Size {
+  return { width: Math.max(MIN_WIDTH, size.width), height: Math.max(MIN_HEIGHT, size.height) };
 }
 
 function storedSize(): Size | null {
   try {
     const parsed = JSON.parse(window.localStorage.getItem(SIZE_KEY) ?? '') as Partial<Size>;
     if (typeof parsed.width === 'number' && typeof parsed.height === 'number') {
-      return clampSize({ width: parsed.width, height: parsed.height });
+      return atLeast({ width: parsed.width, height: parsed.height });
     }
   } catch {
     // The default size, from the stylesheet.
@@ -139,21 +135,22 @@ export function SettingsModal() {
     grip.setPointerCapture(event.pointerId);
     const start = element.getBoundingClientRect();
     const from = { x: event.clientX, y: event.clientY };
-    let last: Size = { width: start.width, height: start.height };
     const onMove = (move: PointerEvent) => {
       const dx = move.clientX - from.x;
       const dy = move.clientY - from.y;
-      last = clampSize({
-        width: start.width + (corner.includes('e') ? dx : -dx) * 2,
-        height: start.height + (corner.includes('s') ? dy : -dy) * 2,
-      });
-      setSize(last);
+      setSize(
+        atLeast({
+          width: start.width + (corner.includes('e') ? dx : -dx) * 2,
+          height: start.height + (corner.includes('s') ? dy : -dy) * 2,
+        }),
+      );
     };
     const onUp = () => {
       grip.removeEventListener('pointermove', onMove);
       grip.removeEventListener('pointerup', onUp);
       grip.removeEventListener('pointercancel', onUp);
-      store(SIZE_KEY, JSON.stringify(last));
+      const { width, height } = element.getBoundingClientRect();
+      store(SIZE_KEY, JSON.stringify({ width, height }));
     };
     grip.addEventListener('pointermove', onMove);
     grip.addEventListener('pointerup', onUp);
@@ -185,7 +182,8 @@ export function SettingsModal() {
 
   return createPortal(
     <>
-      <div className={styles.backdrop} role="presentation" onClick={closeSettings} />
+      {/* Closes on a press, so letting go of a resize outside the window leaves it open. */}
+      <div className={styles.backdrop} role="presentation" onMouseDown={closeSettings} />
       <div
         ref={dialog}
         className={styles.dialog}

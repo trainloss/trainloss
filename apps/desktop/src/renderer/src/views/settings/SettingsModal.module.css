@@ -18,6 +18,8 @@
   display: flex;
   width: min(940px, calc(100vw - 80px));
   height: min(700px, calc(100vh - 72px - var(--title-bar-height)));
+  max-width: calc(100vw - 24px);
+  max-height: calc(100vh - 24px - var(--title-bar-height));
   overflow: hidden;
   border: 1px solid var(--line-2);
   border-radius: 16px;
