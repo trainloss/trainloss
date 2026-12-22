@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { CommandPalette } from '../commands/CommandPalette';
 import { dispatchKeyboardEvent } from '../commands/registry';
 import { answerAppCommands } from '../state/app-commands';
@@ -49,6 +49,15 @@ export function Workbench() {
   const setAgentWidth = useLayout((state) => state.setAgentWidth);
   const workspaceName = useWorkspace((state) => state.workspace?.name);
 
+  // In a small window both columns are narrower than their set widths. A drag starts by
+  // setting them to what is shown, so only the edge being dragged moves.
+  const side = useRef<HTMLDivElement>(null);
+  const agent = useRef<HTMLDivElement>(null);
+  const holdColumns = () => {
+    if (sideVisible && side.current) setSideWidth(side.current.offsetWidth);
+    if (agent.current) setAgentWidth(agent.current.offsetWidth);
+  };
+
   useEffect(() => {
     syncCustomModels();
     answerAppCommands();
@@ -69,6 +78,7 @@ export function Workbench() {
         <ActivityBar />
         {/* The side bar stays mounted and slides out of view, so it keeps its scroll and state. */}
         <div
+          ref={side}
           id="side-bar"
           className={styles.side}
           data-collapsed={!sideVisible || undefined}
@@ -83,11 +93,12 @@ export function Workbench() {
             orientation="vertical"
             size={sideWidth}
             direction={1}
+            onStart={holdColumns}
             onResize={setSideWidth}
             label="Resize side bar"
           />
         ) : null}
-        <div className={styles.center}>
+        <div className={styles.center} data-model={agentDocked || undefined}>
           <div className={styles.editors}>
             <EditorArea />
           </div>
@@ -112,10 +123,11 @@ export function Workbench() {
               orientation="vertical"
               size={agentWidth}
               direction={-1}
+              onStart={holdColumns}
               onResize={setAgentWidth}
               label="Resize agent"
             />
-            <div className={styles.agent} style={{ width: agentWidth }}>
+            <div ref={agent} className={styles.agent} style={{ width: agentWidth }}>
               <AgentPanel />
             </div>
           </>

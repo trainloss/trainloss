@@ -11,10 +11,15 @@
   overflow: hidden;
 }
 
+/* The side bar and the agent give way in a small window, so the editor keeps its room. */
 .side,
 .agent {
-  flex: none;
-  min-width: 0;
+  flex: 0 1 auto;
+  min-width: 180px;
+}
+
+.agent {
+  min-width: 280px;
 }
 
 /* Slides under the activity bar when hidden. Only the margin animates, so dragging the
@@ -28,6 +33,7 @@
 }
 
 .side[data-collapsed] {
+  flex-shrink: 0;
   opacity: 0;
 }
 
@@ -41,15 +47,20 @@
   display: flex;
   flex-direction: column;
   flex: 1;
-  min-width: 0;
+  min-width: 400px;
+}
+
+/* An open model has its own panel beside the drawing. */
+.center[data-model] {
+  min-width: 540px;
 }
 
 .editors {
   flex: 1;
-  min-height: 0;
+  min-height: 160px;
 }
 
 .panel {
-  flex: none;
-  min-height: 0;
+  flex: 0 1 auto;
+  min-height: 100px;
 }
