@@ -76,6 +76,9 @@ interface PlacedAnchor {
 /** Space kept between a note and the edges of the free part of the view, in pixels. */
 const NOTE_MARGIN = 10;
 
+/** Pixels kept between names written in the scene that were moved apart. */
+const LABEL_GAP = 1;
+
 /** The direction that is up on screen for a camera looking back along `toward`. */
 function screenUp(toward: Vector3, up: Vector3): Vector3 {
   const forward = toward.clone().normalize().negate();
@@ -127,6 +130,8 @@ export class Hologram {
   private readonly frameCallbacks = new Set<(delta: number) => boolean>();
   /** Notes written into the scene, which stay above the labels whatever their depth. */
   private readonly anchors = new Set<PlacedAnchor>();
+  /** How far each name in the scene is moved down to clear the names before it, in pixels. */
+  private readonly labelShifts = new WeakMap<HTMLElement, number>();
 
   constructor({ container }: HologramOptions) {
     this.container = container;
@@ -462,12 +467,76 @@ export class Hologram {
 
     this.renderer.render(this.scene, this.camera);
     this.labels.render(this.scene, this.camera);
+    this.spreadLabels();
     // The label renderer stacks its elements by depth; notes go on top of them all.
     for (const anchor of this.anchors) {
       anchor.outer.style.zIndex = '100000';
       this.keepInside(anchor);
     }
   };
+
+  /**
+   * Moves names written in the scene down where they would cover names placed before them,
+   * such as the tokens of a text seen from the side. Layers' names are placed after the
+   * rest, and each moves at most its own height; one that would still cover another is
+   * hidden, since the layer list names it.
+   */
+  private spreadLabels(): void {
+    const items: {
+      element: HTMLElement;
+      layerName: boolean;
+      left: number;
+      right: number;
+      top: number;
+      height: number;
+    }[] = [];
+    for (const child of this.labels.domElement.children) {
+      const element = child as HTMLElement;
+      if (element.classList.contains('trainloss-viz-anchor')) continue;
+      const { display, opacity } = element.style;
+      if (display === 'none' || (opacity !== '' && Number(opacity) < 0.05)) continue;
+      const rect = element.getBoundingClientRect();
+      if (!rect.width || !rect.height) continue;
+      const shift = this.labelShifts.get(element) ?? 0;
+      items.push({
+        element,
+        layerName: element.classList.contains('trainloss-viz-layer'),
+        left: rect.left,
+        right: rect.right,
+        top: rect.top - shift,
+        height: rect.height,
+      });
+    }
+    items.sort((a, b) => Number(a.layerName) - Number(b.layerName));
+    const placed: { left: number; right: number; top: number; bottom: number }[] = [];
+    for (const { element, layerName, left, right, top: start, height } of items) {
+      let top = start;
+      let hidden = false;
+      for (;;) {
+        const below = top;
+        const cover = placed.find(
+          (other) =>
+            other.left < right &&
+            left < other.right &&
+            other.top < below + height &&
+            below < other.bottom,
+        );
+        if (!cover) break;
+        top = cover.bottom + LABEL_GAP;
+        if (layerName && top - start > height) {
+          hidden = true;
+          break;
+        }
+      }
+      const shift = hidden ? 0 : Math.round(top - start);
+      if (shift !== (this.labelShifts.get(element) ?? 0)) {
+        element.style.translate = shift ? `0 ${shift}px` : '';
+        this.labelShifts.set(element, shift);
+      }
+      element.style.visibility = hidden ? 'hidden' : '';
+      if (!hidden) placed.push({ left, right, top, bottom: top + height });
+    }
+  }
 
   /**
    * Moves a note's content so all of it is inside the part of the view text leaves free,
