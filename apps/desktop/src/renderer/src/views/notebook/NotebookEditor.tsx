@@ -18,6 +18,7 @@ import { notifyError } from '../../state/notifications';
 import { useStatus } from '../../state/status';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
+import { modalOpen } from '../../ui/modal';
 import { IconButton } from '../../ui/IconButton';
 import { InstallButton } from '../model/InstallButton';
 import { cellsCode, ModelBanner } from '../model/ModelBanner';
@@ -274,7 +275,7 @@ export function NotebookEditor({ path }: { path: string }) {
   }, [path]);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (!matchesBinding(event, UNDO) || isTyping(event.target)) return;
+      if (!matchesBinding(event, UNDO) || isTyping(event.target) || modalOpen()) return;
       event.preventDefault();
       restore(path);
     };

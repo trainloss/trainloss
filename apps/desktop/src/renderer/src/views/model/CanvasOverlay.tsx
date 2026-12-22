@@ -12,6 +12,7 @@ import {
 import { IconButton } from '../../ui/IconButton';
 import { tip } from '../../ui/Tooltip';
 import styles from './CanvasOverlay.module.css';
+import { modalOpen } from '../../ui/modal';
 
 /** What a view can show: its structure, weights, tokenizer or a pass. */
 export type ViewMode = 'architecture' | 'weights' | 'tokenizer' | 'pass';
@@ -389,14 +390,18 @@ export function Transport({
   );
 }
 
-/** Left and Right step, Home goes back to the start and Space plays, unless a field has the focus. */
+/**
+ * Left and Right step, Home goes back to the start and Space plays, unless a field has the
+ * focus or a window is open over the view.
+ */
 export function passKeys(
   event: KeyboardEvent,
   actions: { previous(): void; next(): void; toggle(): void; start(): void },
 ): void {
   if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+  if (modalOpen()) return;
   const target = event.target instanceof Element ? event.target : null;
-  if (target?.closest('input, textarea, select, [contenteditable], [role="dialog"]')) return;
+  if (target?.closest('input, textarea, select, [contenteditable]')) return;
   // Space on a focused button presses that button.
   if (event.key === ' ' && target?.closest('button')) return;
   if (event.key === 'ArrowRight') {

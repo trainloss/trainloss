@@ -1,3 +1,4 @@
+import { modalOpen } from '../ui/modal';
 import { matchesBinding } from './keybindings';
 
 export interface Command {
@@ -47,6 +48,7 @@ export async function executeCommand(id: string): Promise<void> {
 
 /** Runs the first command whose keybinding matches. Returns true when one ran. */
 export function dispatchKeyboardEvent(event: KeyboardEvent): boolean {
+  if (modalOpen()) return false;
   for (const command of commands.values()) {
     if (!command.keybinding || !matchesBinding(event, command.keybinding)) continue;
     if (command.enabled?.() === false) continue;
