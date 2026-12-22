@@ -374,8 +374,9 @@ export function notebookJson(plan: NotebookPlan): string {
         `from safetensors.torch import load_file
 
 state = load_file(${JSON.stringify(plan.weightsFile)})
-missing, unexpected = model.load_state_dict(state, strict=False)
+model.load_state_dict(state, strict=False)
 print(f"loaded {len(state)} tensors")
+missing = [name for name, _ in model.named_parameters() if name not in state]
 if missing:
     print("left untrained because the layer changed:", missing)`,
       ),

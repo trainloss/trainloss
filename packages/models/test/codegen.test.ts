@@ -81,6 +81,8 @@ describe('generateModel', () => {
     const text = notebook.cells.map((cell) => cell.source.join('')).join('\n');
     expect(text).toContain('assert count == 60840');
     expect(text).toContain('load_file("lenet-5.safetensors")');
+    // Only trained values: the averages of a batch norm are not in the file.
+    expect(text).toContain('for name, _ in model.named_parameters() if name not in state');
     expect(text).toContain('C1 has 8 filters instead of 6');
     expect(text).toContain('F.cross_entropy(-out, labels)');
   });
