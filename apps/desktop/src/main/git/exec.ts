@@ -82,14 +82,21 @@ export function git(cwd: string, args: string[], options: GitOptions = {}): Prom
   });
 }
 
-/** The first meaningful line of git's error output, without its "fatal:" prefix. */
+/**
+ * The line of git's output that says what went wrong, without its "fatal:" prefix. Warnings,
+ * such as one about line endings for every file, can come before it.
+ */
 export function firstLine(text: string): string {
+  const lines = text
+    .split(/\r?\n/)
+    .map((entry) => entry.trim())
+    .filter((entry) => entry && !entry.startsWith('hint:'));
   const line =
-    text
-      .split(/\r?\n/)
-      .map((entry) => entry.trim())
-      .find((entry) => entry && !entry.startsWith('hint:')) ?? '';
-  return line.replace(/^(fatal|error):\s*/i, '');
+    lines.find((entry) => /^(fatal|error):/i.test(entry)) ??
+    lines.find((entry) => !/^warning:/i.test(entry)) ??
+    lines[0] ??
+    '';
+  return line.replace(/^(fatal|error|warning):\s*/i, '');
 }
 
 /** Whether the run failed because git itself is missing. */
