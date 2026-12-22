@@ -36,6 +36,8 @@ export interface OpenNotebook {
   kernel: KernelState;
   /** Cells sent to the kernel that have not finished, by cell key. */
   running: Record<string, 'queued' | 'running'>;
+  /** What a running cell asked with `input()`, until it is answered or the cell ends. */
+  question: Question | null;
   selected: string | null;
   /** Markdown cells shown as source. */
   editing: Record<string, true>;
@@ -43,6 +45,13 @@ export interface OpenNotebook {
   clearPending: Record<string, true>;
   /** Deleted cells that can come back, the latest last. */
   deleted: DeletedCell[];
+}
+
+export interface Question {
+  cell: string;
+  prompt: string;
+  /** Asked with `getpass()`: what is typed stays hidden. */
+  password: boolean;
 }
 
 interface DeletedCell {
@@ -142,6 +151,7 @@ export function loadNotebook(path: string): Promise<void> {
               diskText: file.text,
               kernel: NO_KERNEL,
               running: {},
+              question: null,
               selected: first,
               editing: {},
               clearPending: {},
@@ -337,9 +347,13 @@ function finish(path: string, keys: string[]): void {
       delete running[key];
       delete clearPending[key];
     }
-    return { running, clearPending };
+    const answered = open.question && keys.includes(open.question.cell);
+    return { running, clearPending, question: answered ? null : open.question };
   });
 }
+
+/** What every cell goes back to when the kernel restarts or stops. */
+const AT_REST = { running: {}, clearPending: {}, question: null };
 
 /** Runs code cells in order. Markdown cells leave source view. */
 export async function runCells(path: string, keys: string[]): Promise<void> {
@@ -405,10 +419,25 @@ export async function restartKernel(path: string): Promise<void> {
   update(path, (state) => ({ kernel: { ...state.kernel, status: 'restarting' } }));
   try {
     await callEngine('notebook.restart', { kernel });
-    update(path, (state) => ({ kernel: { ...state.kernel, status: 'idle' }, running: {} }));
+    update(path, (state) => ({ kernel: { ...state.kernel, status: 'idle' }, ...AT_REST }));
   } catch (error) {
-    update(path, () => ({ kernel: { ...NO_KERNEL, error: failure(error) }, running: {} }));
+    update(path, () => ({ kernel: { ...NO_KERNEL, error: failure(error) }, ...AT_REST }));
   }
+}
+
+/** Answers what a cell asked. The question and the answer stay in its output, as in Jupyter. */
+export async function answerQuestion(path: string, text: string): Promise<void> {
+  const open = current(path);
+  const kernel = open?.kernel.id;
+  if (!open?.question || !kernel) return;
+  const { cell: key, prompt, password } = open.question;
+  const line = `${prompt}${password ? '········' : text}\n`;
+  update(path, () => ({ question: null }));
+  changeCell(path, key, (cell) => ({
+    ...cell,
+    outputs: appendOutput(cell.outputs, { output_type: 'stream', name: 'stdout', text: line }),
+  }));
+  await callEngine('notebook.answer', { kernel, text }).catch(notifyError);
 }
 
 function shutdownKernel(kernel: string | null): void {
@@ -482,6 +511,11 @@ function handleNotification(method: string, params: unknown): void {
   const key = typeof values['cell'] === 'string' ? values['cell'] : null;
   if (method === 'notebook.output' && key) {
     showOutput(path, key, values);
+  } else if (method === 'notebook.input' && key) {
+    const prompt = String(values['prompt'] ?? '');
+    update(path, () => ({
+      question: { cell: key, prompt, password: values['password'] === true },
+    }));
   } else if (method === 'notebook.cell' && key) {
     if (values['state'] === 'running') {
       const count = values['executionCount'];
@@ -496,8 +530,7 @@ function handleNotification(method: string, params: unknown): void {
     const kernel = current(path)?.kernel.id ?? null;
     update(path, () => ({
       kernel: { ...NO_KERNEL, error: { message: 'The kernel stopped', missingPackages: [] } },
-      running: {},
-      clearPending: {},
+      ...AT_REST,
     }));
     shutdownKernel(kernel);
   }
@@ -531,7 +564,7 @@ export function initNotebooks(): void {
       open: Object.fromEntries(
         Object.entries(state.open).map(([path, open]) => [
           path,
-          open.kernel.id ? { ...open, kernel: NO_KERNEL, running: {}, clearPending: {} } : open,
+          open.kernel.id ? { ...open, kernel: NO_KERNEL, ...AT_REST } : open,
         ]),
       ),
     }));

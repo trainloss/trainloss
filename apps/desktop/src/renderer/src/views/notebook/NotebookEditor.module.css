@@ -181,6 +181,38 @@
   background: color-mix(in srgb, var(--bad) 9%, transparent);
 }
 
+.question {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 6px 0 4px 10px;
+  font-family: var(--font-mono);
+  font-size: var(--editor-font-size, 13px);
+}
+
+.question label {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.question input {
+  flex: 1 1 200px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--ink);
+  font: inherit;
+  outline: none;
+}
+
+.question input:focus {
+  border-color: var(--focus);
+}
+
 .image {
   display: block;
   max-width: 100%;

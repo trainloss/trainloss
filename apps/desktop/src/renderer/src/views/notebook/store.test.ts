@@ -1,10 +1,31 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { deleteCell, loadNotebook, moveCell, restoreCell, useNotebooks } from './store';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  answerQuestion,
+  deleteCell,
+  initNotebooks,
+  loadNotebook,
+  moveCell,
+  restoreCell,
+  runCells,
+  useNotebooks,
+} from './store';
 
 const file = vi.hoisted(() => ({ text: '' }));
+/** Calls to the engine, and the way to send its notifications. */
+const engine = vi.hoisted(() => ({
+  calls: [] as [string, unknown][],
+  notify: (_message: { method: string; params: unknown }): void => undefined,
+}));
 vi.mock('../../lib/bridge', () => ({
-  invoke: async (_channel: string, path: string) => ({ path, text: file.text, mtimeMs: 1 }),
-  subscribe: () => () => undefined,
+  invoke: async (channel: string, path: string, params: unknown) => {
+    if (channel !== 'engine:call') return { path, text: file.text, mtimeMs: 1 };
+    engine.calls.push([path, params]);
+    return { ok: true, value: path === 'notebook.start' ? { kernel: 'k', python: '3.13' } : null };
+  },
+  subscribe: (channel: string, listener: typeof engine.notify) => {
+    if (channel === 'engine:notification') engine.notify = listener;
+    return () => undefined;
+  },
   errorMessage: (error: unknown) => String(error),
 }));
 
@@ -35,6 +56,39 @@ beforeEach(async () => {
     cells: ['a', 'b', 'c', 'd'].map(cell),
   });
   await loadNotebook(PATH);
+});
+
+describe('a cell that asks for input', () => {
+  const ask = async (more: Record<string, unknown>) => {
+    const cell = keyOf('a');
+    await runCells(PATH, [cell]);
+    engine.notify({ method: 'notebook.input', params: { kernel: 'k', cell, ...more } });
+    return cell;
+  };
+  const text = () => open().notebook.cells[0]!.outputs;
+
+  beforeAll(() => initNotebooks());
+
+  it('keeps the question and its answer in the output', async () => {
+    const cell = await ask({ prompt: 'Name? ', password: false });
+    expect(open().question).toEqual({ cell, prompt: 'Name? ', password: false });
+    await answerQuestion(PATH, 'Ada');
+    expect(engine.calls.at(-1)).toEqual(['notebook.answer', { kernel: 'k', text: 'Ada' }]);
+    expect(text()).toEqual([{ output_type: 'stream', name: 'stdout', text: 'Name? Ada\n' }]);
+    expect(open().question).toBeNull();
+  });
+
+  it('never writes a password down', async () => {
+    await ask({ prompt: 'Token: ', password: true });
+    await answerQuestion(PATH, 'secret');
+    expect(JSON.stringify(text())).not.toContain('secret');
+  });
+
+  it('drops the question when the cell ends without an answer', async () => {
+    const cell = await ask({ prompt: 'Name? ', password: false });
+    engine.notify({ method: 'notebook.cell', params: { kernel: 'k', cell, state: 'done' } });
+    expect(open().question).toBeNull();
+  });
 });
 
 describe('restoring deleted cells', () => {

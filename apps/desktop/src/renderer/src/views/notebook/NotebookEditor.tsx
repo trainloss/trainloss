@@ -25,8 +25,10 @@ import { CellEditor, focusCell, type CellKeys } from './CellEditor';
 import type { Cell, CellType } from './nbformat';
 import styles from './NotebookEditor.module.css';
 import { Outputs } from './Outputs';
+import { QuestionRow } from './QuestionRow';
 import { renderMarkdown } from './render';
 import {
+  answerQuestion,
   clearOutputs,
   deleteCell,
   insertCell,
@@ -42,6 +44,7 @@ import {
   setEditing,
   useNotebooks,
   type KernelState,
+  type Question,
 } from './store';
 
 const CELL_TYPES: { id: CellType; label: string }[] = [
@@ -112,6 +115,8 @@ interface CellProps {
   selected: boolean;
   editing: boolean;
   running: 'queued' | 'running' | undefined;
+  /** What the cell waits for the user to answer. */
+  question: Question | null;
 }
 
 const CellView = memo(function CellView({
@@ -122,6 +127,7 @@ const CellView = memo(function CellView({
   selected,
   editing,
   running,
+  question,
 }: CellProps) {
   const key = cell.key;
   const keys: CellKeys = {
@@ -175,6 +181,9 @@ const CellView = memo(function CellView({
           />
         )}
         {cell.type === 'code' && cell.outputs.length ? <Outputs outputs={cell.outputs} /> : null}
+        {question ? (
+          <QuestionRow question={question} onAnswer={(text) => run(answerQuestion(path, text))} />
+        ) : null}
       </div>
       <div className={styles.cellActions}>
         {cell.type !== 'raw' ? (
@@ -281,7 +290,11 @@ export function NotebookEditor({ path }: { path: string }) {
 
   const { kernel, running, notebook } = open;
   const busy = Object.keys(running).length > 0;
-  const status = kernel.status === 'idle' && busy ? 'Busy' : STATUS_LABELS[kernel.status];
+  const status = open.question
+    ? 'Waiting for input'
+    : kernel.status === 'idle' && busy
+      ? 'Busy'
+      : STATUS_LABELS[kernel.status];
   const python = kernel.python ?? enginePython;
   const cells = notebook.cells;
 
@@ -344,6 +357,7 @@ export function NotebookEditor({ path }: { path: string }) {
             selected={open.selected === cell.key}
             editing={Boolean(open.editing[cell.key])}
             running={running[cell.key]}
+            question={open.question?.cell === cell.key ? open.question : null}
           />
         ))}
         <AddCell path={path} after={cells[cells.length - 1]?.key ?? null} />

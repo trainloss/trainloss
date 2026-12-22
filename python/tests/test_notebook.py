@@ -35,6 +35,21 @@ class Recorder:
                 assert remaining > 0, f"cell {cell} did not finish"
                 self.changed.wait(remaining)
 
+    def wait_question(self, cell: str, timeout: float = 30) -> dict[str, Any]:
+        deadline = time.monotonic() + timeout
+        with self.changed:
+            while True:
+                asked = [
+                    params
+                    for name, params in self.events
+                    if name == "notebook.input" and params["cell"] == cell
+                ]
+                if asked:
+                    return asked[-1]
+                remaining = deadline - time.monotonic()
+                assert remaining > 0, f"cell {cell} asked nothing"
+                self.changed.wait(remaining)
+
     def outputs(self, cell: str) -> list[dict[str, Any]]:
         return [
             params["output"]
@@ -91,6 +106,37 @@ def test_interrupt_stops_a_running_cell(kernel: tuple[str, Recorder]) -> None:
     notebook.interrupt(kernel_id)
     recorder.wait_done("slow", timeout=20)
     assert recorder.outputs("slow")[-1]["ename"] == "KeyboardInterrupt"
+
+
+def test_answers_what_a_cell_asks(kernel: tuple[str, Recorder]) -> None:
+    kernel_id, recorder = kernel
+    notebook.execute(kernel_id, "a", "name = input('Name? ')\nprint('Hello', name)")
+    asked = recorder.wait_question("a")
+    assert (asked["prompt"], asked["password"]) == ("Name? ", False)
+    notebook.answer(kernel_id, "Ada")
+    recorder.wait_done("a")
+    assert recorder.outputs("a")[-1]["text"] == "Hello Ada\n"
+    notebook.execute(kernel_id, "b", "import getpass\nlen(getpass.getpass('Token: '))")
+    assert recorder.wait_question("b")["password"] is True
+    notebook.answer(kernel_id, "secret")
+    recorder.wait_done("b")
+    assert recorder.outputs("b")[-1]["data"]["text/plain"] == "6"
+
+
+def test_a_question_can_be_interrupted(kernel: tuple[str, Recorder]) -> None:
+    kernel_id, recorder = kernel
+    notebook.execute(kernel_id, "a", "input('First? ')")
+    recorder.wait_question("a")
+    notebook.interrupt(kernel_id)
+    recorder.wait_done("a")
+    assert recorder.outputs("a")[-1]["ename"] == "KeyboardInterrupt"
+    # An answer that comes too late is not taken for the next question.
+    notebook.answer(kernel_id, "late")
+    notebook.execute(kernel_id, "b", "input('Second? ')")
+    recorder.wait_question("b")
+    notebook.answer(kernel_id, "in time")
+    recorder.wait_done("b")
+    assert recorder.outputs("b")[-1]["data"]["text/plain"] == "'in time'"
 
 
 def test_restart_clears_state(kernel: tuple[str, Recorder]) -> None:

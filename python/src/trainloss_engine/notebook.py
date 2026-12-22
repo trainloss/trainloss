@@ -7,6 +7,8 @@ outputs arrive as notifications while the cell runs:
 - `notebook.output`: one nbformat output (stream, display_data, execute_result, error)
   or a `clear_output` request, for a cell. A display with an id carries `displayId`, and
   `update` when it replaces the outputs shown earlier with that id;
+- `notebook.input`: a running cell asks for a line of text, as `input()` does, and waits for
+  `notebook.answer`. `password` says not to show what is typed;
 - `notebook.cell`: a cell's execution count when it starts, and `done` when the kernel is
   idle again;
 - `notebook.kernel`: `started`, `restarted`, `dead` or `stopped`.
@@ -25,7 +27,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from queue import Empty
+from queue import Empty, Queue
 from typing import Any
 
 from .rpc import INVALID_PARAMS, EngineError, MissingDependency, method, notify
@@ -53,6 +55,9 @@ class Kernel:
     thread: threading.Thread | None = None
     # kernel_info requests sent after a restart, set once their messages reach iopub.
     probes: dict[str, threading.Event] = field(default_factory=dict)
+    # Answers to `input()`. The questions thread alone uses the stdin channel, and sends them.
+    answers: Queue[str] = field(default_factory=Queue)
+    questions: threading.Thread | None = None
 
 
 _kernels: dict[str, Kernel] = {}
@@ -167,6 +172,43 @@ def _listen(kernel: Kernel) -> None:
             notify("notebook.cell", {"kernel": kernel.id, "cell": cell, "state": "done"})
 
 
+def _pass_questions(kernel: Kernel) -> None:
+    """Passes what cells ask with `input()` to the app, and its answers back."""
+    while not kernel.stopping.is_set():
+        try:
+            message = kernel.client.get_stdin_msg(timeout=0.5)
+        except Empty:
+            continue
+        except Exception:
+            # The channels close while the kernel stops.
+            if kernel.stopping.is_set():
+                return
+            continue
+        request = message.get("parent_header", {}).get("msg_id")
+        cell = kernel.cells.get(request)
+        if cell is None:
+            continue
+        content = message.get("content", {})
+        while not kernel.answers.empty():
+            kernel.answers.get_nowait()
+        notify(
+            "notebook.input",
+            {
+                "kernel": kernel.id,
+                "cell": cell,
+                "prompt": content.get("prompt", ""),
+                "password": bool(content.get("password")),
+            },
+        )
+        # An interrupt or a restart ends the cell without an answer.
+        while request in kernel.cells and not kernel.stopping.is_set():
+            try:
+                kernel.client.input(kernel.answers.get(timeout=0.2))
+                break
+            except Empty:
+                continue
+
+
 @method("notebook.start")
 def start(cwd: str | None = None) -> dict[str, Any]:
     _require()
@@ -204,6 +246,10 @@ def start(cwd: str | None = None) -> dict[str, Any]:
         target=_listen, args=(kernel,), name="kernel-iopub", daemon=True
     )
     kernel.thread.start()
+    kernel.questions = threading.Thread(
+        target=_pass_questions, args=(kernel,), name="kernel-stdin", daemon=True
+    )
+    kernel.questions.start()
     with _lock:
         _kernels[kernel.id] = kernel
     notify("notebook.kernel", {"kernel": kernel.id, "state": "started"})
@@ -219,7 +265,7 @@ def execute(kernel: str, cell: str, code: str) -> dict[str, Any]:
         "silent": False,
         "store_history": True,
         "user_expressions": {},
-        "allow_stdin": False,
+        "allow_stdin": True,
         "stop_on_error": True,
     }
     # Record the cell before sending, so no reply can arrive before it is known.
@@ -232,6 +278,12 @@ def execute(kernel: str, cell: str, code: str) -> dict[str, Any]:
     with found.shell:
         found.client.shell_channel.send(message)
     return {"messageId": msg_id}
+
+
+@method("notebook.answer")
+def answer(kernel: str, text: str) -> None:
+    """Answers the `input()` a cell is waiting on."""
+    _kernel(kernel).answers.put(text)
 
 
 @method("notebook.interrupt")
@@ -294,8 +346,9 @@ def _stop(found: Kernel) -> None:
     finally:
         if found.manager.is_alive():
             found.manager.shutdown_kernel(now=True)
-    if found.thread is not None:
-        found.thread.join(timeout=2)
+    for thread in (found.thread, found.questions):
+        if thread is not None:
+            thread.join(timeout=2)
 
 
 @method("notebook.shutdown")
