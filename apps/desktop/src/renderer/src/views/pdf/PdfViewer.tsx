@@ -6,11 +6,13 @@ import {
   PanelLeft,
   RotateCcw,
   RotateCw,
+  Search,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PdfSource } from '@shared/papers';
+import { formatBinding } from '../../commands/keybindings';
 import { errorMessage, invoke, subscribe } from '../../lib/bridge';
 import { notifyError } from '../../state/notifications';
 import { EmptyState } from '../../ui/EmptyState';
@@ -21,8 +23,10 @@ import type { PDFDocumentProxy } from './pdfjs';
 import { CSS_UNITS, fitPercent, nextZoom, type PageSize, type Zoom } from './zoom';
 import { tip } from '../../ui/Tooltip';
 import { referencePdf } from '../agent/store';
+import { FindBar } from './FindBar';
 import { placeAt, showPlace, type Place } from './place';
 import { readPdf } from './read';
+import { usePdfFind } from './usePdfFind';
 
 /** The width of a page thumbnail, in pixels. */
 const THUMB_WIDTH = 108;
@@ -31,9 +35,9 @@ const READING_LINE = 0.35;
 
 /**
  * A PDF in the editor area: pages drawn as they scroll into view, with their text laid
- * over them so it can be selected and copied, page thumbnails down the side, zoom from
- * 100% or to fit the page or the width, and rotation. It reloads when the file changes
- * on disk.
+ * over them so it can be selected, copied and searched, page thumbnails down the side,
+ * zoom from 100% or to fit the page or the width, and rotation. It reloads when the file
+ * changes on disk.
  */
 export function PdfViewer({ source, title }: { source: PdfSource; title: string }) {
   const path = source.kind === 'file' ? source.path : null;
@@ -113,6 +117,8 @@ export function PdfViewer({ source, title }: { source: PdfSource; title: string 
     return fitPercent(reference, box, zoom, rotation);
   }, [zoom, reference, box, rotation]);
   const scale = (percent / 100) * CSS_UNITS;
+  const find = usePdfFind({ document, scroller, page: current, scale, rotation });
+  const { onText } = find;
 
   const pageBox = useCallback(
     (size: PageSize) => {
@@ -175,6 +181,7 @@ export function PdfViewer({ source, title }: { source: PdfSource; title: string 
           });
           texts.set(canvas, text);
           await text.render();
+          onText(number, text.textDivs);
         }
         canvas.dataset['drawn'] = want;
       } catch {
@@ -207,7 +214,7 @@ export function PdfViewer({ source, title }: { source: PdfSource; title: string 
       for (const task of tasks.values()) task.cancel();
       for (const text of texts.values()) text.cancel();
     };
-  }, [document, generation, percent, rotation, scale]);
+  }, [document, generation, percent, rotation, scale, onText]);
 
   const onScroll = () => {
     const root = scroller.current;
@@ -318,6 +325,15 @@ export function PdfViewer({ source, title }: { source: PdfSource; title: string 
             )}
           </IconButton>
           <IconButton
+            label="Find"
+            keys={formatBinding('Mod+F')}
+            size="sm"
+            active={find.open}
+            onClick={find.show}
+          >
+            <Search size={15} strokeWidth={1.8} />
+          </IconButton>
+          <IconButton
             label="Rotate left"
             size="sm"
             onClick={() => setRotation((value) => (value + 270) % 360)}
@@ -356,7 +372,7 @@ export function PdfViewer({ source, title }: { source: PdfSource; title: string 
             onPage={goToPage}
           />
         ) : null}
-        <div ref={scroller} className={styles.scroll} onScroll={onScroll}>
+        <div ref={scroller} className={styles.scroll} tabIndex={-1} onScroll={onScroll}>
           {sizes.map((size, index) => {
             const { width, height } = pageBox(size);
             return (
@@ -377,6 +393,15 @@ export function PdfViewer({ source, title }: { source: PdfSource; title: string 
           })}
         </div>
       </div>
+      {find.open ? (
+        <FindBar
+          find={find}
+          onClose={() => {
+            find.close();
+            scroller.current?.focus();
+          }}
+        />
+      ) : null}
     </div>
   );
 }

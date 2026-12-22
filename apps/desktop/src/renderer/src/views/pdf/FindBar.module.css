@@ -1,0 +1,60 @@
+/* The same look as the code editor's find bar (editor/theme.ts). */
+
+.bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 8px 8px 8px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--bg-panel);
+  color: var(--ink-2);
+  font-size: var(--text-md);
+}
+
+.query {
+  width: 190px;
+  min-width: 80px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--ink);
+}
+
+.button {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  color: var(--ink);
+}
+
+.button:hover:not(:disabled) {
+  border-color: var(--ink-3);
+}
+
+.button:disabled {
+  opacity: 0.5;
+}
+
+.option {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.option input {
+  margin: 0;
+}
+
+.found {
+  flex: 1;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}

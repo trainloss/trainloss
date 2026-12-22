@@ -18,35 +18,32 @@ export interface TextRun {
 }
 
 /**
- * One page's text from its runs. pdf.js splits lines into runs that may break inside a
- * word, so a space goes in only where the gap between runs is wide enough to be one, and
- * a new line where the baseline moves.
+ * How a run of text follows the one before it. pdf.js splits lines into runs that may break
+ * inside a word, so there is a space only where the gap is wide enough to be one, and a new
+ * line where the baseline moves.
  */
+export function follows(previous: TextRun, run: TextRun): 'line' | 'space' | 'direct' {
+  if (previous.hasEOL) return 'line';
+  const [a = 1, b = 0, c = 0, d = 1, x = 0, y = 0] = run.transform;
+  const size = Math.hypot(c, d) || Math.hypot(a, b) || 10;
+  const [, , , , from = 0, baseline = 0] = previous.transform;
+  if (Math.abs(y - baseline) > size * 0.5) return 'line';
+  return x - (from + previous.width) > size * 0.15 ? 'space' : 'direct';
+}
+
+/** One page's text from its runs. */
 export function pageText(runs: TextRun[]): string {
   let text = '';
-  let end: number | null = null;
-  let baseline: number | null = null;
+  let previous: TextRun | null = null;
   for (const run of runs) {
-    const [a = 1, b = 0, c = 0, d = 1, x = 0, y = 0] = run.transform;
-    const size = Math.hypot(c, d) || Math.hypot(a, b) || 10;
-    if (baseline !== null && Math.abs(y - baseline) > size * 0.5) {
-      if (!text.endsWith('\n')) text += '\n';
-    } else if (
-      end !== null &&
-      x - end > size * 0.15 &&
-      !text.endsWith(' ') &&
-      !text.endsWith('\n') &&
-      !run.str.startsWith(' ')
-    ) {
+    const joint = previous ? follows(previous, run) : 'direct';
+    if (joint === 'line') {
+      if (previous?.hasEOL || !text.endsWith('\n')) text += '\n';
+    } else if (joint === 'space' && !/[ \n]$/.test(text) && !run.str.startsWith(' ')) {
       text += ' ';
     }
     text += run.str;
-    end = x + run.width;
-    baseline = y;
-    if (run.hasEOL) {
-      text += '\n';
-      end = null;
-    }
+    previous = run;
   }
   return text
     .replace(/[ \t]+\n/g, '\n')

@@ -138,6 +138,7 @@
   min-width: 0;
   padding: 24px;
   overflow: auto;
+  outline: none;
 }
 
 /* Pages out of view keep the text of the last zoom, which can be larger than the page. */

@@ -58,6 +58,15 @@
   color: transparent;
 }
 
+/* What the find bar found, and the match it is at. */
+.pdf-text-layer ::highlight(pdf-found) {
+  background: rgba(255, 196, 0, 0.38);
+}
+
+.pdf-text-layer ::highlight(pdf-found-current) {
+  background: rgba(255, 106, 0, 0.55);
+}
+
 .pdf-text-layer br::selection {
   background: transparent;
 }
