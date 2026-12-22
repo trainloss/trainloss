@@ -1,5 +1,6 @@
 import type { ArchitectureSpec } from '@trainloss/models';
 import {
+  CLICK_TOLERANCE,
   ArchitectureModel,
   Hologram,
   MAX_TOKEN_TILES,
@@ -71,8 +72,6 @@ interface Props {
   /** Panels drawn over the view, such as a pass's controls. */
   children?: ReactNode;
 }
-
-const CLICK_TOLERANCE = 4;
 /** A pass is seen from the side, under a band kept clear for the note about the step. */
 const PASS_VIEW = { direction: SIDE_VIEW, roomForNotes: true };
 

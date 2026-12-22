@@ -75,6 +75,8 @@ interface PlacedAnchor {
 
 /** Space kept between a note and the edges of the free part of the view, in pixels. */
 const NOTE_MARGIN = 10;
+/** How far the pointer may move in a click, in pixels; further is a drag. */
+export const CLICK_TOLERANCE = 4;
 
 /** Pixels kept between names written in the scene that were moved apart. */
 const LABEL_GAP = 1;
@@ -153,10 +155,7 @@ export class Hologram {
     this.controls.dampingFactor = 0.08;
     this.controls.rotateSpeed = 0.6;
     this.controls.addEventListener('change', () => this.requestRender());
-    this.controls.addEventListener('start', () => {
-      this.flight = null;
-      this.framed = null;
-    });
+    this.letGoWhenMoved(this.renderer.domElement);
 
     this.grid = new GridHelper(80, 64, PALETTE.grid, PALETTE.grid);
     // Fog fades the far grid into the background instead of letting it blur into a haze.
@@ -185,6 +184,26 @@ export class Hologram {
 
   requestRender(): void {
     this.dirty = true;
+  }
+
+  /**
+   * Stops framing the model once the camera is moved by hand. A click, as to select a
+   * layer, leaves the framing alone, so the model still follows the size of the view.
+   */
+  private letGoWhenMoved(canvas: HTMLElement): void {
+    const letGo = () => {
+      this.flight = null;
+      this.framed = null;
+    };
+    let pressed = { x: 0, y: 0 };
+    canvas.addEventListener('pointerdown', (event) => {
+      pressed = { x: event.clientX, y: event.clientY };
+    });
+    canvas.addEventListener('pointermove', (event) => {
+      const moved = Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y);
+      if (event.buttons && moved > CLICK_TOLERANCE) letGo();
+    });
+    canvas.addEventListener('wheel', letGo, { passive: true });
   }
 
   /** Runs `callback` before every frame until it is removed; true keeps frames coming. */

@@ -1,4 +1,5 @@
 import {
+  CLICK_TOLERANCE,
   Hologram,
   NetworkModel,
   sameNetworkTarget,
@@ -20,8 +21,6 @@ import { Replaced } from './leaving';
 import type { NetworkPaint } from './network/paint';
 import { hasWebGL2 } from './webgl';
 import './viz-labels.css';
-
-const CLICK_TOLERANCE = 4;
 /** In a pass the note about the step stands in a band kept clear above the network. */
 const NOTE_ROOM = { roomForNotes: true };
 const NO_PAINT: NetworkPaint[] = [];
