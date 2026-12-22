@@ -1,4 +1,4 @@
-import { requestClose, saveActiveEditor } from '../editor/actions';
+import { requestClose, requestCloseOthers, saveActiveEditor } from '../editor/actions';
 import { activePythonFile, runPythonFile } from '../editor/run';
 import { invoke } from '../lib/bridge';
 import { useEditors } from '../state/editors';
@@ -220,8 +220,8 @@ export function registerBuiltinCommands(): () => void {
       category: 'View',
       enabled: () => editors().tabs.length > 1,
       run: () => {
-        const { activeId, closeOthers } = editors();
-        if (activeId) closeOthers(activeId);
+        const { activeId } = editors();
+        if (activeId) void requestCloseOthers(activeId);
       },
     },
     {

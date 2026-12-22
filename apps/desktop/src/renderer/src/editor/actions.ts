@@ -1,5 +1,6 @@
+import { UNSAVED_ANSWER, unsavedQuestion } from '@shared/unsaved';
 import { invoke } from '../lib/bridge';
-import { useEditors } from '../state/editors';
+import { useEditors, type EditorTab } from '../state/editors';
 import { notifyError } from '../state/notifications';
 import { isNotebookPath, saveNotebook } from '../views/notebook/store';
 import { saveDocument } from './documents';
@@ -19,28 +20,46 @@ export async function saveActiveEditor(): Promise<void> {
   }
 }
 
+/** The tabs whose files have changes that are not on disk. */
+export function unsavedTabs(tabs: readonly EditorTab[]): EditorTab[] {
+  return tabs.filter((tab) => tab.dirty && tab.input.kind === 'file');
+}
+
+/**
+ * Saves the files of `tabs`. False when one is still unsaved: it could not be written, or
+ * the user kept the version another program wrote to disk.
+ */
+export async function saveTabs(tabs: readonly EditorTab[]): Promise<boolean> {
+  try {
+    for (const tab of tabs) {
+      if (tab.input.kind === 'file') await saveFile(tab.input.path);
+    }
+  } catch (error) {
+    notifyError(error);
+    return false;
+  }
+  const saved = new Set(tabs.map((tab) => tab.id));
+  return !unsavedTabs(useEditors.getState().tabs).some((tab) => saved.has(tab.id));
+}
+
+/** Asks about the unsaved files among `tabs`. True when the tabs may close. */
+export async function mayClose(tabs: readonly EditorTab[]): Promise<boolean> {
+  const unsaved = unsavedTabs(tabs);
+  if (!unsaved.length) return true;
+  const answer = await invoke('dialog:message', unsavedQuestion(unsaved.map((tab) => tab.title)));
+  if (answer === UNSAVED_ANSWER.discard) return true;
+  return answer === UNSAVED_ANSWER.save && saveTabs(unsaved);
+}
+
 /** Closes a tab, asking whether to save first when it has unsaved changes. */
 export async function requestClose(id: string): Promise<void> {
   const { tabs, close } = useEditors.getState();
   const tab = tabs.find((candidate) => candidate.id === id);
-  if (!tab) return;
-  if (tab.dirty && tab.input.kind === 'file') {
-    const choice = await invoke('dialog:message', {
-      message: `Save changes to ${tab.title}?`,
-      detail: 'Unsaved changes are lost if the editor closes without saving.',
-      buttons: ['Save', "Don't save", 'Cancel'],
-      defaultId: 0,
-      cancelId: 2,
-    });
-    if (choice === 2) return;
-    if (choice === 0) {
-      try {
-        await saveFile(tab.input.path);
-      } catch (error) {
-        notifyError(error);
-        return;
-      }
-    }
-  }
-  close(id);
+  if (tab && (await mayClose([tab]))) close(id);
+}
+
+/** Closes every tab but one, asking once about all that have unsaved changes. */
+export async function requestCloseOthers(id: string): Promise<void> {
+  const { tabs, closeOthers } = useEditors.getState();
+  if (await mayClose(tabs.filter((tab) => tab.id !== id))) closeOthers(id);
 }
