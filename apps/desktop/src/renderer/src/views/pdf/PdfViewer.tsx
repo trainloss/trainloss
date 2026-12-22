@@ -21,10 +21,13 @@ import type { PDFDocumentProxy } from './pdfjs';
 import { CSS_UNITS, fitPercent, nextZoom, type PageSize, type Zoom } from './zoom';
 import { tip } from '../../ui/Tooltip';
 import { referencePdf } from '../agent/store';
+import { placeAt, showPlace, type Place } from './place';
 import { readPdf } from './read';
 
 /** The width of a page thumbnail, in pixels. */
 const THUMB_WIDTH = 108;
+/** How far down the view the page counts as the one shown, as a share of its height. */
+const READING_LINE = 0.35;
 
 /**
  * A PDF in the editor area: pages drawn as they scroll into view, with their text laid
@@ -45,6 +48,8 @@ export function PdfViewer({ source, title }: { source: PdfSource; title: string 
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [version, setVersion] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
+  /** What the view shows, to come back to when the pages change size. */
+  const placeRef = useRef<Place | null>(null);
   /** Changes with each loaded document, so drawn canvases from the last one are redrawn. */
   const [generation, setGeneration] = useState(0);
 
@@ -119,6 +124,12 @@ export function PdfViewer({ source, title }: { source: PdfSource; title: string 
     },
     [rotation, scale],
   );
+
+  // Zooming, turning or reloading the pages leaves the same part of them in view.
+  useLayoutEffect(() => {
+    const root = scroller.current;
+    if (root && placeRef.current) showPlace(root, placeRef.current);
+  }, [sizes, scale, rotation]);
 
   // Draw pages near the view; drop the rest so long documents stay light.
   useEffect(() => {
@@ -198,22 +209,14 @@ export function PdfViewer({ source, title }: { source: PdfSource; title: string 
     };
   }, [document, generation, percent, rotation, scale]);
 
-  // The page at about a third of the way down the view is the current one.
   const onScroll = () => {
     const root = scroller.current;
     if (!root) return;
-    const probe = root.getBoundingClientRect().top + root.clientHeight * 0.35;
-    const hosts = root.querySelectorAll<HTMLElement>('[data-host]');
-    for (const host of hosts) {
-      const rect = host.getBoundingClientRect();
-      if (rect.bottom >= probe) {
-        const number = Number(host.dataset['host']);
-        if (number !== current) {
-          setCurrent(number);
-          setPageText(String(number));
-        }
-        break;
-      }
+    const place = placeAt(root, root.clientWidth / 2, root.clientHeight * READING_LINE);
+    placeRef.current = place;
+    if (place && place.page !== current) {
+      setCurrent(place.page);
+      setPageText(String(place.page));
     }
   };
 
@@ -235,6 +238,8 @@ export function PdfViewer({ source, title }: { source: PdfSource; title: string 
     const onWheel = (event: WheelEvent) => {
       if (!event.ctrlKey && !event.metaKey) return;
       event.preventDefault();
+      const view = root.getBoundingClientRect();
+      placeRef.current = placeAt(root, event.clientX - view.left, event.clientY - view.top);
       setZoom((value) => {
         const from =
           typeof value === 'number'

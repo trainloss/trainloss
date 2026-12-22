@@ -140,9 +140,11 @@
   overflow: auto;
 }
 
+/* Pages out of view keep the text of the last zoom, which can be larger than the page. */
 .page {
   position: relative;
   flex: none;
+  overflow: clip;
   background: #ffffff;
   box-shadow:
     0 1px 3px rgba(0, 0, 0, 0.18),
