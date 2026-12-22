@@ -107,12 +107,16 @@ export function NetworkCanvas({
     };
   }, [noWebGL]);
 
-  // An edit rebuilds the network where the camera already is: what it added grows in and
-  // what it removed shrinks away. Only the first build frames the network.
+  // An edit rebuilds the network where it was: what it added grows in and what it removed
+  // shrinks away, while the camera frames the new network, unless it was moved by hand.
   const keys = useRef(layerKeys);
   useEffect(() => {
     keys.current = layerKeys;
   }, [layerKeys]);
+  const inPassView = useRef(mode === 'pass');
+  useEffect(() => {
+    inPassView.current = mode === 'pass';
+  }, [mode]);
   const built = useRef<NetworkBuild | null>(null);
   const [replaced] = useState(() => new Replaced<NetworkModel>());
   useEffect(() => () => replaced.clear(), [replaced]);
@@ -135,6 +139,10 @@ export function NetworkCanvas({
       scene.setFloorUnder(next.group);
       next.growFrom(earlier, names);
       if (previous) replaced.retire(scene, previous, previous.leaveFor(build, earlier.keys));
+      if (scene.framing) {
+        if (inPassView.current) scene.fit(next.bounds(), true, NOTE_ROOM);
+        else scene.fitObject(next.group);
+      }
     } else {
       previous?.dispose();
       const bottom = scene.fitObject(next.group, false);

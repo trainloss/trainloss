@@ -256,6 +256,11 @@ export class Hologram {
     return this.hasPlaced;
   }
 
+  /** Whether the camera still frames what it was last fit to: the user has not moved it since. */
+  get framing(): boolean {
+    return this.framed !== null;
+  }
+
   private resize(): void {
     const { clientWidth: width, clientHeight: height } = this.container;
     if (width === 0 || height === 0) return;

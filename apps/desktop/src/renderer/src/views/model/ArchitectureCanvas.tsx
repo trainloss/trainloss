@@ -180,8 +180,12 @@ export function ArchitectureCanvas({
     scene.focusOn(current.layerCenter(layer), 9);
   };
 
-  // An edit rebuilds the model where the camera already is: what it added grows in and
-  // what it removed shrinks away. Only the first build frames the model.
+  // An edit rebuilds the model where it was: what it added grows in and what it removed
+  // shrinks away, while the camera frames the new model, unless it was moved by hand.
+  const shownMode = useRef(mode);
+  useEffect(() => {
+    shownMode.current = mode;
+  }, [mode]);
   const builtSpec = useRef<ArchitectureSpec | null>(null);
   const [replaced] = useState(() => new Replaced<ArchitectureModel>());
   useEffect(() => () => replaced.clear(), [replaced]);
@@ -197,6 +201,7 @@ export function ArchitectureCanvas({
     const earlier = builtSpec.current;
     builtSpec.current = spec;
     const previous = replaced.take();
+    const reframe = Boolean(earlier && scene.placed && scene.framing);
     if (earlier && scene.placed) {
       scene.setFloorUnder(built.group);
       built.growFrom(earlier);
@@ -214,6 +219,12 @@ export function ArchitectureCanvas({
     });
     scene.scene.add(stream.group);
     tokenStream.current = stream;
+    // The tokenizer view frames the tokens, which an edit does not move.
+    if (reframe && shownMode.current === 'pass') {
+      const box = built.bounds();
+      if (!stream.bounds.isEmpty()) box.union(stream.bounds);
+      scene.fit(box, true, PASS_VIEW);
+    } else if (reframe && shownMode.current !== 'tokenizer') scene.fitObject(built.group);
     return () => {
       stopGrowing();
       // The next build animates out what the edit removed from it.
@@ -266,7 +277,7 @@ export function ArchitectureCanvas({
     if (tokenView) scene.fit(stream.bounds, true, stream.view);
     else if (passView) fitPass();
     else scene.fitObject(current.group);
-    // Only a change of view moves the camera; an edit leaves it where it is.
+    // A change of view moves the camera here; an edit, where the model is built.
   }, [tokenView, passView]);
 
   // Following a pass: the tokens until it runs, then each part of the model as the pass
