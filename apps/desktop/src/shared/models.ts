@@ -42,6 +42,12 @@ export function hubSource(repo: string, revision = 'main'): string {
   return revision === 'main' ? `${HUB_PREFIX}${repo}` : `${HUB_PREFIX}${repo}@${revision}`;
 }
 
+/** A repository's folder in the Hugging Face cache, `models--org--name`, as `org/name`. */
+export function cacheFolderRepo(name: string): string | null {
+  if (!name.startsWith('models--')) return null;
+  return name.slice('models--'.length).split('--').join('/');
+}
+
 /** Prefix of the built-in networks drawn from their papers, which have no files. */
 const BUILTIN_PREFIX = 'builtin:';
 

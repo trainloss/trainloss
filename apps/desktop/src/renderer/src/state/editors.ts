@@ -1,5 +1,6 @@
 import { networkLandmarkFor } from '@trainloss/models';
 import { create } from 'zustand';
+import { cacheFolderRepo } from '@shared/models';
 import { runName } from '@shared/runs';
 import { documentedDataset } from '../views/dataset/composition';
 import { customModelFor } from './custom-models';
@@ -54,6 +55,7 @@ export function editorTitle(input: EditorInput): string {
       return (
         networkLandmarkFor(input.source)?.name ??
         customModelFor(input.source)?.name ??
+        cacheFolderRepo(basename(input.source)) ??
         basename(input.source)
       );
     }

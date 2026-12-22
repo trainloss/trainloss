@@ -1,7 +1,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import type { ModelFile, ModelInfo, ModelTensor } from '@shared/models';
+import { cacheFolderRepo, type ModelFile, type ModelInfo, type ModelTensor } from '@shared/models';
 import { readLocalHeader } from './safetensors';
 
 const MAX_CONFIG_BYTES = 5 * 1024 * 1024;
@@ -59,9 +59,7 @@ async function resolveCacheSnapshot(folder: string): Promise<string> {
 
 /** `models--org--name` becomes `org/name`. */
 export function cacheRepoName(folder: string): string | null {
-  const name = basename(folder);
-  if (!name.startsWith('models--')) return null;
-  return name.slice('models--'.length).split('--').join('/');
+  return cacheFolderRepo(basename(folder));
 }
 
 async function readJson(path: string): Promise<Record<string, unknown> | null> {
