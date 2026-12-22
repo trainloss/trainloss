@@ -132,8 +132,8 @@ export class Hologram {
   private readonly frameCallbacks = new Set<(delta: number) => boolean>();
   /** Notes written into the scene, which stay above the labels whatever their depth. */
   private readonly anchors = new Set<PlacedAnchor>();
-  /** How far each name in the scene is moved down to clear the names before it, in pixels. */
-  private readonly labelShifts = new WeakMap<HTMLElement, number>();
+  /** How far each name in the scene is moved to be readable, in pixels. */
+  private readonly labelShifts = new WeakMap<HTMLElement, { x: number; y: number }>();
 
   constructor({ container }: HologramOptions) {
     this.container = container;
@@ -503,11 +503,11 @@ export class Hologram {
   };
 
   /**
-   * Moves names written in the scene down where they would cover names placed before them,
-   * such as the tokens of a text seen from the side. Names are placed from the top down, so
-   * a column of them keeps its order, and layers' names after the rest; a layer's name moves
-   * at most its own height, and one that would still cover another is hidden, since the
-   * layer list names it.
+   * Moves names written in the scene sideways where the edge of the free view would cut them,
+   * and down where they would cover names placed before them, such as the tokens of a text
+   * seen from the side. Names are placed from the top down, so a column of them keeps its
+   * order, and layers' names after the rest; a layer's name moves at most its own height, and
+   * one that would still cover another is hidden, since the layer list names it.
    */
   private spreadLabels(): void {
     const items: {
@@ -517,7 +517,11 @@ export class Hologram {
       right: number;
       top: number;
       height: number;
+      x: number;
     }[] = [];
+    const view = this.container.getBoundingClientRect();
+    const low = view.left + this.insets.left + LABEL_GAP;
+    const high = view.right - this.insets.right - LABEL_GAP;
     for (const child of this.labels.domElement.children) {
       const element = child as HTMLElement;
       if (element.classList.contains('trainloss-viz-anchor')) continue;
@@ -525,19 +529,26 @@ export class Hologram {
       if (display === 'none' || (opacity !== '' && Number(opacity) < 0.05)) continue;
       const rect = element.getBoundingClientRect();
       if (!rect.width || !rect.height) continue;
-      const shift = this.labelShifts.get(element) ?? 0;
+      const shift = this.labelShifts.get(element) ?? { x: 0, y: 0 };
+      const left = rect.left - shift.x;
+      // A name goes out of the view together with what it names.
+      const inView = left + rect.width / 2 > low && left + rect.width / 2 < high;
+      const x = inView
+        ? Math.round(Math.max(low - left, 0) + Math.min(high - left - rect.width, 0))
+        : 0;
       items.push({
         element,
         layerName: element.classList.contains('trainloss-viz-layer'),
-        left: rect.left,
-        right: rect.right,
-        top: rect.top - shift,
+        left: left + x,
+        right: left + x + rect.width,
+        top: rect.top - shift.y,
         height: rect.height,
+        x,
       });
     }
     items.sort((a, b) => Number(a.layerName) - Number(b.layerName) || a.top - b.top);
     const placed: { left: number; right: number; top: number; bottom: number }[] = [];
-    for (const { element, layerName, left, right, top: start, height } of items) {
+    for (const { element, layerName, left, right, top: start, height, x } of items) {
       let top = start;
       let hidden = false;
       for (;;) {
@@ -556,10 +567,11 @@ export class Hologram {
           break;
         }
       }
-      const shift = hidden ? 0 : Math.round(top - start);
-      if (shift !== (this.labelShifts.get(element) ?? 0)) {
-        element.style.translate = shift ? `0 ${shift}px` : '';
-        this.labelShifts.set(element, shift);
+      const y = hidden ? 0 : Math.round(top - start);
+      const last = this.labelShifts.get(element);
+      if (x !== (last?.x ?? 0) || y !== (last?.y ?? 0)) {
+        element.style.translate = x || y ? `${x}px ${y}px` : '';
+        this.labelShifts.set(element, { x, y });
       }
       element.style.visibility = hidden ? 'hidden' : '';
       if (!hidden) placed.push({ left, right, top, bottom: top + height });
