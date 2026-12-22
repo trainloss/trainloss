@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readFile, unlink, writeFile } from 'node:fs/promises';
+import { readFile, stat, unlink, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import type {
   GitCommitDetail,
@@ -16,6 +16,8 @@ import { addedFileDiff, FIELD, LOG_FORMAT, parseDiff, parseLog, parseStatus } fr
 
 /** How many of the branch's commits the view lists. */
 export const LOG_COUNT = 40;
+/** How many files of a new folder its page lists. */
+const FOLDER_FILES = 500;
 const STASH_NOTE = 'TrainLoss: changes put aside for a pull';
 /** In the git folder: the stash a pull made, while its merge waits on conflicts. */
 const STASH_MARK = 'trainloss-pull-stash';
@@ -820,8 +822,15 @@ export async function diffFile(
   if (kind === 'unstaged') {
     const tracked = await onPaths(top, ['ls-files', '--error-unmatch'], [plain]);
     if (tracked.code !== 0) {
-      const buffer = await readFile(join(top, plain)).catch(() => null);
-      if (!buffer) return emptyDiff(plain, 'D');
+      const full = join(top, plain);
+      const info = await stat(full).catch(() => null);
+      if (!info) return emptyDiff(plain, 'D');
+      if (info.isDirectory()) {
+        const files = await untrackedFiles(top, [plain]);
+        const folder = { files: files.slice(0, FOLDER_FILES), total: files.length };
+        return { ...emptyDiff(plain, '?'), folder };
+      }
+      const buffer = await readFile(full);
       if (looksBinary(buffer)) return { ...emptyDiff(plain, '?'), binary: true };
       return addedFileDiff(plain, buffer.toString('utf8'));
     }

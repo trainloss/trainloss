@@ -184,6 +184,11 @@ describe('a local repository', () => {
 
     const { unstaged } = await ready(dir);
     expect(unstaged.map((change) => change.path)).toEqual(['cloned/', 'runs/']);
+    expect((await diffFile(dir, 'runs/', 'unstaged')).folder).toEqual({
+      files: ['runs/a/log.txt'],
+      total: 1,
+    });
+    expect((await diffFile(dir, 'cloned/', 'unstaged')).folder!.files).toEqual(['cloned/']);
     expect(await discard(dir, ['cloned/', 'runs/'])).toEqual({
       ok: false,
       message: 'cloned is a Git repository of its own, so it was kept',

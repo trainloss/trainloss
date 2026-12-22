@@ -9,6 +9,7 @@ import { EmptyState } from '../../ui/EmptyState';
 import { changeInput, confirmDiscard, openFile as openRepoFile } from './actions';
 import { DiffBody } from './DiffBody';
 import { splitPath } from './diff';
+import { FolderBody } from './FolderBody';
 import styles from './Git.module.css';
 
 interface DiffEditorProps {
@@ -24,8 +25,12 @@ export function DiffEditor({ root, path, staged, from }: DiffEditorProps) {
   const [error, setError] = useState<string | null>(null);
   const overview = useGit((state) => state.overview);
   const sides = overview?.state === 'ready' && overview.root === root ? overview : null;
+  // Git lists a new folder in place of the files in it.
   const changeOn = (side: boolean) =>
-    sides?.[side ? 'staged' : 'unstaged'].find((change) => change.path === path);
+    sides?.[side ? 'staged' : 'unstaged'].find(
+      (change) =>
+        change.path === path || (change.path.endsWith('/') && path.startsWith(change.path)),
+    );
   const change = changeOn(staged);
   const moved = change ? undefined : changeOn(!staged);
 
@@ -79,7 +84,10 @@ export function DiffEditor({ root, path, staged, from }: DiffEditorProps) {
             {staged ? 'Staged' : 'Not staged'}
             {change ? ` · ${changeWord(change.code)}` : ''}
             {change && from ? ` from ${from}` : ''}
-            {change && !file.binary ? (
+            {change && file.folder
+              ? ` · ${file.folder.total.toLocaleString()} ${file.folder.total === 1 ? 'file' : 'files'}`
+              : ''}
+            {change && !file.binary && !file.folder ? (
               <>
                 {' · '}
                 <span className={styles.added}>+{file.additions}</span>{' '}
@@ -89,7 +97,7 @@ export function DiffEditor({ root, path, staged, from }: DiffEditorProps) {
           </p>
         </div>
         <div className={styles.pageActions}>
-          {file.code !== 'D' ? (
+          {file.code !== 'D' && !file.folder ? (
             <Button onClick={openFile}>
               <FileText size={14} strokeWidth={1.8} aria-hidden /> Open file
             </Button>
@@ -133,6 +141,8 @@ export function DiffEditor({ root, path, staged, from }: DiffEditorProps) {
                 ? 'No staged changes left.'
                 : 'No changes left to stage.'}
           </p>
+        ) : file.folder ? (
+          <FolderBody root={root} path={path} folder={file.folder} />
         ) : (
           <DiffBody file={file} />
         )}

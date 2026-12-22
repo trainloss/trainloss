@@ -111,6 +111,8 @@ export interface GitDiffFile {
   patch: string;
   /** The patch was cut short because it was too long to show. */
   cut: boolean;
+  /** For a folder git does not know yet: its files, or the first of very many. */
+  folder?: { files: string[]; total: number };
 }
 
 export interface GitCommitDetail extends GitCommit {

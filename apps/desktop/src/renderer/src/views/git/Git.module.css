@@ -671,6 +671,14 @@
   border-radius: var(--radius-md);
 }
 
+.folderFiles {
+  margin: 0;
+  padding: 4px 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  list-style: none;
+}
+
 .hunk {
   display: flex;
   gap: 8px;
