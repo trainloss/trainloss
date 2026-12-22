@@ -11,6 +11,7 @@ import { invoke } from '../../lib/bridge';
 import { notifyError } from '../../state/notifications';
 import { useSettings } from '../../state/settings';
 import { Button } from '../../ui/Button';
+import { NumberInput } from '../../ui/NumberInput';
 import { Connections } from './Connections';
 import styles from './SettingsForm.module.css';
 
@@ -30,26 +31,16 @@ const NOTES: Partial<Record<SettingKey, string>> = {
 };
 
 function NumberField({ id, spec, value, onChange }: FieldProps<number>) {
-  const [draft, setDraft] = useState(String(value));
   if (spec.type !== 'number') return null;
-  const commit = () => {
-    const parsed = Number(draft);
-    if (Number.isFinite(parsed)) onChange(parsed);
-    else setDraft(String(value));
-  };
   return (
     <div className={styles.inline}>
-      <input
+      <NumberInput
         id={id}
         className={styles.input}
-        type="number"
         min={spec.min}
         max={spec.max}
-        step={spec.step ?? 1}
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={commit}
-        onKeyDown={(event) => event.key === 'Enter' && commit()}
+        value={value}
+        onCommit={onChange}
         style={{ width: 96 }}
       />
       {spec.unit ? <span className={styles.unit}>{spec.unit}</span> : null}
@@ -134,15 +125,9 @@ function SettingRow({ settingKey }: { settingKey: SettingKey }) {
           ))}
         </select>
       ) : spec.type === 'number' ? (
-        // Keyed by value so the draft resets when the setting changes elsewhere.
-        <NumberField
-          key={String(value)}
-          id={id}
-          spec={spec}
-          value={value as number}
-          onChange={update}
-        />
+        <NumberField id={id} spec={spec} value={value as number} onChange={update} />
       ) : (
+        // Keyed by value so the draft resets when the setting changes elsewhere.
         <StringField
           key={String(value)}
           id={id}

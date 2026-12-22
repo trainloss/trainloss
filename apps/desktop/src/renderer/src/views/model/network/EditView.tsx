@@ -130,7 +130,7 @@ export function Field({
             value={size}
             onCommit={(typed) => {
               const next = layer.shape.slice();
-              next[axis] = Math.max(1, Math.round(typed ?? 1));
+              next[axis] = typed;
               // Square images stay square.
               if (layer.shape.length === 3 && axis > 0) next[axis === 1 ? 2 : 1] = next[axis]!;
               onPatch({ shape: next });
@@ -190,11 +190,7 @@ export function Field({
       className={styles.numberField}
       aria-label={field.label}
       value={typeof value === 'number' ? value : fallback}
-      onCommit={(typed) =>
-        onPatch({
-          [field.key]: Math.max(field.key === 'padding' ? 0 : 1, Math.round(typed ?? 0)),
-        })
-      }
+      onCommit={(typed) => onPatch({ [field.key]: typed })}
     />
   );
 }

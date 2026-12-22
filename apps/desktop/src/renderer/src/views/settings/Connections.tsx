@@ -18,6 +18,7 @@ import {
 } from '../../state/connections';
 import { notifyError } from '../../state/notifications';
 import { Button } from '../../ui/Button';
+import { NumberInput } from '../../ui/NumberInput';
 import { notReady } from '../agent/picker';
 import styles from './Connections.module.css';
 import settingsStyles from './SettingsForm.module.css';
@@ -229,9 +230,6 @@ function ApiFields({ connection }: { connection: Connection }) {
   const windowId = useId();
   const [url, setUrl] = useState(connection.baseUrl);
   const [key, setKey] = useState('');
-  const [window, setWindow] = useState(
-    connection.contextWindow ? String(connection.contextWindow) : '',
-  );
   const endpoint = SERVICES[connection.service].kind === 'endpoint';
   const update = (changes: ConnectionChanges) => invokeUpdate(connection.id, changes);
 
@@ -288,20 +286,17 @@ function ApiFields({ connection }: { connection: Connection }) {
           Context window
         </label>
         <div className={settingsStyles.inline}>
-          <input
+          <NumberInput
             id={windowId}
             className={settingsStyles.input}
-            type="number"
             min={1000}
+            max={100_000_000}
             step={1000}
             placeholder={connection.service === 'anthropic' ? 'As the API lists it' : 'Tokens'}
-            value={window}
+            value={connection.contextWindow}
             style={{ maxWidth: 160 }}
-            onChange={(event) => setWindow(event.target.value)}
-            onBlur={() => {
-              const value = window.trim() ? Number(window) : null;
-              if (value !== connection.contextWindow) void update({ contextWindow: value });
-            }}
+            onCommit={(value) => void update({ contextWindow: value })}
+            onClear={() => void update({ contextWindow: null })}
           />
           <span className={settingsStyles.unit}>tokens</span>
         </div>

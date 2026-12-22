@@ -213,14 +213,8 @@ export function ArchitectureSettings({
                   max={CONFIG_LIMITS[key]}
                   placeholder={field.fallback}
                   value={typeof value === 'number' ? value : null}
-                  onCommit={(next) => {
-                    if (next === null) set(key, config[key] ?? null);
-                    else
-                      set(
-                        key,
-                        Math.min(CONFIG_LIMITS[key] ?? Infinity, Math.max(1, Math.round(next))),
-                      );
-                  }}
+                  onCommit={(next) => set(key, next)}
+                  onClear={() => set(key, config[key] ?? null)}
                 />
               )}
             </label>

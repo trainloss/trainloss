@@ -7,6 +7,7 @@ import {
 } from '@trainloss/models';
 import { useMemo, useState } from 'react';
 import { count } from '../../../lib/format';
+import { NumberInput } from '../../../ui/NumberInput';
 import { absMax, cssColor, diverging, formatValue } from './colors';
 import styles from './Network.module.css';
 import { MapCanvas, ScaleKey, VectorView } from './viz';
@@ -153,15 +154,7 @@ function Kernels({ weights, tensor }: { weights: NetworkWeights; tensor: Paramet
       {!color && maps > 1 ? (
         <label className={styles.picker}>
           Input map
-          <input
-            type="number"
-            min={1}
-            max={maps}
-            value={map + 1}
-            onChange={(event) =>
-              setMap(Math.min(maps - 1, Math.max(0, Number(event.target.value) - 1)))
-            }
-          />
+          <NumberInput min={1} max={maps} value={map + 1} onCommit={(next) => setMap(next - 1)} />
           <span className={styles.muted}>of {maps}</span>
         </label>
       ) : null}

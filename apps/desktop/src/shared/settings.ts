@@ -17,7 +17,6 @@ export interface NumberSetting extends BaseSetting<number> {
   type: 'number';
   min: number;
   max: number;
-  step?: number;
   unit?: string;
 }
 
