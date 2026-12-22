@@ -39,7 +39,8 @@ export async function confirmDiscard(paths: string[]): Promise<boolean> {
   try {
     const answer = await invoke('dialog:message', {
       message: `Discard ${what}?`,
-      detail: 'Edits go back to the last commit and new files are deleted. This cannot be undone.',
+      detail:
+        'Edits go back to what is staged, or else to the last commit. New files are deleted. This cannot be undone.',
       buttons: ['Discard', 'Cancel'],
       defaultId: 1,
       cancelId: 1,

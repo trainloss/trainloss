@@ -149,6 +149,50 @@ describe('a local repository', () => {
     await expect(discard(dir, ['../outside'])).rejects.toThrow();
   });
 
+  it('keeps what is staged when later edits are discarded', async () => {
+    const dir = await fresh('staged-kept');
+    writeFileSync(join(dir, 'a.txt'), 'one\n');
+    await commit(dir, 'First');
+    writeFileSync(join(dir, 'a.txt'), 'two\n');
+    writeFileSync(join(dir, 'new.txt'), 'two\n');
+    await stage(dir, ['a.txt', 'new.txt']);
+    writeFileSync(join(dir, 'a.txt'), 'three\n');
+    writeFileSync(join(dir, 'new.txt'), 'three\n');
+    expect(await discard(dir, ['a.txt', 'new.txt'])).toMatchObject({ ok: true });
+    for (const name of ['a.txt', 'new.txt']) {
+      expect(readFileSync(join(dir, name), 'utf8')).toBe('two\n');
+    }
+    expect(await ready(dir)).toMatchObject({
+      staged: [
+        { path: 'a.txt', code: 'M' },
+        { path: 'new.txt', code: 'A' },
+      ],
+      unstaged: [],
+    });
+  });
+
+  it('keeps ignored files and other repositories when a new folder is discarded', async () => {
+    const dir = await fresh('new-folders');
+    writeFileSync(join(dir, '.gitignore'), '*.pt\n');
+    await commit(dir, 'First');
+    mkdirSync(join(dir, 'runs', 'a'), { recursive: true });
+    writeFileSync(join(dir, 'runs', 'a', 'log.txt'), 'x\n');
+    writeFileSync(join(dir, 'runs', 'a', 'model.pt'), 'weights\n');
+    mkdirSync(join(dir, 'cloned'));
+    run(join(dir, 'cloned'), 'init', '-q');
+    writeFileSync(join(dir, 'cloned', 'work.txt'), 'x\n');
+
+    const { unstaged } = await ready(dir);
+    expect(unstaged.map((change) => change.path)).toEqual(['cloned/', 'runs/']);
+    expect(await discard(dir, ['cloned/', 'runs/'])).toEqual({
+      ok: false,
+      message: 'cloned is a Git repository of its own, so it was kept',
+    });
+    expect(existsSync(join(dir, 'runs', 'a', 'log.txt'))).toBe(false);
+    expect(existsSync(join(dir, 'runs', 'a', 'model.pt'))).toBe(true);
+    expect(existsSync(join(dir, 'cloned', 'work.txt'))).toBe(true);
+  });
+
   it('takes a name with brackets as it is, not as a pattern', async () => {
     const dir = await fresh('brackets');
     for (const name of ['run[1].txt', 'run1.txt']) writeFileSync(join(dir, name), 'one\n');

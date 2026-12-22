@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readFile, rm, unlink, writeFile } from 'node:fs/promises';
+import { readFile, unlink, writeFile } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve } from 'node:path';
 import type {
   GitCommitDetail,
@@ -276,22 +276,33 @@ export function unstage(top: string, paths: string[]): Promise<GitResult> {
   });
 }
 
+/** Untracked files under `paths`, ignored ones left out. A repository inside ends in a slash. */
+async function untrackedFiles(top: string, paths: string[]): Promise<string[]> {
+  const listed = await onPaths(top, ['ls-files', '-z', '--others', '--exclude-standard'], paths);
+  return listed.out.split('\0').filter(Boolean);
+}
+
 /**
- * Throws away uncommitted changes: a file HEAD has goes back to HEAD, staged and
- * unstaged edits alike; a file HEAD does not have is deleted.
+ * Throws away the changes that are not staged. A file git knows goes back to its staged
+ * version, which is the last commit's when nothing is staged; a new one is deleted.
+ * Ignored files in a new folder stay, and so does a repository of its own.
  */
 export function discard(top: string, paths: string[]): Promise<GitResult> {
   return locked(top, async () => {
-    for (const path of paths) {
-      const plain = safePath(top, path);
-      const known = await git(top, ['cat-file', '-e', `HEAD:${plain}`]);
-      if (known.code === 0) {
-        const restore = await onPaths(top, ['checkout', '-q', 'HEAD'], [plain]);
-        if (restore.code !== 0) return failure(restore, `Could not restore ${plain}`);
-        continue;
-      }
-      await onPaths(top, ['rm', '-q', '-r', '-f', '--cached', '--ignore-unmatch'], [plain]);
-      await rm(join(top, plain), { recursive: true, force: true });
+    const plain = paths.map((path) => safePath(top, path));
+    const listed = await onPaths(top, ['ls-files', '-z'], plain);
+    if (listed.code !== 0) return failure(listed, 'Could not read the changes');
+    const known = new Set(listed.out.split('\0'));
+    const edited = plain.filter((path) => known.has(path));
+    const added = plain.filter((path) => !known.has(path));
+    const restored = await onPaths(top, ['checkout', '-q'], edited);
+    if (restored.code !== 0) return failure(restored, 'Could not discard the changes');
+    const deleted = await onPaths(top, ['clean', '-f', '-d', '-q'], added);
+    if (deleted.code !== 0) return failure(deleted, 'Could not delete the new files');
+    const kept = (await untrackedFiles(top, added)).filter((path) => path.endsWith('/'));
+    if (kept.length) {
+      const name = kept[0]!.slice(0, -1);
+      return { ok: false, message: `${name} is a Git repository of its own, so it was kept` };
     }
     return {
       ok: true,
