@@ -10,7 +10,7 @@ import { useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from '
 import { MENU_SEPARATOR, type DirEntry, type MenuItemSpec } from '@shared/ipc';
 import { renameEntry } from '../../editor/actions';
 import { invoke } from '../../lib/bridge';
-import { basename, dirname, isValidName, joinPath } from '../../lib/paths';
+import { basename, dirname, joinPath, nameProblem, typedNames } from '../../lib/paths';
 import { useEditors } from '../../state/editors';
 import { notifyError } from '../../state/notifications';
 import { useTree, visibleRows, type TreeRow } from '../../state/tree';
@@ -38,37 +38,51 @@ const REVEAL_LABEL: Record<string, string> = {
   linux: 'Open containing folder',
 };
 
+/** Creates what was typed: a name, or a path such as data/raw/notes.md with its folders. */
+async function createEntry(parent: string, names: string[], kind: 'file' | 'directory') {
+  const path = names.reduce(joinPath, parent);
+  await invoke('fs:create', path, kind);
+  let folder = parent;
+  for (const name of names.slice(0, -1)) {
+    folder = joinPath(folder, name);
+    await useTree.getState().expand(folder);
+  }
+  useTree.getState().select(path);
+  if (kind === 'file') useEditors.getState().open({ kind: 'file', path });
+}
+
 function NameInput({ edit, onDone }: { edit: Edit; onDone(): void }) {
   const initial = edit.mode === 'rename' ? edit.target.name : '';
   const [value, setValue] = useState(initial);
   const finished = useRef(false);
+  const windows = window.trainloss.platform === 'win32';
 
-  const commit = async () => {
+  const commit = async (leaving: boolean) => {
     if (finished.current) return;
     finished.current = true;
     const name = value.trim();
-    if (!isValidName(name) || name === initial) {
+    const names = edit.mode === 'create' ? typedNames(name, windows) : [name];
+    if (!names.length || !name || name === initial) {
       onDone();
       return;
     }
     try {
-      if (edit.mode === 'create') {
-        const path = joinPath(edit.parent, name);
-        await invoke('fs:create', path, edit.kind);
-        if (edit.kind === 'file') useEditors.getState().open({ kind: 'file', path });
-      } else {
-        const path = joinPath(dirname(edit.target.path), name);
-        await renameEntry(edit.target.path, path);
-      }
+      const problem = names.map((part) => nameProblem(part, windows)).find(Boolean);
+      if (problem) throw new Error(problem);
+      if (edit.mode === 'create') await createEntry(edit.parent, names, edit.kind);
+      else await renameEntry(edit.target.path, joinPath(dirname(edit.target.path), name));
     } catch (error) {
       notifyError(error);
+      // The field stays open to correct the name, unless the user has moved on.
+      finished.current = leaving;
+      if (!leaving) return;
     }
     onDone();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
     event.stopPropagation();
-    if (event.key === 'Enter') void commit();
+    if (event.key === 'Enter') void commit(false);
     if (event.key === 'Escape') {
       finished.current = true;
       onDone();
@@ -84,7 +98,7 @@ function NameInput({ edit, onDone }: { edit: Edit; onDone(): void }) {
       value={value}
       onChange={(event) => setValue(event.target.value)}
       onKeyDown={onKeyDown}
-      onBlur={() => void commit()}
+      onBlur={() => void commit(true)}
       onFocus={(event) => {
         const dot = value.lastIndexOf('.');
         event.target.setSelectionRange(0, dot > 0 ? dot : value.length);

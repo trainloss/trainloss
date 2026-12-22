@@ -44,7 +44,19 @@ export function relativeTo(root: string, path: string): string {
   return path.slice(root.length).replace(/^[\\/]/, '');
 }
 
-/** Rejects names that would create a path instead of a single entry. */
-export function isValidName(name: string): boolean {
-  return name.trim().length > 0 && !/[\\/]/.test(name) && name !== '.' && name !== '..';
+const WINDOWS_RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)(\..*)?$/i;
+
+/** Why a file or folder cannot have this name, or null when it can. Windows refuses more. */
+export function nameProblem(name: string, windows: boolean): string | null {
+  if (name === '.' || name === '..') return `${name} cannot be a name`;
+  const bad = (windows ? /[<>:"/\\|?*]/ : /\//).exec(name);
+  if (bad) return `A name cannot contain ${bad[0]}`;
+  if (!windows) return null;
+  if (/[. ]$/.test(name)) return 'A name cannot end with a dot or a space';
+  return WINDOWS_RESERVED.test(name) ? `${name} is a name Windows keeps for itself` : null;
+}
+
+/** The names in a path typed for a new entry, such as `data/raw/notes.md`. */
+export function typedNames(path: string, windows: boolean): string[] {
+  return path.split(windows ? /[\\/]+/ : /\/+/).filter(Boolean);
 }

@@ -231,8 +231,10 @@ export async function writeFiles(files: WrittenFile[]): Promise<void> {
   }
 }
 
+/** Creates an empty file or a folder, along with the folders above it that are missing. */
 export async function createEntry(path: string, kind: 'file' | 'directory'): Promise<void> {
   const resolved = await workspacePath(path);
+  await mkdir(dirname(resolved), { recursive: true });
   if (kind === 'directory') {
     await mkdir(resolved);
   } else {

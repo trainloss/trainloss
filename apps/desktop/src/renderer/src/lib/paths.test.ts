@@ -3,11 +3,12 @@ import {
   basename,
   dirname,
   extension,
-  isValidName,
   isWithin,
   joinPath,
   movedPath,
+  nameProblem,
   relativeTo,
+  typedNames,
 } from './paths';
 
 describe('path helpers', () => {
@@ -49,10 +50,22 @@ describe('path helpers', () => {
     expect(movedPath('/work/older/a.py', '/work/old', '/work/new')).toBe('/work/older/a.py');
   });
 
-  it('validates entry names', () => {
-    expect(isValidName('model.py')).toBe(true);
-    expect(isValidName('a/b')).toBe(false);
-    expect(isValidName('..')).toBe(false);
-    expect(isValidName('  ')).toBe(false);
+  it('says why a name is refused', () => {
+    expect(nameProblem('model.py', true)).toBeNull();
+    expect(nameProblem('what?.md', true)).toBe('A name cannot contain ?');
+    expect(nameProblem('notes.', true)).toBe('A name cannot end with a dot or a space');
+    expect(nameProblem('aux.txt', true)).toBe('aux.txt is a name Windows keeps for itself');
+    expect(nameProblem('..', true)).toBe('.. cannot be a name');
+  });
+
+  it('allows on other systems what only Windows refuses', () => {
+    for (const name of ['what?.md', 'aux', 'a\\b']) expect(nameProblem(name, false)).toBeNull();
+    expect(nameProblem('a/b', false)).toBe('A name cannot contain /');
+  });
+
+  it('splits a typed path into names', () => {
+    expect(typedNames('data/raw\\notes.md', true)).toEqual(['data', 'raw', 'notes.md']);
+    expect(typedNames('data/raw/', false)).toEqual(['data', 'raw']);
+    expect(typedNames('a\\b', false)).toEqual(['a\\b']);
   });
 });

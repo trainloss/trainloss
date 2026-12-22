@@ -37,6 +37,7 @@ import * as git from './git';
 import { chooseDataset, recentDatasets, scanDatasets } from './datasets';
 import { checkEngineParams } from './engine/params';
 import { installPackages } from './engine/install';
+import { inWords } from './file-errors';
 import { chooseModelFolder, inspectModel, recentModels, scanModels } from './models';
 import { receiveAppReply } from './app-bridge';
 import { customModels, deleteCustomModel } from './custom-models';
@@ -109,14 +110,14 @@ export function registerIpc(): void {
   handle('workspace:open', (_context, path) => openWorkspace(path));
   handle('workspace:close', () => closeWorkspace());
 
-  handle('fs:list', (_context, dir) => listDirectory(dir));
-  handle('fs:read', (_context, path) => readTextFile(path));
-  handle('fs:readBytes', (_context, path) => readBinaryFile(path));
-  handle('fs:write', (_context, path, text) => writeTextFile(path, text));
+  handle('fs:list', (_context, dir) => inWords(dir, () => listDirectory(dir)));
+  handle('fs:read', (_context, path) => inWords(path, () => readTextFile(path)));
+  handle('fs:readBytes', (_context, path) => inWords(path, () => readBinaryFile(path)));
+  handle('fs:write', (_context, path, text) => inWords(path, () => writeTextFile(path, text)));
   handle('fs:writeFiles', (_context, files) => writeFiles(files));
-  handle('fs:create', (_context, path, kind) => createEntry(path, kind));
-  handle('fs:rename', (_context, from, to) => renameEntry(from, to));
-  handle('fs:trash', (_context, path) => trashEntry(path));
+  handle('fs:create', (_context, path, kind) => inWords(path, () => createEntry(path, kind)));
+  handle('fs:rename', (_context, from, to) => inWords(from, () => renameEntry(from, to)));
+  handle('fs:trash', (_context, path) => inWords(path, () => trashEntry(path)));
   handle('files:unsaved', (_context, names) => setUnsaved(names));
 
   handle('shell:reveal', (_context, path) => revealEntry(path));

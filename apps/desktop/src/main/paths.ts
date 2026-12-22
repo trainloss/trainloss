@@ -14,7 +14,9 @@ export function isInside(root: string, target: string): boolean {
  */
 export async function resolveInside(root: string, target: string): Promise<string> {
   const absolute = resolve(target);
-  if (!isInside(root, absolute)) throw new Error(`Path is outside the workspace: ${target}`);
+  if (!isInside(root, absolute)) {
+    throw new Error(`${basename(absolute)} is outside the open folder`);
+  }
 
   let existing = absolute;
   const missing: string[] = [];
