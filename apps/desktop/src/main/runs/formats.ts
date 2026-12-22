@@ -1,4 +1,4 @@
-import type { RunRow } from '@shared/runs';
+import { CHECKPOINT_FOLDER, type RunRow } from '@shared/runs';
 
 /**
  * Parsers for training logs. Each returns rows of the numeric fields in a record; other
@@ -108,7 +108,7 @@ export function parseTrainerState(text: string): RunRow[] {
 export function latestCheckpoint(names: string[]): string | null {
   let best: { name: string; step: number } | null = null;
   for (const name of names) {
-    const match = /^checkpoint-(\d+)$/.exec(name);
+    const match = CHECKPOINT_FOLDER.exec(name);
     if (!match) continue;
     const step = Number(match[1]);
     if (!best || step > best.step) best = { name, step };

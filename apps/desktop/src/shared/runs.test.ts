@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { runFileFormat, runName } from './runs';
+import { isRunPath, runFileFormat, runName } from './runs';
 
 describe('runFileFormat', () => {
   it('recognizes metrics files by name', () => {
@@ -7,6 +7,20 @@ describe('runFileFormat', () => {
     expect(runFileFormat('eval.metrics.jsonl')).toBe('jsonl');
     expect(runFileFormat('metrics.csv')).toBe('csv');
     expect(runFileFormat('train.jsonl')).toBeNull();
+  });
+});
+
+describe('isRunPath', () => {
+  it('knows the files and folders a run is found by', () => {
+    for (const path of [
+      '/w/runs/a/metrics.jsonl',
+      'C:\\w\\out\\checkpoint-20',
+      '/w/out/trainer_state.json',
+    ]) {
+      expect(isRunPath(path)).toBe(true);
+    }
+    expect(isRunPath('/w/runs/a')).toBe(false);
+    expect(isRunPath('/w/data/metrics.json')).toBe(false);
   });
 });
 

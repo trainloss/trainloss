@@ -1,6 +1,12 @@
 import { open, readdir, readFile, stat } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { runFileFormat, type RunChunk, type RunEntry } from '@shared/runs';
+import {
+  CHECKPOINT_FOLDER,
+  runFileFormat,
+  TRAINER_STATE,
+  type RunChunk,
+  type RunEntry,
+} from '@shared/runs';
 import { SKIP_DIRS } from '../models/local';
 import { currentWorkspace, workspacePath } from '../workspace';
 import { latestCheckpoint, parseCsv, parseJsonLines, parseTrainerState } from './formats';
@@ -8,7 +14,6 @@ import { latestCheckpoint, parseCsv, parseJsonLines, parseTrainerState } from '.
 /** A read returns at most this much; the renderer reads again while `more` is true. */
 const MAX_CHUNK = 16 * 1024 * 1024;
 const MAX_HEADER = 64 * 1024;
-const TRAINER_STATE = 'trainer_state.json';
 
 /** Finds training logs in the open folder. */
 export async function scanRuns(maxDepth = 6, limit = 500): Promise<RunEntry[]> {
@@ -43,7 +48,7 @@ export async function scanRuns(maxDepth = 6, limit = 500): Promise<RunEntry[]> {
         SKIP_DIRS.has(entry.name) ||
         entry.name.startsWith('.') ||
         // A Trainer folder's checkpoints belong to it.
-        /^checkpoint-\d+$/.test(entry.name);
+        CHECKPOINT_FOLDER.test(entry.name);
       if (!skip) await walk(join(folder, entry.name), depth + 1);
     }
   };

@@ -1,6 +1,11 @@
 /** Fields used as the step, in order of preference. */
 export const STEP_FIELDS = ['step', 'global_step', 'iteration', 'iter', 'trainer/global_step'];
 
+/** The file a Hugging Face Trainer logs to, in its output folder and in each checkpoint. */
+export const TRAINER_STATE = 'trainer_state.json';
+/** A Trainer checkpoint's folder, by the step it was saved at. */
+export const CHECKPOINT_FOLDER = /^checkpoint-(\d+)$/;
+
 /** The numeric fields of one logged record, such as `{ step: 100, loss: 2.31 }`. */
 export type RunRow = Record<string, number>;
 
@@ -34,6 +39,12 @@ export function runFileFormat(name: string): RunFormat | null {
   if (lower === 'metrics.jsonl' || lower.endsWith('.metrics.jsonl')) return 'jsonl';
   if (lower === 'metrics.csv') return 'csv';
   return null;
+}
+
+/** Whether a file or folder of this path makes its folder a run, or is a run itself. */
+export function isRunPath(path: string): boolean {
+  const name = path.split(/[\\/]/).pop() ?? '';
+  return runFileFormat(name) !== null || name === TRAINER_STATE || CHECKPOINT_FOLDER.test(name);
 }
 
 /** A run's name: its folder's name, since metrics files share one file name. */
