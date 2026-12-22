@@ -48,6 +48,16 @@ function percent(part: number, total: number): string {
   return total ? `${((part / total) * 100).toFixed(1)}%` : '0%';
 }
 
+/** The architecture a config.json gives, for one TrainLoss may have no description of. */
+function describeConfig(config: ModelConfig): string {
+  try {
+    return describeTransformer(config);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return `Model type ${String(config['model_type'] ?? 'not given')}. ${reason}, so it draws this one from its tensor names and shapes.`;
+  }
+}
+
 function describeTransformer(config: ModelConfig): string {
   const spec = specFromConfig(config);
   const counts = countParameters(spec);
@@ -198,7 +208,7 @@ async function findModel(source: string): Promise<{
     facts: [
       `${info.name}: ${info.tensors.length} tensors, tokenizer ${info.hasTokenizer ? 'included' : 'not included'}.`,
       info.config
-        ? describeTransformer(info.config)
+        ? describeConfig(info.config)
         : 'It has no config.json; TrainLoss draws it from its tensor names and shapes.',
     ].join('\n'),
   };

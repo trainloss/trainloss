@@ -92,6 +92,20 @@ describe('specFromConfig', () => {
     expect(spec.intermediateSize).toBe(256);
   });
 
+  it('does not take an encoder-decoder for one stack', () => {
+    const t5 = {
+      model_type: 't5',
+      is_encoder_decoder: true,
+      vocab_size: 32_128,
+      d_model: 512,
+      d_ff: 2048,
+      num_layers: 6,
+      num_heads: 8,
+    };
+    expect(() => specFromConfig(t5)).toThrow(/encoder-decoder/);
+    expect(specFromConfig({ ...t5, is_encoder_decoder: false }).layers).toBe(6);
+  });
+
   it('rejects configurations without the basics', () => {
     expect(() => specFromConfig({ model_type: 'gpt2' })).toThrow(/hidden size/);
   });

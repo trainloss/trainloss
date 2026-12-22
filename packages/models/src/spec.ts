@@ -81,6 +81,10 @@ function required(value: number | undefined, name: string): number {
 
 /** Reads the keys most families share. Family-specific code then overrides fields. */
 function common(config: ModelConfig): ArchitectureSpec {
+  // T5 and its kind have two stacks and cross-attention, which one stack cannot describe.
+  if (bool(config, 'is_encoder_decoder')) {
+    throw new Error('TrainLoss has no description of encoder-decoder models');
+  }
   const hiddenSize = required(
     num(config, 'hidden_size', 'n_embd', 'd_model', 'dim'),
     'hidden size',
