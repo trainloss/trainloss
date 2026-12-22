@@ -41,6 +41,15 @@ export interface OpenNotebook {
   editing: Record<string, true>;
   /** Cells whose outputs clear when their next output arrives. */
   clearPending: Record<string, true>;
+  /** Deleted cells that can come back, the latest last. */
+  deleted: DeletedCell[];
+}
+
+interface DeletedCell {
+  cell: Cell;
+  /** The cell it followed, or null for the first; `index` serves once that one is gone too. */
+  after: string | null;
+  index: number;
 }
 
 interface NotebooksState {
@@ -50,6 +59,8 @@ interface NotebooksState {
 
 export const useNotebooks = create<NotebooksState>()(() => ({ open: {}, errors: {} }));
 
+/** Deleted cells kept for each notebook, outputs and all. */
+const MAX_DELETED = 50;
 const NO_KERNEL: KernelState = { id: null, status: 'off', python: null, error: null };
 const loading = new Map<string, Promise<void>>();
 const starting = new Map<string, Promise<string | null>>();
@@ -134,6 +145,7 @@ export function loadNotebook(path: string): Promise<void> {
               selected: first,
               editing: {},
               clearPending: {},
+              deleted: [],
             },
           },
         }));
@@ -234,8 +246,26 @@ export function deleteCell(path: string, key: string): void {
   const index = cells.findIndex((cell) => cell.key === key);
   if (index === -1) return;
   const neighbour = cells[index + 1] ?? cells[index - 1] ?? null;
+  const removed = { cell: cells[index]!, after: cells[index - 1]?.key ?? null, index };
   changeCells(path, (list) => list.filter((cell) => cell.key !== key));
-  update(path, () => ({ selected: neighbour?.key ?? null }));
+  update(path, ({ deleted }) => ({
+    selected: neighbour?.key ?? null,
+    deleted: [...deleted, removed].slice(-MAX_DELETED),
+  }));
+}
+
+/** Puts the last deleted cell back where it was. Returns its key. */
+export function restoreCell(path: string): string | null {
+  const last = current(path)?.deleted.at(-1);
+  if (!last) return null;
+  const { cell, after, index } = last;
+  changeCells(path, (cells) => {
+    const before = after === null ? -1 : cells.findIndex((entry) => entry.key === after);
+    const at = after !== null && before === -1 ? Math.min(index, cells.length) : before + 1;
+    return [...cells.slice(0, at), cell, ...cells.slice(at)];
+  });
+  update(path, ({ deleted }) => ({ selected: cell.key, deleted: deleted.slice(0, -1) }));
+  return cell.key;
 }
 
 export function moveCell(path: string, key: string, offset: -1 | 1): void {

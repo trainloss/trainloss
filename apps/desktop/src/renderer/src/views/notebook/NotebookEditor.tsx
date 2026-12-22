@@ -8,8 +8,10 @@ import {
   RotateCcw,
   Square,
   Trash2,
+  Undo2,
 } from 'lucide-react';
 import { memo, useEffect, useMemo } from 'react';
+import { formatBinding, matchesBinding } from '../../commands/keybindings';
 import { holdLinks } from '../../lib/links';
 import { useEngine } from '../../state/engine';
 import { notifyError } from '../../state/notifications';
@@ -32,6 +34,7 @@ import {
   loadNotebook,
   moveCell,
   restartKernel,
+  restoreCell,
   runAll,
   runCells,
   selectCell,
@@ -46,6 +49,8 @@ const CELL_TYPES: { id: CellType; label: string }[] = [
   { id: 'markdown', label: 'Markdown' },
   { id: 'raw', label: 'Raw' },
 ];
+
+const UNDO = 'Mod+Z';
 
 function run(promise: Promise<void>): void {
   promise.catch(notifyError);
@@ -68,6 +73,19 @@ function runAndInsert(path: string, key: string): void {
   run(runCells(path, [key]));
   const added = insertCell(path, 'code', key);
   if (added) focusCell(added);
+}
+
+function restore(path: string): void {
+  const key = restoreCell(path);
+  if (key) focusCell(key);
+}
+
+/** Whether a key press goes into text, where undo belongs to the text. */
+function isTyping(target: EventTarget | null): boolean {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+  );
 }
 
 function MarkdownView({ cell, onEdit }: { cell: Cell; onEdit(): void }) {
@@ -246,6 +264,15 @@ export function NotebookEditor({ path }: { path: string }) {
     useStatus.setState({ language: 'Notebook' });
     return () => useStatus.setState({ language: null });
   }, [path]);
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!matchesBinding(event, UNDO) || isTyping(event.target)) return;
+      event.preventDefault();
+      restore(path);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [path]);
   const notebookCells = open?.notebook.cells;
   const modelCode = useMemo(() => (notebookCells ? cellsCode(notebookCells) : ''), [notebookCells]);
 
@@ -282,6 +309,15 @@ export function NotebookEditor({ path }: { path: string }) {
         </IconButton>
         <IconButton label="Clear all outputs" size="sm" onClick={() => clearOutputs(path)}>
           <Eraser size={13} strokeWidth={1.8} />
+        </IconButton>
+        <IconButton
+          label="Restore deleted cell"
+          keys={formatBinding(UNDO)}
+          size="sm"
+          disabled={!open.deleted.length}
+          onClick={() => restore(path)}
+        >
+          <Undo2 size={13} strokeWidth={1.8} />
         </IconButton>
         <span className={styles.kernel}>
           {python ? `Python ${python}` : 'Python'}
