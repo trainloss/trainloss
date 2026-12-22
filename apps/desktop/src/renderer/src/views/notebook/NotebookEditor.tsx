@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { memo, useEffect, useMemo } from 'react';
 import { formatBinding, matchesBinding } from '../../commands/keybindings';
-import { holdLinks } from '../../lib/links';
+import { dirname } from '../../lib/paths';
 import { useEngine } from '../../state/engine';
 import { notifyError } from '../../state/notifications';
 import { useStatus } from '../../state/status';
@@ -27,6 +27,7 @@ import styles from './NotebookEditor.module.css';
 import { Outputs } from './Outputs';
 import { QuestionRow } from './QuestionRow';
 import { renderMarkdown } from './render';
+import { RichHtml } from './RichHtml';
 import {
   answerQuestion,
   clearOutputs,
@@ -91,19 +92,13 @@ function isTyping(target: EventTarget | null): boolean {
   );
 }
 
-function MarkdownView({ cell, onEdit }: { cell: Cell; onEdit(): void }) {
+function MarkdownView({ cell, folder, onEdit }: { cell: Cell; folder: string; onEdit(): void }) {
   const html = useMemo(
     () => renderMarkdown(cell.source, cell.extra['attachments']),
     [cell.source, cell.extra],
   );
   return (
-    <div
-      className={styles.markdown}
-      onClick={holdLinks}
-      onDoubleClick={onEdit}
-      // The HTML is sanitized by renderMarkdown.
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
+    <RichHtml html={html} folder={folder} className={styles.markdown} onDoubleClick={onEdit} />
   );
 }
 
@@ -130,6 +125,7 @@ const CellView = memo(function CellView({
   question,
 }: CellProps) {
   const key = cell.key;
+  const folder = dirname(path);
   const keys: CellKeys = {
     run: () => {
       run(runCells(path, [key]));
@@ -174,13 +170,16 @@ const CellView = memo(function CellView({
         ) : (
           <MarkdownView
             cell={cell}
+            folder={folder}
             onEdit={() => {
               setEditing(path, key, true);
               focusCell(key);
             }}
           />
         )}
-        {cell.type === 'code' && cell.outputs.length ? <Outputs outputs={cell.outputs} /> : null}
+        {cell.type === 'code' && cell.outputs.length ? (
+          <Outputs outputs={cell.outputs} folder={folder} />
+        ) : null}
         {question ? (
           <QuestionRow question={question} onAnswer={(text) => run(answerQuestion(path, text))} />
         ) : null}

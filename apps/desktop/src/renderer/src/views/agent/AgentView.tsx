@@ -10,7 +10,6 @@ import {
 import { connectionTitle } from '@shared/connections';
 import { MENU_SEPARATOR } from '@shared/ipc';
 import { invoke } from '../../lib/bridge';
-import { holdLinks } from '../../lib/links';
 import { relativeTo } from '../../lib/paths';
 import {
   checkConnections,
@@ -26,6 +25,7 @@ import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
 import { IconButton } from '../../ui/IconButton';
 import { renderMarkdown } from '../notebook/render';
+import { RichHtml } from '../notebook/RichHtml';
 import { openSettings } from '../settings/section';
 import styles from './AgentView.module.css';
 import { Conversations } from './Conversations';
@@ -69,6 +69,7 @@ const AssistantMessage = memo(function AssistantMessage({
   item: Extract<AgentItem, { kind: 'assistant' }>;
 }) {
   const html = useMemo(() => (item.text ? renderMarkdown(item.text) : ''), [item.text]);
+  const folder = useWorkspace((state) => state.workspace?.root ?? null);
   return (
     <div className={styles.assistant}>
       {item.thinking ? (
@@ -77,14 +78,7 @@ const AssistantMessage = memo(function AssistantMessage({
           <p>{item.thinking}</p>
         </details>
       ) : null}
-      {html ? (
-        <div
-          className={styles.markdown}
-          onClick={holdLinks}
-          // The HTML is sanitized by renderMarkdown.
-          dangerouslySetInnerHTML={{ __html: html }}
-        />
-      ) : null}
+      {html ? <RichHtml html={html} folder={folder} className={styles.markdown} /> : null}
     </div>
   );
 });

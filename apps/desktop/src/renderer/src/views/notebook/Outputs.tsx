@@ -1,9 +1,16 @@
 import { memo, useMemo, type CSSProperties } from 'react';
-import { holdLinks } from '../../lib/links';
 import { parseAnsi, type AnsiSpan } from './ansi';
 import type { DataOutput, JsonObject, Output } from './nbformat';
 import styles from './NotebookEditor.module.css';
-import { IMAGE_TYPES, isEmptyHtml, pickMime, renderMarkdown, sanitizeHtml } from './render';
+import {
+  IMAGE_TYPES,
+  isEmptyHtml,
+  pickMime,
+  renderLatex,
+  renderMarkdown,
+  sanitizeHtml,
+} from './render';
+import { RichHtml } from './RichHtml';
 
 function spanStyle(span: AnsiSpan): CSSProperties | undefined {
   if (Object.keys(span).length === 1) return undefined;
@@ -36,13 +43,6 @@ function AnsiText({ text, className }: { text: string; className?: string }) {
   );
 }
 
-function Html({ html, className }: { html: string; className?: string }) {
-  return (
-    // The HTML is sanitized before it gets here.
-    <div className={className} onClick={holdLinks} dangerouslySetInnerHTML={{ __html: html }} />
-  );
-}
-
 function imageSize(metadata: JsonObject, mime: string): { width?: number; height?: number } {
   const entry = metadata[mime];
   if (!entry || typeof entry !== 'object') return {};
@@ -53,7 +53,7 @@ function imageSize(metadata: JsonObject, mime: string): { width?: number; height
   };
 }
 
-function RichOutput({ output }: { output: DataOutput }) {
+function RichOutput({ output, folder }: { output: DataOutput; folder: string }) {
   const shown = useMemo(() => {
     const html =
       typeof output.data['text/html'] === 'string' ? sanitizeHtml(output.data['text/html']) : null;
@@ -64,7 +64,9 @@ function RichOutput({ output }: { output: DataOutput }) {
   const value = mime ? output.data[mime] : null;
   const plain = typeof output.data['text/plain'] === 'string' ? output.data['text/plain'] : '';
 
-  if (mime === 'text/html' && html !== null) return <Html html={html} className={styles.html} />;
+  if (mime === 'text/html' && html !== null) {
+    return <RichHtml html={html} folder={folder} className={styles.html} />;
+  }
   if (mime && IMAGE_TYPES.has(mime) && typeof value === 'string') {
     return (
       <img
@@ -87,7 +89,10 @@ function RichOutput({ output }: { output: DataOutput }) {
     );
   }
   if (mime === 'text/markdown' && typeof value === 'string') {
-    return <Html html={renderMarkdown(value)} className={styles.markdown} />;
+    return <RichHtml html={renderMarkdown(value)} folder={folder} className={styles.markdown} />;
+  }
+  if (mime === 'text/latex' && typeof value === 'string') {
+    return <RichHtml html={renderLatex(value)} folder={folder} className={styles.markdown} />;
   }
   if (mime === 'application/json') {
     return <pre className={styles.text}>{JSON.stringify(value, null, 2)}</pre>;
@@ -96,7 +101,7 @@ function RichOutput({ output }: { output: DataOutput }) {
   return null;
 }
 
-function OutputView({ output }: { output: Output }) {
+function OutputView({ output, folder }: { output: Output; folder: string }) {
   switch (output.output_type) {
     case 'stream':
       return (
@@ -108,15 +113,22 @@ function OutputView({ output }: { output: Output }) {
     case 'error':
       return <AnsiText text={output.traceback.join('\n')} className={styles.error} />;
     default:
-      return <RichOutput output={output} />;
+      return <RichOutput output={output} folder={folder} />;
   }
 }
 
-export const Outputs = memo(function Outputs({ outputs }: { outputs: Output[] }) {
+export const Outputs = memo(function Outputs({
+  outputs,
+  folder,
+}: {
+  outputs: Output[];
+  /** Where pictures that outputs name by file are looked for. */
+  folder: string;
+}) {
   return (
     <div className={styles.outputs}>
       {outputs.map((output, index) => (
-        <OutputView key={index} output={output} />
+        <OutputView key={index} output={output} folder={folder} />
       ))}
     </div>
   );

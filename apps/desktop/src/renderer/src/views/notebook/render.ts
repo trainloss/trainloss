@@ -1,5 +1,6 @@
 import DOMPurify from 'dompurify';
 import { marked } from 'marked';
+import { takeFormulas, type Formula } from './math';
 import type { JsonObject } from './nbformat';
 
 /**
@@ -51,8 +52,77 @@ const PURIFY = {
   FORBID_ATTR: ['srcset', 'action', 'formaction'],
 };
 
-export function sanitizeHtml(html: string): string {
-  return DOMPurify.sanitize(html, PURIFY);
+/** Stands in for a formula while Markdown is read, which passes these characters through. */
+const mark = (index: number) => `\uE000${index}\uE001`;
+const MARK = /\uE000(\d+)\uE001/;
+
+/** Puts formulas back as elements that show their source until `RichHtml` sets them. */
+function placeFormulas(body: HTMLElement, formulas: Formula[]): void {
+  const page = body.ownerDocument;
+  const element = ({ tex, display, source }: Formula) => {
+    const span = page.createElement('span');
+    span.setAttribute('data-math', tex);
+    if (display) span.setAttribute('data-display', '');
+    span.textContent = source;
+    return span;
+  };
+  const texts: Text[] = [];
+  const walker = page.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) texts.push(walker.currentNode as Text);
+  for (const text of texts) {
+    // Every second part is the number of a formula.
+    const parts = text.data.split(MARK);
+    if (parts.length === 1) continue;
+    text.replaceWith(
+      ...parts.map((part, index) => {
+        const formula = index % 2 ? formulas[Number(part)] : undefined;
+        return formula ? element(formula) : part;
+      }),
+    );
+  }
+  for (const owner of body.querySelectorAll('[alt], [title]')) {
+    for (const name of ['alt', 'title']) {
+      const parts = owner.getAttribute(name)?.split(MARK);
+      if (!parts || parts.length === 1) continue;
+      const plain = parts.map((part, index) => (index % 2 ? formulas[Number(part)]?.source : part));
+      owner.setAttribute(name, plain.join(''));
+    }
+  }
+}
+
+/**
+ * Leaves pictures in files for `RichHtml` to load. The page could not load them, and showed
+ * a broken picture. Nothing is fetched from the web because a notebook names it, so a
+ * picture there becomes a link.
+ */
+function placePictures(body: HTMLElement): void {
+  for (const image of body.querySelectorAll('img')) {
+    const source = image.getAttribute('src') ?? '';
+    if (!source || /^(data|blob):/i.test(source)) continue;
+    if (!/^(https?:)?\/\//i.test(source)) {
+      image.setAttribute('data-src', source);
+      image.removeAttribute('src');
+      continue;
+    }
+    const name = image.alt || source.split(/[?#]/)[0]!.split('/').pop() || source;
+    if (image.closest('a')) {
+      image.replaceWith(name);
+      continue;
+    }
+    const link = body.ownerDocument.createElement('a');
+    link.setAttribute('href', source.replace(/^\/\//, 'https://'));
+    link.textContent = `Picture: ${name}`;
+    image.replaceWith(link);
+  }
+}
+
+/** HTML that is safe to show in the page, for `RichHtml`. */
+export function sanitizeHtml(html: string, formulas: Formula[] = []): string {
+  // With RETURN_DOM, DOMPurify answers with the body of a page of its own.
+  const body = DOMPurify.sanitize(html, { ...PURIFY, RETURN_DOM: true }) as HTMLElement;
+  placePictures(body);
+  if (formulas.length) placeFormulas(body, formulas);
+  return body.innerHTML;
 }
 
 /** True when sanitized HTML would show nothing, as when an output was only a script. */
@@ -61,11 +131,20 @@ export function isEmptyHtml(html: string): boolean {
   return !html.replace(/<[^>]*>/g, '').trim();
 }
 
+/** LaTeX output as HTML: its formulas, and any text around them as it is. */
+export function renderLatex(source: string): string {
+  const { text, formulas } = takeFormulas(source, mark);
+  const page = document.implementation.createHTMLDocument();
+  page.body.textContent = text;
+  return sanitizeHtml(page.body.innerHTML, formulas);
+}
+
 /** Markdown cell source as sanitized HTML, with `attachment:` images resolved. */
 export function renderMarkdown(source: string, attachments?: unknown): string {
-  const html = marked.parse(source, { async: false, gfm: true });
+  const { text, formulas } = takeFormulas(source, mark);
+  const html = marked.parse(text, { async: false, gfm: true });
   if (!attachments || typeof attachments !== 'object' || !html.includes('attachment:')) {
-    return sanitizeHtml(html);
+    return sanitizeHtml(html, formulas);
   }
   const page = new DOMParser().parseFromString(html, 'text/html');
   for (const image of page.querySelectorAll('img[src^="attachment:"]')) {
@@ -78,5 +157,5 @@ export function renderMarkdown(source: string, attachments?: unknown): string {
       image.setAttribute('src', `data:${mime};base64,${value.replace(/\s/g, '')}`);
     }
   }
-  return sanitizeHtml(page.body.innerHTML);
+  return sanitizeHtml(page.body.innerHTML, formulas);
 }

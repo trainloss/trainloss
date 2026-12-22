@@ -53,6 +53,18 @@ function pdfjsData(): Plugin {
   };
 }
 
+/** KaTeX names each font in three formats. Chromium takes the first, so only that one ships. */
+function katexFonts(): Plugin {
+  return {
+    name: 'trainloss-katex-fonts',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!/[\\/]katex[\\/].*\.css$/.test(id)) return null;
+      return code.replace(/,url\([^)]+\) format\("(?:woff|truetype)"\)/g, '');
+    },
+  };
+}
+
 export default defineConfig({
   main: {
     resolve: {
@@ -71,7 +83,7 @@ export default defineConfig({
         '@shared': fromHere('./src/shared'),
       },
     },
-    plugins: [react(), pdfjsData()],
+    plugins: [react(), pdfjsData(), katexFonts()],
     build: {
       minify: true,
       // Fonts stay files: the content security policy allows fonts from the app itself,
