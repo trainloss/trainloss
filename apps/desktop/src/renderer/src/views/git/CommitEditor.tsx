@@ -100,7 +100,9 @@ export function CommitEditor({ root, sha }: { root: string; sha: string }) {
                   </button>
                 ) : null}
               </summary>
-              <DiffBody file={file} />
+              <div className={styles.fileDiff}>
+                <DiffBody file={file} />
+              </div>
             </details>
           );
         })}

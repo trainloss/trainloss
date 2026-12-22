@@ -607,6 +607,11 @@
   overflow: hidden;
 }
 
+/* Each file scrolls sideways on its own, under a header that stays in place. */
+.fileDiff {
+  overflow-x: auto;
+}
+
 .fileHead {
   display: flex;
   align-items: center;
