@@ -2,9 +2,9 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
-  blockOf,
-  compareModulePaths,
+  blocksOf,
   networkFromTensors,
+  orderModules,
   summarizeTensors,
   type TensorEntry,
 } from '../src';
@@ -82,13 +82,85 @@ describe('networkFromTensors', () => {
   });
 
   it('finds the repeated block of a module', () => {
-    expect(blockOf('model.layers.3.self_attn.q_proj')).toBe('model.layers.3');
-    expect(blockOf('resnet.encoder.stages.0.layers.1.layer.2.convolution')).toBe(
-      'resnet.encoder.stages.0.layers.1',
+    const blocks = (...paths: string[]) => [...new Set(blocksOf(paths))];
+    expect(blocks('model.layers.3.self_attn.q_proj', 'model.layers.3.norm')).toEqual([
+      'model.layers.3',
+    ]);
+    expect(blocks('layer1.0.conv1', 'layer1.0.downsample.0')).toEqual(['layer1.0']);
+    expect(blocks('classifier')).toEqual([null]);
+    // The blocks of a stage, with the norms that sit one level higher than the rest.
+    const swin = [0, 1].flatMap((block) =>
+      ['layernorm_before', 'attention.self.query', 'output.dense'].map(
+        (part) => `encoder.layers.0.blocks.${block}.${part}`,
+      ),
     );
-    expect(blockOf('layer1.0.downsample.0')).toBe('layer1.0');
-    expect(blockOf('classifier')).toBeNull();
-    expect(compareModulePaths('layer1.0.conv1', 'layer1.0.bn1')).toBeLessThan(0);
-    expect(compareModulePaths('fc', 'layer4.2.conv3')).toBeGreaterThan(0);
+    expect(blocks(...swin, 'encoder.layers.0.downsample.norm')).toEqual([
+      'encoder.layers.0.blocks.0',
+      'encoder.layers.0.blocks.1',
+      'encoder.layers.0',
+    ]);
+  });
+
+  it('keeps the numbered halves of a T5 block together', () => {
+    const attention = ['q', 'k', 'v', 'o'];
+    const halves = (stack: string, block: number, names: string[]) =>
+      names.flatMap((name, half) => [
+        `${stack}.block.${block}.layer.${half}.layer_norm`,
+        ...(name === 'DenseReluDense' ? ['wi', 'wo'] : attention).map(
+          (part) => `${stack}.block.${block}.layer.${half}.${name}.${part}`,
+        ),
+      ]);
+    const paths = [0, 1].flatMap((block) => [
+      ...halves('encoder', block, ['SelfAttention', 'DenseReluDense']),
+      ...halves('decoder', block, ['SelfAttention', 'EncDecAttention', 'DenseReluDense']),
+    ]);
+    expect([...new Set(blocksOf(paths))].sort()).toEqual([
+      'decoder.block.0',
+      'decoder.block.1',
+      'encoder.block.0',
+      'encoder.block.1',
+    ]);
+  });
+
+  it('orders modules by name', () => {
+    expect(orderModules(['fc', 'layer4.2.conv3', 'layer1.0.bn1', 'layer1.0.conv1'])).toEqual([
+      'layer1.0.conv1',
+      'layer1.0.bn1',
+      'layer4.2.conv3',
+      'fc',
+    ]);
+  });
+
+  it('puts the norm that closes a stack after its blocks', () => {
+    const tensor = (name: string, ...shape: number[]) => ({ name, dtype: 'F32', shape });
+    const order = (tensors: TensorEntry[]) =>
+      networkFromTensors(tensors).modules.map((module) => module.path);
+    expect(
+      order([
+        tensor('encoder.final_layer_norm.weight', 8),
+        tensor('encoder.block.0.layer.0.SelfAttention.q.weight', 8, 8),
+        tensor('encoder.block.0.layer.0.layer_norm.weight', 8),
+        tensor('shared.weight', 100, 8),
+      ]),
+    ).toEqual([
+      'shared',
+      'encoder.block.0.layer.0.SelfAttention.q',
+      'encoder.block.0.layer.0.layer_norm',
+      'encoder.final_layer_norm',
+    ]);
+    // BART's is one of the norms of a block, and its other norm opens the stack.
+    expect(
+      order([
+        tensor('encoder.layers.0.final_layer_norm.weight', 8),
+        tensor('encoder.layers.0.fc1.weight', 32, 8),
+        tensor('encoder.layernorm_embedding.weight', 8),
+        tensor('encoder.layers.0.self_attn.q_proj.weight', 8, 8),
+      ]),
+    ).toEqual([
+      'encoder.layernorm_embedding',
+      'encoder.layers.0.self_attn.q_proj',
+      'encoder.layers.0.final_layer_norm',
+      'encoder.layers.0.fc1',
+    ]);
   });
 });

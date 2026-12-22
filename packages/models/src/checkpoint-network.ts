@@ -99,13 +99,26 @@ function trailingNumber(segment: string): number {
 
 const isIndex = (segment: string) => /^\d+$/.test(segment);
 
+/** Norms that open a stack, or are one of several, by name; any other one closes it. */
+const OPENING_NORM = /embed|pre|input|\d$/i;
+
+/** What is known about a part of a module path besides its name. */
+interface Place {
+  /** What the module is, when this is the last part of its path. */
+  role: ModuleRole | undefined;
+  /** Whether numbered blocks stand beside it. */
+  besideBlocks: boolean;
+}
+
 /**
- * The rank of the last part of a module path, which can depend on what the module is:
- * in PyTorch's word language model, `encoder` is the embedding and `decoder` the output
- * layer, while in T5 they are whole stacks.
+ * The rank of a part of a module path, which can depend on what the module is: in
+ * PyTorch's word language model, `encoder` is the embedding and `decoder` the output
+ * layer, while in T5 they are whole stacks. T5's `final_layer_norm` closes a stack, and
+ * BART's is inside each block.
  */
-function leafRank(segment: string, role: ModuleRole | undefined): number {
+function placeRank(segment: string, { role, besideBlocks }: Place): number {
   if (role === 'embedding') return 0;
+  if (role === 'norm' && besideBlocks && !OPENING_NORM.test(segment)) return 8;
   if (
     role === 'dense' &&
     /^(?:decoder|head|classifier|output|out|fc|lm_head|proj_out)$/.test(segment)
@@ -115,15 +128,10 @@ function leafRank(segment: string, role: ModuleRole | undefined): number {
   return rank(segment);
 }
 
-function compareSegments(
-  a: string,
-  b: string,
-  aRole: ModuleRole | undefined,
-  bRole: ModuleRole | undefined,
-): number {
+function compareSegments(a: string, b: string, aPlace: Place, bPlace: Place): number {
   if (isIndex(a) && isIndex(b)) return Number(a) - Number(b);
   return (
-    leafRank(a, aRole) - leafRank(b, bRole) ||
+    placeRank(a, aPlace) - placeRank(b, bPlace) ||
     trailingNumber(a) - trailingNumber(b) ||
     typeRank(a) - typeRank(b) ||
     a.localeCompare(b)
@@ -135,37 +143,81 @@ function compareSegments(
  * numeric order, embeddings first, attention before the MLP, and output heads last.
  * `roleOf` gives the role of a module path when it is known.
  */
-export function compareModulePaths(
-  a: string,
-  b: string,
+export function orderModules(
+  paths: string[],
   roleOf: (path: string) => ModuleRole | undefined = () => undefined,
-): number {
-  const left = a.split('.');
-  const right = b.split('.');
-  for (let index = 0; index < Math.min(left.length, right.length); index += 1) {
-    if (left[index] === right[index]) continue;
-    const aRole = index === left.length - 1 ? roleOf(a) : undefined;
-    const bRole = index === right.length - 1 ? roleOf(b) : undefined;
-    return compareSegments(left[index]!, right[index]!, aRole, bRole);
+): string[] {
+  // The modules that hold a numbered list of blocks.
+  const stacks = new Set<string>();
+  for (const path of paths) {
+    const segments = path.split('.');
+    const index = segments.findIndex(isIndex);
+    if (index > 0 && index < segments.length - 1)
+      stacks.add(segments.slice(0, index - 1).join('.'));
   }
-  return left.length - right.length;
+  const split = paths.map((path) => ({ path, role: roleOf(path), segments: path.split('.') }));
+  type Entry = (typeof split)[number];
+  const compare = (left: Entry, right: Entry): number => {
+    const length = Math.min(left.segments.length, right.segments.length);
+    for (let index = 0; index < length; index += 1) {
+      const [a, b] = [left.segments[index]!, right.segments[index]!];
+      if (a === b) continue;
+      const besideBlocks = stacks.has(left.segments.slice(0, index).join('.'));
+      const place = ({ role, segments }: Entry): Place => ({
+        role: index === segments.length - 1 ? role : undefined,
+        besideBlocks,
+      });
+      return compareSegments(a, b, place(left), place(right));
+    }
+    return left.segments.length - right.segments.length;
+  };
+  return split.sort(compare).map((entry) => entry.path);
 }
 
 /**
- * The repeated block a module belongs to: the path up to its first numbered part, and
- * on through further numbered parts while they still contain more than one level, so
+ * Whether the parts of a numbered list are blocks themselves: they hold more than one level
+ * of modules and are mostly alike, as the layers of a ResNet stage are. T5 numbers the
+ * attention and the feed-forward half of a block, which are not. `parts` has the paths
+ * inside each part.
+ */
+function repeats(parts: Iterable<Set<string>>): boolean {
+  const uses = new Map<string, number>();
+  for (const part of parts) for (const path of part) uses.set(path, (uses.get(path) ?? 0) + 1);
+  const shared = [...uses.values()].filter((times) => times > 1).length;
+  return shared * 2 >= uses.size && [...uses.keys()].some((path) => path.includes('.'));
+}
+
+/**
+ * The repeated block each module belongs to, or null: the path up to its first numbered
+ * part, and on through the next one while that list is made of blocks too, so
  * `stages.0.layers.1.layer.2.convolution` belongs to `stages.0.layers.1`.
  */
-export function blockOf(path: string): string | null {
-  const segments = path.split('.');
-  let end = segments.findIndex(isIndex);
-  if (end < 0) return null;
-  for (;;) {
-    const next = segments.findIndex((segment, index) => index > end && isIndex(segment));
-    if (next < 0 || segments.length - next - 1 < 2) break;
-    end = next;
+export function blocksOf(paths: string[]): (string | null)[] {
+  const lists = new Map<string, Map<string, Set<string>>>();
+  for (const path of paths) {
+    const segments = path.split('.');
+    segments.forEach((segment, index) => {
+      if (!isIndex(segment)) return;
+      const name = segments.slice(0, index).join('.');
+      const list = lists.get(name) ?? new Map<string, Set<string>>();
+      const part = list.get(segment) ?? new Set<string>();
+      lists.set(name, list.set(segment, part.add(segments.slice(index + 1).join('.'))));
+    });
   }
-  return segments.slice(0, end + 1).join('.');
+  const repeating = new Set(
+    [...lists].filter(([, parts]) => repeats(parts.values())).map(([name]) => name),
+  );
+  return paths.map((path) => {
+    const segments = path.split('.');
+    const numbered = segments.flatMap((segment, index) => (isIndex(segment) ? [index] : []));
+    let [end] = numbered;
+    if (end === undefined) return null;
+    for (const next of numbered.slice(1)) {
+      if (!repeating.has(segments.slice(0, next).join('.'))) break;
+      end = next;
+    }
+    return segments.slice(0, end + 1).join('.');
+  });
 }
 
 function partOf(path: string): 'attention' | 'mlp' | null {
@@ -290,13 +342,11 @@ export function networkFromTensors(tensors: readonly TensorEntry[]): CheckpointN
     [...groups].map(([path, entries]) => [path, describeModule(path, entries)] as const),
   );
   const roleOf = (path: string) => byPath.get(path)?.role;
-  const described = [...byPath.keys()]
-    .sort((a, b) => compareModulePaths(a, b, roleOf))
-    .map((path) => byPath.get(path)!);
+  const described = orderModules([...byPath.keys()], roleOf).map((path) => byPath.get(path)!);
 
   // A block with a single module is not worth drawing as a block.
   const blockSizes = new Map<string, number>();
-  const blocks = described.map((module) => blockOf(module.path));
+  const blocks = blocksOf(described.map((module) => module.path));
   for (const block of blocks) {
     if (block) blockSizes.set(block, (blockSizes.get(block) ?? 0) + 1);
   }
