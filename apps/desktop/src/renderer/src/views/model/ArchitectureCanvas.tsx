@@ -25,7 +25,7 @@ import { Replaced } from './leaving';
 import { targetName } from './describe';
 import type { InferenceView } from './useInference';
 import { hasWebGL2 } from './webgl';
-import { loadLayerWeights, type LayerWeights } from './weights';
+import { loadLayerWeights, weightsOnDisk, type LayerWeights } from './weights';
 import './viz-labels.css';
 
 export type { ViewMode } from './CanvasOverlay';
@@ -395,8 +395,8 @@ export function ArchitectureCanvas({
     weightCache.current.clear();
   }, [spec, info]);
 
-  // Local models load every layer; Hub models load the focused layer, since each layer
-  // is a download.
+  // Models on disk load every layer, as do Hub models already in the Hugging Face cache;
+  // other Hub models load the focused layer, since each layer is a download.
   useEffect(() => {
     const current = model.current;
     const scene = hologram.current;
@@ -409,7 +409,8 @@ export function ArchitectureCanvas({
     }
     let cancelled = false;
     const cache = weightCache.current;
-    const layers = info.path
+    const onDisk = weightsOnDisk(info);
+    const layers = onDisk
       ? Array.from({ length: spec.layers }, (_, layer) => layer)
       : [focusLayer ?? 0];
     const apply = (layer: number, weights: LayerWeights) => {
@@ -422,7 +423,7 @@ export function ArchitectureCanvas({
     void (async () => {
       const pending = layers.filter((layer) => !cache.has(layer));
       let loaded = cache.size;
-      const total = info.path ? spec.layers : loaded + pending.length;
+      const total = onDisk ? spec.layers : loaded + pending.length;
       for (const layer of pending) {
         if (cancelled) return;
         onWeightStatus({ state: 'loading', loaded, total });

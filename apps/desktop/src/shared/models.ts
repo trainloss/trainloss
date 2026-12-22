@@ -24,6 +24,11 @@ export interface ModelInfo {
   hasTokenizer: boolean;
   /** The Hub commit the files were read from. */
   revision: string | null;
+  /**
+   * For a Hub model, the commit's folder in the local Hugging Face cache when it holds
+   * every weight file, so the weights are read from disk.
+   */
+  cached?: string | null;
 }
 
 export type ModelSource =

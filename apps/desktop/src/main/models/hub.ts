@@ -1,7 +1,10 @@
+import { stat } from 'node:fs/promises';
+import { join } from 'node:path';
 import { net } from 'electron';
 import type { ModelFile, ModelInfo, ModelTensor } from '@shared/models';
 import { hubSource } from '@shared/models';
 import { readSecret } from '../secrets';
+import { huggingFaceCache } from './local';
 import { headerLength, parseHeader } from './safetensors';
 
 const HUB = 'https://huggingface.co';
@@ -47,6 +50,27 @@ async function remoteHeader(repo: string, sha: string, file: string) {
  * Reads a repository's configuration and the safetensors headers of its weights with
  * range requests. Only the headers are downloaded, never the weights.
  */
+/** The cache's folder for a commit of a repository, when it holds every one of `files`. */
+async function cachedSnapshot(repo: string, sha: string, files: string[]): Promise<string | null> {
+  if (!files.length) return null;
+  const folder = join(
+    huggingFaceCache(),
+    `models--${repo.split('/').join('--')}`,
+    'snapshots',
+    sha,
+  );
+  const present = await Promise.all(
+    files.map(async (file) => {
+      try {
+        return (await stat(join(folder, file))).isFile();
+      } catch {
+        return false;
+      }
+    }),
+  );
+  return present.every(Boolean) ? folder : null;
+}
+
 export async function inspectHub(repo: string, revision: string): Promise<ModelInfo> {
   const model = (await (
     await hubFetch(`/api/models/${repo}/revision/${encodeURIComponent(revision)}?blobs=true`)
@@ -74,9 +98,15 @@ export async function inspectHub(repo: string, revision: string): Promise<ModelI
     weightFiles = [...names].filter((name) => !name.includes('/') && name.endsWith('.safetensors'));
   }
 
-  const headers = await Promise.all(
-    weightFiles.map(async (file) => ({ file, header: await remoteHeader(repo, model.sha, file) })),
-  );
+  const [headers, cached] = await Promise.all([
+    Promise.all(
+      weightFiles.map(async (file) => ({
+        file,
+        header: await remoteHeader(repo, model.sha, file),
+      })),
+    ),
+    cachedSnapshot(repo, model.sha, weightFiles),
+  ]);
   const tensors: ModelTensor[] = headers.flatMap(({ file, header }) =>
     header.tensors.map(({ name, dtype, shape }) => ({ name, dtype, shape, file })),
   );
@@ -92,5 +122,6 @@ export async function inspectHub(repo: string, revision: string): Promise<ModelI
       names.has(name),
     ),
     revision: model.sha,
+    cached,
   };
 }

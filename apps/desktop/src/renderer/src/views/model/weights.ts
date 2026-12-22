@@ -19,6 +19,16 @@ export function engineSource(info: ModelInfo): EngineSource | null {
   return { kind: 'hub', repo: parsed.repo, revision: info.revision ?? parsed.revision };
 }
 
+/** Where weights are read: from disk when the files are there, from the Hub otherwise. */
+function weightSource(info: ModelInfo): EngineSource | null {
+  return info.cached ? { kind: 'local', path: info.cached } : engineSource(info);
+}
+
+/** Whether the weights are on disk, so reading every layer downloads nothing. */
+export function weightsOnDisk(info: ModelInfo): boolean {
+  return Boolean(info.path ?? info.cached);
+}
+
 export interface LayerWeights {
   query: Float64Array;
   kv: Float64Array;
@@ -32,7 +42,7 @@ export async function loadLayerWeights(
   layer: number,
   points: number,
 ): Promise<LayerWeights> {
-  const source = engineSource(info);
+  const source = weightSource(info);
   if (!source) throw new Error('This model has no weight files to read');
   const files = new Map(info.tensors.map((tensor) => [tensor.name, tensor.file]));
   const requests = unitRequests(spec, info.tensors, layer);
@@ -68,7 +78,7 @@ export interface TensorStats {
 }
 
 export async function loadStats(info: ModelInfo, tensors: ModelTensor[]): Promise<TensorStats[]> {
-  const source = engineSource(info);
+  const source = weightSource(info);
   if (!source) throw new Error('This model has no weight files to read');
   const result = await callEngine<{ tensors: TensorStats[] }>('weights.stats', {
     source,
@@ -92,7 +102,7 @@ export async function loadMatrix(
   tensor: ModelTensor,
   size = 96,
 ): Promise<BlockMatrix> {
-  const source = engineSource(info);
+  const source = weightSource(info);
   if (!source) throw new Error('This model has no weight files to read');
   const result = await callEngine<{
     shape: number[];
