@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -48,6 +48,26 @@ describe('local models', () => {
     expect(info.hasTokenizer).toBe(true);
     expect(info.tensors).toEqual([
       { name: 'wte.weight', dtype: 'F32', shape: [10, 4], file: 'model.safetensors' },
+    ]);
+  });
+
+  it('reads a cache snapshot whose files link to blobs', async (context) => {
+    const repo = join(root, 'models--org--linked');
+    const snapshot = join(repo, 'snapshots', 'def456');
+    await mkdir(join(repo, 'blobs'), { recursive: true });
+    await mkdir(snapshot, { recursive: true });
+    await writeFile(
+      join(repo, 'blobs', 'f00d'),
+      safetensors({ 'wte.weight': { dtype: 'F16', shape: [10, 4], data_offsets: [0, 80] } }),
+    );
+    try {
+      await symlink(join(repo, 'blobs', 'f00d'), join(snapshot, 'model.safetensors'));
+    } catch {
+      context.skip('This system cannot create symbolic links');
+    }
+    const info = await inspectLocal(repo);
+    expect(info.tensors).toEqual([
+      { name: 'wte.weight', dtype: 'F16', shape: [10, 4], file: 'model.safetensors' },
     ]);
   });
 

@@ -90,8 +90,12 @@ export async function inspectLocal(path: string): Promise<ModelInfo> {
       weightFiles = [...new Set(Object.values(weightMap))];
     } else {
       const entries = await readdir(folder, { withFileTypes: true });
+      // A Hugging Face cache links each file of a snapshot to a blob stored elsewhere.
       weightFiles = entries
-        .filter((entry) => entry.isFile() && entry.name.endsWith('.safetensors'))
+        .filter(
+          (entry) =>
+            (entry.isFile() || entry.isSymbolicLink()) && entry.name.endsWith('.safetensors'),
+        )
         .map((entry) => entry.name)
         .sort();
     }
