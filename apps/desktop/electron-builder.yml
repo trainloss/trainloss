@@ -20,6 +20,10 @@ asarUnpack:
   # node-pty loads native modules and starts helper programs, which cannot run from
   # inside the archive.
   - node_modules/@lydell/**
+toolsets:
+  # This AppImage loader carries its own FUSE library. The default one needs libfuse2, which
+  # Ubuntu has not installed since 22.04, and without it the app does not open.
+  appimage: 1.0.3
 extraResources:
   - from: ../../templates
     to: templates
