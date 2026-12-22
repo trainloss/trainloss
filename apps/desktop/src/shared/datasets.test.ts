@@ -13,4 +13,9 @@ describe('isScannedDataFile', () => {
     expect(isScannedDataFile('requirements.txt')).toBe(false);
     expect(isScannedDataFile('train.csv')).toBe(false);
   });
+
+  it('leaves out the metrics files of training runs', () => {
+    expect(isScannedDataFile('metrics.jsonl')).toBe(false);
+    expect(isScannedDataFile('lr3e-4.metrics.jsonl')).toBe(false);
+  });
 });
