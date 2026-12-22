@@ -112,6 +112,8 @@ export function CodeEditor({ path }: { path: string }) {
       if (!state) {
         const file = await invoke('fs:read', path);
         const languageSupport = language.load ? await language.load() : [];
+        // The tab may have closed or changed while the file was being read.
+        if (cancelled) return;
         state = EditorState.create({
           doc: file.text,
           extensions: [baseExtensions(language.indent), languageSupport],
@@ -119,7 +121,6 @@ export function CodeEditor({ path }: { path: string }) {
         markSaved(path, state.doc, file.mtimeMs, file.text);
         storeState(path, state);
       }
-      if (cancelled) return;
 
       view = new EditorView({
         state,

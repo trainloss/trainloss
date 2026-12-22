@@ -31,10 +31,12 @@ export function getDocument(path: string): OpenDocument | undefined {
   return documents.get(path);
 }
 
+/** Keeps the editor's state for as long as the file is open. */
 export function storeState(path: string, state: EditorState): void {
+  // An editor that is unmounting because its tab closed has nothing left to keep. Stored
+  // here, its unsaved text would show again when the file is opened the next time.
   const document = documents.get(path);
   if (document) document.state = state;
-  else documents.set(path, { state, saved: null, mtimeMs: 0, ending: '\n' });
 }
 
 /** Records the text on disk. `diskText` is the file as read, to keep its line ending. */
