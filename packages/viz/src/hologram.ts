@@ -1,6 +1,5 @@
 import {
   Box3,
-  Clock,
   Color,
   Fog,
   GridHelper,
@@ -8,6 +7,7 @@ import {
   PerspectiveCamera,
   Raycaster,
   Scene,
+  Timer,
   Vector2,
   Vector3,
   WebGLRenderer,
@@ -106,7 +106,7 @@ export class Hologram {
   private readonly raycaster = new Raycaster();
   private readonly resizeObserver: ResizeObserver;
   private readonly visibility: IntersectionObserver;
-  private readonly clock = new Clock();
+  private readonly timer = new Timer();
   private readonly grid: GridHelper;
   private animationFrame = 0;
   private hasPlaced = false;
@@ -446,7 +446,7 @@ export class Hologram {
   private loop = (): void => {
     if (this.disposed) return;
     this.animationFrame = requestAnimationFrame(this.loop);
-    const delta = Math.min(this.clock.getDelta(), 0.1);
+    const delta = Math.min(this.timer.update().getDelta(), 0.1);
     if (!this.visible) return;
 
     let animating = this.controls.update(delta);
@@ -577,6 +577,7 @@ export class Hologram {
     this.resizeObserver.disconnect();
     this.visibility.disconnect();
     this.controls.dispose();
+    this.timer.dispose();
     this.grid.geometry.dispose();
     const gridMaterials = Array.isArray(this.grid.material)
       ? this.grid.material
