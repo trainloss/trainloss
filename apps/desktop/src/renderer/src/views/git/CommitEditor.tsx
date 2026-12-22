@@ -1,8 +1,9 @@
 import { ChevronRight, Copy } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { changeWord, type GitCommitDetail } from '@shared/git';
 import { errorMessage, invoke } from '../../lib/bridge';
 import { notifyError } from '../../state/notifications';
+import { useTabScroll, useTabState } from '../../state/tab-memory';
 import { IconButton } from '../../ui/IconButton';
 import { EmptyState } from '../../ui/EmptyState';
 import { openFile } from './actions';
@@ -25,6 +26,10 @@ function when(iso: string): string {
 export function CommitEditor({ root, sha }: { root: string; sha: string }) {
   const [detail, setDetail] = useState<GitCommitDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Files the reader opened or closed, by path. */
+  const [opened, setOpened] = useTabState<Record<string, boolean>>('files', {});
+  const body = useRef<HTMLDivElement>(null);
+  useTabScroll(body, detail !== null);
 
   useEffect(() => {
     let live = true;
@@ -62,7 +67,7 @@ export function CommitEditor({ root, sha }: { root: string; sha: string }) {
           {detail.body ? <pre className={styles.body}>{detail.body}</pre> : null}
         </div>
       </header>
-      <div className={styles.pageBody}>
+      <div ref={body} className={styles.pageBody}>
         <p className={styles.summary}>
           {detail.files.length} {detail.files.length === 1 ? 'file' : 'files'} changed ·{' '}
           <span className={styles.added}>+{additions}</span>{' '}
@@ -72,7 +77,15 @@ export function CommitEditor({ root, sha }: { root: string; sha: string }) {
         {detail.files.map((file, index) => {
           const { name, dir } = splitPath(file.path);
           return (
-            <details key={file.path} className={styles.fileBlock} open={index < OPEN_FILES}>
+            <details
+              key={file.path}
+              className={styles.fileBlock}
+              open={opened[file.path] ?? index < OPEN_FILES}
+              onToggle={(event) => {
+                const { open } = event.currentTarget;
+                setOpened((files) => ({ ...files, [file.path]: open }));
+              }}
+            >
               <summary className={styles.fileHead}>
                 <ChevronRight size={12} strokeWidth={2} className={styles.chevron} aria-hidden />
                 <span className={styles.code} data-code={file.code} {...tip(changeWord(file.code))}>

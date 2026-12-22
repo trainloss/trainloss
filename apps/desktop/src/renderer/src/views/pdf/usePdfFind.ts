@@ -8,6 +8,7 @@ import {
   type RefObject,
 } from 'react';
 import { matchesBinding } from '../../commands/keybindings';
+import { useTabState } from '../../state/tab-memory';
 import { modalOpen } from '../../ui/modal';
 import {
   findMatches,
@@ -131,10 +132,10 @@ export function usePdfFind({
   scale: number;
   rotation: number;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useTabState('find.open', false);
   /** Counts the times the bar was asked for, each of which puts the cursor in it. */
   const [asked, setAsked] = useState(0);
-  const [options, setOptions] = useState<FindOptions>({
+  const [options, setOptions] = useTabState<FindOptions>('find', {
     query: '',
     matchCase: false,
     wholeWord: false,
@@ -146,7 +147,7 @@ export function usePdfFind({
   );
 
   // The match shown is the first from here on, so it stays as more of the query is typed.
-  const [from, setFrom] = useState({ page, start: 0 });
+  const [from, setFrom] = useTabState('find.from', { page, start: 0 });
   const done = texts?.done ?? false;
   const index = useMemo(() => {
     const next = matches.findIndex(
@@ -156,7 +157,8 @@ export function usePdfFind({
   }, [matches, from, done]);
   const current = matches[index] ?? null;
 
-  // Typing and moving on scroll to the match, unless it is in sight already.
+  // Typing and moving on scroll to the match, unless it is in sight already. Coming back to
+  // the tab does not.
   const [moves, setMoves] = useState(0);
   const moved = () => setMoves((times) => times + 1);
   const revealed = useRef(0);

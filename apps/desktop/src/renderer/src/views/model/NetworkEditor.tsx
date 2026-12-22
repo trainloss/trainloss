@@ -1,6 +1,7 @@
 import { moduleComponent, networkFromTensors, type NetworkComponent } from '@trainloss/models';
 import { checkpointLayout, type NetworkTarget } from '@trainloss/viz';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
+import { useTabState } from '../../state/tab-memory';
 import type { ModelInfo } from '@shared/models';
 import { count, formatBytes } from '../../lib/format';
 import { EmptyState } from '../../ui/EmptyState';
@@ -65,7 +66,7 @@ export function Parameters({ total, components }: { total: number; components: C
 function CheckpointNetworkView({ info, reason }: { info: ModelInfo; reason: string | null }) {
   const network = useMemo(() => networkFromTensors(info.tensors), [info]);
   const layout = useMemo(() => checkpointLayout(network), [network]);
-  const [selected, setSelected] = useState<NetworkTarget | null>(null);
+  const [selected, setSelected] = useTabState<NetworkTarget | null>('selected', null);
   const module = selected ? network.modules[selected.layer] : undefined;
 
   if (!network.modules.length) return <EmptyState message="The checkpoint has no weights" />;

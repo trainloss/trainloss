@@ -10,12 +10,13 @@ import {
   Trash2,
   Undo2,
 } from 'lucide-react';
-import { memo, useEffect, useMemo } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import { formatBinding, matchesBinding } from '../../commands/keybindings';
 import { dirname } from '../../lib/paths';
 import { useEngine } from '../../state/engine';
 import { notifyError } from '../../state/notifications';
 import { useStatus } from '../../state/status';
+import { useTabScroll } from '../../state/tab-memory';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
 import { modalOpen } from '../../ui/modal';
@@ -282,6 +283,8 @@ export function NotebookEditor({ path }: { path: string }) {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [path]);
+  const cellList = useRef<HTMLDivElement>(null);
+  useTabScroll(cellList, open !== undefined);
   const notebookCells = open?.notebook.cells;
   const modelCode = useMemo(() => (notebookCells ? cellsCode(notebookCells) : ''), [notebookCells]);
 
@@ -346,7 +349,7 @@ export function NotebookEditor({ path }: { path: string }) {
           <InstallButton packages={kernel.error.missingPackages} />
         </div>
       ) : null}
-      <div className={styles.cells}>
+      <div ref={cellList} className={styles.cells}>
         {cells.map((cell, index) => (
           <CellView
             key={cell.key}

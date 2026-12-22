@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { parsePaperKey } from '@shared/papers';
 import { basename } from '../lib/paths';
 import type { EditorTab } from '../state/editors';
+import { TabContext } from '../state/tab-memory';
 import { EmptyState } from '../ui/EmptyState';
 import { isNotebookPath } from '../views/notebook/store';
 
@@ -43,8 +44,19 @@ function isPdfPath(path: string): boolean {
   return path.toLowerCase().endsWith('.pdf');
 }
 
-/** Mounts the editor for the active tab. Inactive tabs are unmounted to free memory. */
+/**
+ * Mounts the editor for the active tab. Inactive tabs are unmounted to free memory, and
+ * their views keep what they come back to in the tab's memory.
+ */
 export function EditorHost({ tab }: { tab: EditorTab }) {
+  return (
+    <TabContext value={tab.id}>
+      <Editor tab={tab} />
+    </TabContext>
+  );
+}
+
+function Editor({ tab }: { tab: EditorTab }) {
   switch (tab.input.kind) {
     case 'file':
       return (

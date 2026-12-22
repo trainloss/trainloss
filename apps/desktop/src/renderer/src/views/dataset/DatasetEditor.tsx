@@ -1,4 +1,6 @@
 import { formatDatasetSize, type DocumentedDataset } from '@trainloss/models';
+import { useRef } from 'react';
+import { useTabScroll } from '../../state/tab-memory';
 import { EmptyState } from '../../ui/EmptyState';
 import { Bars } from './Bars';
 import {
@@ -62,8 +64,10 @@ function CompositionTable({
 
 function Documented({ dataset }: { dataset: DocumentedDataset }) {
   const rows = compositionRows(dataset);
+  const page = useRef<HTMLDivElement>(null);
+  useTabScroll(page);
   return (
-    <div className={styles.page}>
+    <div ref={page} className={styles.page}>
       <header className={styles.header}>
         <h2 className={styles.title}>{dataset.name}</h2>
         <dl className={styles.facts}>

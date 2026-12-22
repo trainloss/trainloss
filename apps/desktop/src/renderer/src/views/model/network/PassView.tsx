@@ -8,6 +8,7 @@ import {
 import type { MapPoint, NetworkFocus, NetworkTarget } from '@trainloss/viz';
 import { PowerOff } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useTabState } from '../../../state/tab-memory';
 import { CalcCard, PlainCalcView, ZoomTrail } from '../calc/PlainCalc';
 import { passKeys, PassLayout, Transport, type Speed } from '../CanvasOverlay';
 import overlay from '../CanvasOverlay.module.css';
@@ -68,11 +69,11 @@ export function useNetworkPlayer({
   active,
 }: PlayerOptions) {
   const plan = useMemo(() => planPass(spec), [spec]);
-  const [current, setCurrent] = useState(0);
+  const [current, setCurrent] = useTabState('pass.step', 0);
   // A pass waits at its first step until the reader plays it or steps through it.
   const [playing, setPlaying] = useState(false);
-  const [speed, setSpeed] = useState<Speed>(1);
-  const [loop, setLoop] = useState(false);
+  const [speed, setSpeed] = useTabState<Speed>('pass.speed', 1);
+  const [loop, setLoop] = useTabState('pass.loop', false);
   const shown = value ?? firstValue(demo, spec);
 
   const modelTotal = plan.length;
@@ -85,7 +86,7 @@ export function useNetworkPlayer({
   // A changed design starts again from the whole network; a new input keeps the zoom, so
   // the same value can be followed from one input to the next.
   const planKey = plan.map((entry) => entry.id).join('|');
-  const [zoomState, setZoomState] = useState<{ planKey: string; stack: Zoomed[] }>({
+  const [zoomState, setZoomState] = useTabState<{ planKey: string; stack: Zoomed[] }>('pass.zoom', {
     planKey: '',
     stack: [],
   });
@@ -100,7 +101,7 @@ export function useNetworkPlayer({
   const scopeStep = scope.kind === 'model' ? modelIndex : scope.step;
 
   // The position a sequence step follows; the last one unless picked.
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = useTabState<number | null>('pass.position', null);
   const tokens = pass.steps[scopeStep]?.tokens ?? null;
   const positions = pass.steps[scopeStep]?.sequence
     ? (pass.steps[scopeStep]?.output.shape[0] ?? 0)

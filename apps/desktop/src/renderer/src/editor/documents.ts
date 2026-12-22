@@ -1,4 +1,4 @@
-import type { EditorState, Text } from '@codemirror/state';
+import type { EditorState, StateEffect, Text } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import type { FileContent, TextEncoding } from '@shared/ipc';
 import { invoke, subscribe } from '../lib/bridge';
@@ -16,10 +16,12 @@ import {
 
 /**
  * Open documents live here while their tab is open, so switching tabs keeps the undo
- * history and cursor even though the editor view itself is unmounted.
+ * history, the cursor and the place even though the editor view itself is unmounted.
  */
 interface OpenDocument {
   state: EditorState;
+  /** Scrolls a new view to where the last one was. */
+  scroll: StateEffect<unknown> | null;
   /** The text as it was last loaded from or written to disk. */
   saved: Text;
   mtimeMs: number;
@@ -45,6 +47,13 @@ export function storeState(path: string, state: EditorState): void {
   if (document) document.state = state;
 }
 
+/** Keeps where the editor of an open file is scrolled to, for the next time it is shown. */
+export function storeScroll(path: string): void {
+  const document = documents.get(path);
+  const view = views.get(path);
+  if (document && view) document.scroll = view.scrollSnapshot();
+}
+
 /** Starts keeping a file that was just read, with the editor state made for it. */
 export function openDocument(
   path: string,
@@ -54,6 +63,7 @@ export function openDocument(
 ): void {
   documents.set(path, {
     state,
+    scroll: null,
     saved: state.doc,
     mtimeMs: file.mtimeMs,
     ending: lineEnding(file.text),

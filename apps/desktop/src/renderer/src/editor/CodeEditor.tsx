@@ -26,7 +26,7 @@ import {
   lineNumbers,
   rectangularSelection,
 } from '@codemirror/view';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ModelBanner } from '../views/model/ModelBanner';
 import { errorMessage, invoke } from '../lib/bridge';
 import { editorId, useEditors } from '../state/editors';
@@ -40,6 +40,7 @@ import {
   getDocument,
   isDirty,
   openDocument,
+  storeScroll,
   storeState,
 } from './documents';
 import { languageFor, type LanguageInfo } from './languages';
@@ -147,9 +148,11 @@ export function CodeEditor({ path }: { path: string }) {
         storeState(path, state);
       }
 
+      const scroll = getDocument(path)?.scroll;
       view = new EditorView({
         state,
         parent: element,
+        ...(scroll ? { scrollTo: scroll } : {}),
         dispatch: (transaction, editorView) => {
           editorView.update([transaction]);
           storeState(path, editorView.state);
@@ -198,6 +201,9 @@ export function CodeEditor({ path }: { path: string }) {
       useStatus.setState({ cursor: null, language: null, encoding: null });
     };
   }, [path, python]);
+
+  // Before the editor leaves the page: outside it, it is not scrolled anywhere.
+  useLayoutEffect(() => () => storeScroll(path), [path]);
 
   if (error) return <EmptyState message={error} />;
   if (!python) return <div ref={host} className={styles.editor} />;

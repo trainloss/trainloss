@@ -1,5 +1,6 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { useLayout } from '../../state/layout';
+import { useTabScroll } from '../../state/tab-memory';
 import { AgentActions, AgentBody } from '../../workbench/AgentPanel';
 import { Splitter } from '../../workbench/Splitter';
 import styles from './SidePanel.module.css';
@@ -17,6 +18,8 @@ export function SidePanel({ children }: { children: ReactNode }) {
   const setWidth = useLayout((state) => state.setModelPanelWidth);
 
   useEffect(() => dockAgent(), [dockAgent]);
+  const details = useRef<HTMLDivElement>(null);
+  useTabScroll(details, !agentVisible);
 
   return (
     <>
@@ -54,7 +57,13 @@ export function SidePanel({ children }: { children: ReactNode }) {
           ) : null}
         </div>
         {/* The details stay mounted under the agent, so switching back keeps their state. */}
-        <div className={styles.details} hidden={agentVisible} role="tabpanel" aria-label="Model">
+        <div
+          ref={details}
+          className={styles.details}
+          hidden={agentVisible}
+          role="tabpanel"
+          aria-label="Model"
+        >
           {children}
         </div>
         {agentVisible ? (

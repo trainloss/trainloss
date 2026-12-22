@@ -1,11 +1,12 @@
 import { LANDMARK_MODELS } from '@trainloss/models';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { hubSource, parseModelSource } from '@shared/models';
 import { errorMessage, invoke } from '../../lib/bridge';
 import { count, formatBytes } from '../../lib/format';
 import { basename, relativeTo } from '../../lib/paths';
 import { missingPackagesOf } from '../../state/engine';
 import { useWorkspace } from '../../state/workspace';
+import { useTabScroll, useTabState } from '../../state/tab-memory';
 import { InstallButton } from '../model/InstallButton';
 import { Bars } from './Bars';
 import { formatShare } from './composition';
@@ -62,18 +63,21 @@ function useTokenizerChoices(): { value: string; label: string }[] {
 export function LocalDataset({ path }: { path: string }) {
   const groupId = useId();
   const tokenizerId = useId();
-  const [fields, setFields] = useState<DatasetFields | null>(null);
+  const [fields, setFields] = useTabState<DatasetFields | null>('fields', null);
   const [fieldsError, setFieldsError] = useState<Failure | null>(null);
   // Undefined until the user picks; then the first detected group field is used.
-  const [groupChoice, setGroupChoice] = useState<string | null | undefined>(undefined);
-  const [tokenizer, setTokenizer] = useState('');
+  const [groupChoice, setGroupChoice] = useTabState<string | null | undefined>('group', undefined);
+  const [tokenizer, setTokenizer] = useTabState('tokenizer', '');
   const [attempt, setAttempt] = useState(0);
-  const [result, setResult] = useState<{
+  // The last profile shows at once when the tab does, while the file is read again.
+  const [result, setResult] = useTabState<{
     key: string;
     profile: DatasetProfile | null;
     error: Failure | null;
-  } | null>(null);
-  const [measure, setMeasure] = useState<ProfileMeasure>('characters');
+  } | null>('profile', null);
+  const [measure, setMeasure] = useTabState<ProfileMeasure>('measure', 'characters');
+  const page = useRef<HTMLDivElement>(null);
+  useTabScroll(page);
   const tokenizers = useTokenizerChoices();
 
   useEffect(() => {
@@ -89,7 +93,7 @@ export function LocalDataset({ path }: { path: string }) {
     return () => {
       cancelled = true;
     };
-  }, [path, attempt]);
+  }, [path, attempt, setFields]);
 
   const groupField = groupChoice === undefined ? (fields?.groups[0]?.name ?? null) : groupChoice;
   const key = `${groupField ?? ''}|${tokenizer}|${attempt}`;
@@ -120,7 +124,7 @@ export function LocalDataset({ path }: { path: string }) {
   const formatMeasure = (value: number) => count(value);
 
   return (
-    <div className={styles.page}>
+    <div ref={page} className={styles.page}>
       <header className={styles.header}>
         <h2 className={styles.title}>{basename(path)}</h2>
         {profile ? (

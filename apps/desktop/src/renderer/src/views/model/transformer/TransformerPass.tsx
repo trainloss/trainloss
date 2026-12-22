@@ -13,6 +13,7 @@ import { callEngine, missingPackagesOf } from '../../../state/engine';
 import type { TransformerAblations } from '../../../state/model-edits';
 import { notify } from '../../../state/notifications';
 import { useSavedInputs } from '../../../state/saved-inputs';
+import { useTabState } from '../../../state/tab-memory';
 import { IconButton } from '../../../ui/IconButton';
 import { tip } from '../../../ui/Tooltip';
 import { count, num } from '../calc/plain';
@@ -59,6 +60,8 @@ const BASE_DELAY = 1500;
 
 interface RunState {
   trace: InferenceTrace | null;
+  /** The edits and ablations the trace ran with, as text. */
+  settings: string;
   /** The text the trace ran. */
   text: string;
   error: string | null;
@@ -94,23 +97,24 @@ export function useTransformerPass({
   setText,
   active,
 }: Options) {
-  const [run, setRun] = useState<RunState>({
+  const settingsKey = JSON.stringify({ config, ablations });
+  const [run, setRun] = useTabState<RunState>('pass.run', {
     trace: null,
+    settings: settingsKey,
     text: '',
     error: null,
     missingPackages: [],
   });
   const [running, setRunning] = useState(false);
-  const [current, setCurrent] = useState(0);
+  const [current, setCurrent] = useTabState('pass.step', 0);
   // A pass waits at its first step until the reader plays it or steps through it.
   const [playing, setPlaying] = useState(false);
-  const [loop, setLoop] = useState(false);
-  const [writing, setWriting] = useState(false);
-  const [speed, setSpeed] = useState<Speed>(1);
-  const lastText = useRef<string | null>(null);
+  const [loop, setLoop] = useTabState('pass.loop', false);
+  const [writing, setWriting] = useTabState('pass.writing', false);
+  const [speed, setSpeed] = useTabState<Speed>('pass.speed', 1);
+  const lastText = useRef<string | null>(run.trace ? run.text : null);
   const loadedInfo = useRef<ModelInfo | null>(null);
 
-  const settingsKey = JSON.stringify({ config, ablations });
   const canRun = Boolean(info && info.tensors.length && info.hasTokenizer);
 
   const start = useCallback(
@@ -121,11 +125,12 @@ export function useTransformerPass({
       setRunning(true);
       try {
         const trace = await runTrace(info, input, { ablate: ablations, config });
-        setRun({ trace, text: input, error: null, missingPackages: [] });
+        setRun({ trace, settings: settingsKey, text: input, error: null, missingPackages: [] });
         return trace;
       } catch (error) {
         setRun({
           trace: null,
+          settings: settingsKey,
           text: input,
           error: errorMessage(error),
           missingPackages: missingPackagesOf(error),
@@ -150,7 +155,7 @@ export function useTransformerPass({
   }, [active, info, canRun, settingsKey]);
 
   // Edits and ablations rerun the last text.
-  const ranWith = useRef(settingsKey);
+  const ranWith = useRef(run.settings);
   useEffect(() => {
     if (ranWith.current === settingsKey) return;
     ranWith.current = settingsKey;
@@ -182,10 +187,13 @@ export function useTransformerPass({
   const step = steps[modelIndex];
 
   // Zooming in: a stack of parts, each with its own steps. Empty is the whole model.
-  const [zoomState, setZoomState] = useState<{ traceId: number | null; stack: Zoomed[] }>({
-    traceId: null,
-    stack: [],
-  });
+  const [zoomState, setZoomState] = useTabState<{ traceId: number | null; stack: Zoomed[] }>(
+    'pass.zoom',
+    {
+      traceId: null,
+      stack: [],
+    },
+  );
   // A new run starts from the whole model.
   const stack = zoomState.traceId === (trace?.id ?? null) ? zoomState.stack : [];
   const setStack = (update: (stack: Zoomed[]) => Zoomed[]) =>
@@ -197,7 +205,7 @@ export function useTransformerPass({
   const scope: Scope = top?.scope ?? MODEL;
 
   // The token whose numbers the calculations follow; the last one unless picked.
-  const [picked, setPicked] = useState<number | null>(null);
+  const [picked, setPicked] = useTabState<number | null>('pass.position', null);
   const tokenCount = trace?.tokens.length ?? 0;
   const position = picked !== null && picked < tokenCount ? picked : Math.max(0, tokenCount - 1);
 
@@ -218,7 +226,10 @@ export function useTransformerPass({
   const small = useSmallModel(spec, lesson);
   const trained = small.trained;
   // The training step whose weights the calculation uses: the last unless one is picked.
-  const [snapshotPick, setSnapshotPick] = useState<{ of: Trained; index: number } | null>(null);
+  const [snapshotPick, setSnapshotPick] = useTabState<{ of: Trained; index: number } | null>(
+    'pass.snapshot',
+    null,
+  );
   const snapshot =
     trained && snapshotPick?.of === trained
       ? snapshotPick.index
@@ -340,6 +351,7 @@ export function useTransformerPass({
     return () => clearTimeout(timer);
   }, [
     active,
+    setCurrent,
     playing,
     trace,
     running,

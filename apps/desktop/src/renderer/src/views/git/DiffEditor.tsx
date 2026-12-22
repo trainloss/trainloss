@@ -1,9 +1,10 @@
 import { FileText, Minus, Plus, Undo2 } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { changeWord, stagedPaths, type GitDiffFile } from '@shared/git';
 import { errorMessage, invoke, subscribe } from '../../lib/bridge';
 import { editorId, useEditors } from '../../state/editors';
 import { runGit, useGit } from '../../state/git';
+import { useTabScroll } from '../../state/tab-memory';
 import { Button } from '../../ui/Button';
 import { EmptyState } from '../../ui/EmptyState';
 import { changeInput, confirmDiscard, openFile as openRepoFile } from './actions';
@@ -23,6 +24,8 @@ interface DiffEditorProps {
 export function DiffEditor({ root, path, staged, from }: DiffEditorProps) {
   const [file, setFile] = useState<GitDiffFile | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const body = useRef<HTMLDivElement>(null);
+  useTabScroll(body, file !== null);
   const overview = useGit((state) => state.overview);
   const sides = overview?.state === 'ready' && overview.root === root ? overview : null;
   // Git lists a new folder in place of the files in it.
@@ -132,7 +135,7 @@ export function DiffEditor({ root, path, staged, from }: DiffEditorProps) {
           )}
         </div>
       </header>
-      <div className={styles.pageBody}>
+      <div ref={body} className={styles.pageBody}>
         {sides && !change ? (
           <p className={styles.diffNote}>
             {sides.conflicted.some((entry) => entry.path === path)

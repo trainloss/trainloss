@@ -15,6 +15,7 @@ import type { PdfSource } from '@shared/papers';
 import { formatBinding } from '../../commands/keybindings';
 import { errorMessage, invoke, subscribe } from '../../lib/bridge';
 import { notifyError } from '../../state/notifications';
+import { useTabRef, useTabState } from '../../state/tab-memory';
 import { EmptyState } from '../../ui/EmptyState';
 import { IconButton } from '../../ui/IconButton';
 import styles from './PdfViewer.module.css';
@@ -44,16 +45,16 @@ export function PdfViewer({ source, title }: { source: PdfSource; title: string 
   const [document, setDocument] = useState<PDFDocumentProxy | null>(null);
   const [sizes, setSizes] = useState<PageSize[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [zoom, setZoom] = useState<Zoom>(100);
-  const [rotation, setRotation] = useState(0);
+  const [zoom, setZoom] = useTabState<Zoom>('zoom', 100);
+  const [rotation, setRotation] = useTabState('rotation', 0);
   const [current, setCurrent] = useState(1);
   const [pageText, setPageText] = useState('1');
-  const [thumbnails, setThumbnails] = useState(true);
+  const [thumbnails, setThumbnails] = useTabState('thumbnails', true);
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [version, setVersion] = useState(0);
   const scroller = useRef<HTMLDivElement>(null);
   /** What the view shows, to come back to when the pages change size. */
-  const placeRef = useRef<Place | null>(null);
+  const placeRef = useTabRef<Place | null>('place', null);
   /** Changes with each loaded document, so drawn canvases from the last one are redrawn. */
   const [generation, setGeneration] = useState(0);
 
@@ -135,7 +136,7 @@ export function PdfViewer({ source, title }: { source: PdfSource; title: string 
   useLayoutEffect(() => {
     const root = scroller.current;
     if (root && placeRef.current) showPlace(root, placeRef.current);
-  }, [sizes, scale, rotation]);
+  }, [placeRef, sizes, scale, rotation]);
 
   // Draw pages near the view; drop the rest so long documents stay light.
   useEffect(() => {
@@ -259,7 +260,7 @@ export function PdfViewer({ source, title }: { source: PdfSource; title: string 
     };
     root.addEventListener('wheel', onWheel, { passive: false });
     return () => root.removeEventListener('wheel', onWheel);
-  }, [reference, box, rotation, document]);
+  }, [reference, box, rotation, document, placeRef, setZoom]);
 
   if (error) return <EmptyState message={`${title} could not be opened: ${error}`} />;
   if (!document) {

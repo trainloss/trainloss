@@ -5,6 +5,7 @@ import { runName } from '@shared/runs';
 import { basename, isWithin, movedPath } from '../lib/paths';
 import { documentedDataset } from '../views/dataset/composition';
 import { customModelFor } from './custom-models';
+import { keepTabs, moveTabMemory } from './tab-memory';
 
 /** Everything that can be open in an editor tab. */
 export type EditorInput =
@@ -234,9 +235,14 @@ export const useEditors = create<EditorsState>()((set, get) => ({
         const id = editorId(input);
         if (id === tab.id) return tab;
         if (activeId === tab.id) activeId = id;
+        moveTabMemory(tab.id, id);
         return { ...tab, input, id, title: editorTitle(input) };
       });
       return { tabs, activeId };
     });
   },
 }));
+
+useEditors.subscribe(({ tabs }, previous) => {
+  if (tabs !== previous.tabs) keepTabs(tabs.map((tab) => tab.id));
+});

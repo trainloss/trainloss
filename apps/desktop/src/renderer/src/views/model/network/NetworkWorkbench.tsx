@@ -21,6 +21,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useModelEdits } from '../../../state/model-edits';
 import { rememberedMode, rememberMode, type ViewMode } from '../CanvasOverlay';
 import { onModeRequest } from '../../../state/model-mode';
+import { useTabState } from '../../../state/tab-memory';
 import type { DetailRow } from '../describe';
 import { Rows } from '../InspectorParts';
 import canvas from '../ArchitectureCanvas.module.css';
@@ -86,7 +87,7 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
   const reset = useModelEdits((state) => state.reset);
   const [mode, setMode] = useState<ViewMode>(() => rememberedMode(model.source));
   useEffect(() => onModeRequest(model.source, setMode), [model.source]);
-  const [selected, setSelected] = useState<NetworkTarget | null>(null);
+  const [selected, setSelected] = useTabState<NetworkTarget | null>('selected', null);
 
   const { spec, analysis } = useMemo(() => {
     const edited = edits?.spec;
@@ -116,7 +117,10 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
   // An input made for one input shape is dropped when an edit changes the shape.
   const shapeKey = JSON.stringify(inputShape(spec));
   const fallback = useMemo(() => firstValue(demo, spec), [demo, shapeKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [chosen, setChosen] = useState<{ shape: string; value: InputValue } | null>(null);
+  const [chosen, setChosen] = useTabState<{ shape: string; value: InputValue } | null>(
+    'pass.input',
+    null,
+  );
   const value = chosen && chosen.shape === shapeKey ? chosen.value : fallback;
   const prepared = usePreparedInput(demo, spec, value);
 
@@ -148,7 +152,7 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
   const pass = usePass(run);
   const onValue = useMemo(
     () => (next: InputValue) => setChosen({ shape: shapeKey, value: next }),
-    [shapeKey],
+    [shapeKey, setChosen],
   );
   const weights = useMemo(() => {
     return new NetworkWeights(parameters, fitted?.tensors ?? new Map(), null, fitted?.carried);

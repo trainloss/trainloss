@@ -29,6 +29,7 @@ import {
   useModelEdits,
   type TransformerAblations,
 } from '../../state/model-edits';
+import { useTabState } from '../../state/tab-memory';
 import { EmptyState } from '../../ui/EmptyState';
 import { ArchitectureCanvas, type WeightStatus } from './ArchitectureCanvas';
 import { rememberedMode, rememberMode, type ViewMode } from './CanvasOverlay';
@@ -423,7 +424,7 @@ function TransformerEditor({ source, custom }: { source: string; custom?: Custom
   const inspected = custom ? (custom.repository ? hubSource(custom.repository) : null) : source;
   const [info, setInfo] = useState<ModelInfo | null>(null);
   const [infoError, setInfoError] = useState<string | null>(null);
-  const [selected, setSelected] = useState<ElementTarget | null>(null);
+  const [selected, setSelected] = useTabState<ElementTarget | null>('selected', null);
   const [mode, setMode] = useState<ViewMode>(() => rememberedMode(source));
   useEffect(() => onModeRequest(source, setMode), [source]);
   const [weightStatus, setWeightStatus] = useState<WeightStatus>({ state: 'idle' });

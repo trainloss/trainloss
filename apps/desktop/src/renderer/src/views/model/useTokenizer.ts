@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { ModelInfo } from '@shared/models';
 import { errorMessage } from '../../lib/bridge';
 import { missingPackagesOf } from '../../state/engine';
+import { useTabState } from '../../state/tab-memory';
 import { loadEmbeddings, traceText, type TokenizerTrace } from './tokenizer';
 import type { TokenizerState } from './TokenizerSection';
 
@@ -16,7 +17,7 @@ const EMPTY: TraceResult = { trace: null, error: null, missingPackages: [] };
 
 /** Traces the text as the user types and loads the selected token's embedding. */
 export function useTokenizer(info: ModelInfo | null, spec: ArchitectureSpec | null) {
-  const [text, setTextState] = useState('');
+  const [text, setTextState] = useTabState('text', '');
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<TraceResult>(EMPTY);
   const [selected, setSelected] = useState<number | null>(null);

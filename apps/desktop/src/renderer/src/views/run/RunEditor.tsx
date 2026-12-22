@@ -3,6 +3,7 @@ import { runName } from '@shared/runs';
 import { errorMessage, invoke, subscribe } from '../../lib/bridge';
 import { count } from '../../lib/format';
 import { isWithin, relativeTo } from '../../lib/paths';
+import { useTabScroll, useTabState } from '../../state/tab-memory';
 import { useWorkspace } from '../../state/workspace';
 import { EmptyState } from '../../ui/EmptyState';
 import { LineChart } from './LineChart';
@@ -80,7 +81,9 @@ export function RunEditor({ source }: { source: string }) {
   const smoothingId = useId();
   const root = useWorkspace((state) => state.workspace?.root ?? null);
   const { series, version, error, loaded } = useRun(source);
-  const [smoothing, setSmoothing] = useState(0.6);
+  const [smoothing, setSmoothing] = useTabState('smoothing', 0.6);
+  const page = useRef<HTMLDivElement>(null);
+  useTabScroll(page, loaded);
 
   const metrics = [...series.metrics.entries()];
   const xLabel = series.xField ?? 'Record';
@@ -93,7 +96,7 @@ export function RunEditor({ source }: { source: string }) {
   if (error && !metrics.length) return <EmptyState message={error} />;
 
   return (
-    <div className={styles.page}>
+    <div ref={page} className={styles.page}>
       <header className={styles.header}>
         <h2 className={styles.title}>{runName(source)}</h2>
         <dl className={styles.facts}>
