@@ -60,11 +60,11 @@ const UNTRAINED =
 
 const NO_PAINT: NetworkPaint[] = [];
 
-/** The color key for the weights drawn on the network. */
-function WeightsLegend() {
+/** The color key for the weights drawn on the network; filters only where there are any. */
+function WeightsLegend({ filters }: { filters: boolean }) {
   return (
     <div className={canvas.rampRow}>
-      <span>Filter weights and unit weight sizes</span>
+      <span>{filters ? 'Filter weights and unit weight sizes' : 'Unit weight sizes'}</span>
       <span className={canvas.ramp} data-tone="diverging" />
       <span className={canvas.rampLabels}>
         <span>Below 0</span>
@@ -253,7 +253,11 @@ export function NetworkWorkbench({ model }: { model: WorkbenchModel }) {
         active={active}
         paint={mode === 'pass' ? passPaint : weightsPaint}
         // In a pass the calculation card holds the numbers; the key is for the weights.
-        legend={mode === 'weights' ? <WeightsLegend /> : null}
+        legend={
+          mode === 'weights' ? (
+            <WeightsLegend filters={analysis.components.convolution > 0} />
+          ) : null
+        }
         focus={player.focus}
         onPick={player.pick}
         note={
@@ -381,8 +385,10 @@ function NetworkPanel({
         <section className={inspector.section} aria-label="Weights">
           <h3 className={inspector.heading}>Weights</h3>
           <p className={inspector.note}>
-            {weightsNote} The view draws each convolution’s filters on its maps and colors each unit
-            by the size of its incoming weights.
+            {weightsNote}{' '}
+            {analysis.components.convolution > 0
+              ? 'The view draws each convolution’s filters on its maps and colors each unit by the size of its incoming weights.'
+              : 'The view colors each unit by the size of its incoming weights.'}
             {selected ? '' : ' Select a layer to see its values.'}
           </p>
         </section>
