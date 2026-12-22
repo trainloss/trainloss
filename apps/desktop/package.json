@@ -58,7 +58,7 @@
     "electron-vite": "^6.0.0",
     "katex": "^0.19.1",
     "lucide-react": "^1.94.0",
-    "marked": "^18.4.0",
+    "marked": "^18.4.2",
     "openai": "^7.67.0",
     "pdfjs-dist": "6.2.108",
     "react": "^19.3.1",
