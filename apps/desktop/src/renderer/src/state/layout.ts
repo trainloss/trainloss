@@ -21,6 +21,8 @@ interface LayoutState {
   /** Width of the side panel beside an open model. */
   modelPanelWidth: number;
   showSideView(view: SideView): void;
+  /** Shows a view, or hides the side bar when that view is already open. */
+  toggleSideView(view: SideView): void;
   toggleSide(): void;
   setSideWidth(width: number): void;
   showPanel(view: PanelView): void;
@@ -56,10 +58,11 @@ export const useLayout = create<LayoutState>()(
       agentDocks: 0,
       modelPanelWidth: 340,
 
-      showSideView(view) {
-        const { sideView, sideVisible } = get();
+      showSideView: (view) => set({ sideView: view, sideVisible: true }),
+      toggleSideView(view) {
+        const { sideView, sideVisible, showSideView } = get();
         if (view === sideView && sideVisible) set({ sideVisible: false });
-        else set({ sideView: view, sideVisible: true });
+        else showSideView(view);
       },
       toggleSide: () => set((state) => ({ sideVisible: !state.sideVisible })),
       setSideWidth: (width) => set({ sideWidth: clamp(width, SIDE_LIMITS) }),

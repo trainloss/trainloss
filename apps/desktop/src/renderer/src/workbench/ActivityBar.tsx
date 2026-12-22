@@ -28,7 +28,7 @@ export function ActivityBar() {
   const sideView = useLayout((state) => state.sideView);
   const sideVisible = useLayout((state) => state.sideVisible);
   const agentVisible = useLayout((state) => state.agentVisible);
-  const showSideView = useLayout((state) => state.showSideView);
+  const toggleSideView = useLayout((state) => state.toggleSideView);
   const toggleSide = useLayout((state) => state.toggleSide);
   const toggleAgent = useLayout((state) => state.toggleAgent);
   const changes = useGit((state) => {
@@ -72,7 +72,7 @@ export function ActivityBar() {
               active={active}
               aria-pressed={active}
               className={styles.item}
-              onClick={() => showSideView(id)}
+              onClick={() => toggleSideView(id)}
             >
               <Icon size={20} strokeWidth={1.6} />
               {badge ? (

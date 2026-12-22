@@ -122,7 +122,7 @@ export function registerBuiltinCommands(): () => void {
       category: 'Git',
       enabled: () => Boolean(readyOverview()?.upstream),
       run: () => {
-        useLayout.setState({ sideView: 'git', sideVisible: true });
+        layout().showSideView('git');
         return pullWith(null);
       },
     },
