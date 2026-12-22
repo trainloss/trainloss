@@ -37,6 +37,12 @@ const NEEDS = [
   },
 ];
 
+/** The fingerprint of public/release-key.asc. */
+const RELEASE_KEY = '0DD5 F058 8018 C127 2E65  2362 A76B 5BD4 2394 820C';
+
+const VERIFY = `curl -fsS ${SITE.url}/release-key.asc | gpg --import
+gpg --verify TrainLoss-*-linux-x86_64.AppImage.asc`;
+
 function IconWindowFrame() {
   return (
     <svg
@@ -100,6 +106,33 @@ export default function DownloadPage() {
           ))}
         </dl>
       </section>
+
+      {SITE.releases ? (
+        <section className="build" id="check" aria-labelledby="check-title">
+          <h2 id="check-title">Check a download</h2>
+          <div className="prose">
+            <p>
+              The Linux AppImage and the checksums of every release are signed with the{' '}
+              <a href="/release-key.asc">TrainLoss release key</a>. A good signature shows that a
+              file comes from the TrainLoss maintainers. With GnuPG, import the key once, then check
+              the AppImage with its <code>.asc</code> file in the same folder:
+            </p>
+            <pre>
+              <code>{VERIFY}</code>
+            </pre>
+            <p>
+              GnuPG should name “TrainLoss release signing key” and this primary key fingerprint:
+            </p>
+            <pre>
+              <code>{RELEASE_KEY}</code>
+            </pre>
+            <p>
+              It also warns that the key is not certified. That is expected, because you have not
+              signed the key yourself.
+            </p>
+          </div>
+        </section>
+      ) : null}
 
       <section className="build" id="build" aria-labelledby="build-title">
         <h2 id="build-title">Build from source</h2>

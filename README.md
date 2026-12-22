@@ -67,7 +67,7 @@ Open any model from the Hugging Face Hub or a folder on your computer: transform
 Download `TrainLoss-<version>-windows-x64.exe` from the [releases page](https://github.com/trainloss/trainloss/releases/latest) and run it. The installer asks where to install TrainLoss.
 
 > [!NOTE]
-> The installers are not code-signed yet, so Windows may show a SmartScreen warning before the installer runs. Check the file against the release's `SHA256SUMS.txt` first, as shown under [Check a download](#check-a-download).
+> The installer is not code-signed yet, so Windows may show a SmartScreen warning before the installer runs. Check the file against the release's `SHA256SUMS.txt` first, as shown under [Check a download](#check-a-download).
 
 ### Linux
 
@@ -95,6 +95,21 @@ On Windows, compare the hash this prints with the line for the installer in `SHA
 ```powershell
 Get-FileHash .\TrainLoss-*-windows-x64.exe -Algorithm SHA256
 ```
+
+The AppImage and `SHA256SUMS.txt` are also signed. A checksum shows that a download is complete, and a signature shows that it comes from the TrainLoss maintainers. With GnuPG, import the [release key](https://trainloss.com/release-key.asc) once, then check the AppImage with its `.asc` file from the releases page in the same folder:
+
+```sh
+curl -fsS https://trainloss.com/release-key.asc | gpg --import
+gpg --verify TrainLoss-*-linux-x86_64.AppImage.asc
+```
+
+GnuPG should report a good signature from "TrainLoss release signing key" and this primary key fingerprint:
+
+```text
+0DD5 F058 8018 C127 2E65  2362 A76B 5BD4 2394 820C
+```
+
+It also warns that the key is not certified. That is expected, because you have not signed the key yourself.
 
 ---
 
