@@ -1,4 +1,4 @@
-import type { NetworkLayer, NetworkSpec } from './network';
+import { analyzeNetwork, type NetworkLayer, type NetworkSpec } from './network';
 import type { Ablations } from './sim/run';
 
 /**
@@ -122,6 +122,31 @@ export function patchLayer(spec: NetworkSpec, index: number, patch: LayerPatch):
     }
   }
   return next;
+}
+
+/**
+ * Puts back the connections a convolution was published with once it has the filter count
+ * they were made for. They stay away when the layer before it lacks a map they read.
+ */
+export function restoreConnections(
+  spec: NetworkSpec,
+  index: number,
+  published: NetworkSpec,
+): NetworkSpec {
+  const layer = spec.layers[index];
+  const original = published.layers.find((other) => other.name === layer?.name);
+  if (layer?.kind !== 'conv' || original?.kind !== 'conv') return spec;
+  if (layer.filters !== original.filters) return spec;
+  const { table, inputsPerFilter } = original;
+  if (!table && !inputsPerFilter) return spec;
+  const next = clone(spec);
+  Object.assign(next.layers[index]!, clone({ table, inputsPerFilter }));
+  try {
+    analyzeNetwork(next);
+    return next;
+  } catch {
+    return spec;
+  }
 }
 
 /** Removes a layer; layers that shared its table get their own. */

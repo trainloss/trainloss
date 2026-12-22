@@ -6,6 +6,7 @@ import {
   patchLayer,
   planPass,
   removeLayer,
+  restoreConnections,
   type Ablations,
   type InsertKind,
   type NetworkAnalysis,
@@ -251,6 +252,8 @@ export function UnitsField({
 
 interface Props {
   spec: NetworkSpec;
+  /** The design before any edits. */
+  published: NetworkSpec;
   analysis: NetworkAnalysis;
   /** The layer to edit, by index in the spec. */
   index: number;
@@ -268,6 +271,7 @@ interface Props {
  */
 export function LayerSettings({
   spec,
+  published,
   analysis,
   index,
   ablations,
@@ -331,7 +335,9 @@ export function LayerSettings({
               <Field
                 layer={layer}
                 field={field}
-                onPatch={(patch) => apply(patchLayer(draft, index, patch))}
+                onPatch={(patch) =>
+                  apply(restoreConnections(patchLayer(draft, index, patch), index, published))
+                }
               />
             </label>
           ))}

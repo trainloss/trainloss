@@ -380,6 +380,7 @@ function NetworkPanel({
           ) : (
             <LayerSettings
               spec={spec}
+              published={model.spec}
               analysis={analysis}
               index={selected.layer}
               ablations={ablations}

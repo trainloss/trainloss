@@ -138,7 +138,14 @@ describe('pass', () => {
   });
 });
 
-import { describeChanges, insertLayer, patchLayer, removeLayer, sameLayer } from '../src';
+import {
+  describeChanges,
+  insertLayer,
+  patchLayer,
+  removeLayer,
+  restoreConnections,
+  sameLayer,
+} from '../src';
 
 describe('edits', () => {
   it('describes changed, added and removed layers', () => {
@@ -165,6 +172,20 @@ describe('edits', () => {
     // Setting it back makes it the published layer again.
     expect(sameLayer(edited.layers[2]!, s2)).toBe(false);
     expect(sameLayer(patchLayer(edited, 2, { size: 2 }).layers[2]!, s2)).toBe(true);
+  });
+
+  it('puts connections back with the filter count they were made for', () => {
+    const lenet = network('lenet-5');
+    const c3 = lenet.layers[3]!;
+    // Typing 16 passes through 1.
+    const typed = patchLayer(patchLayer(lenet, 3, { filters: 1 }), 3, { filters: 16 });
+    expect(sameLayer(typed.layers[3]!, c3)).toBe(false);
+    expect(sameLayer(restoreConnections(typed, 3, lenet).layers[3]!, c3)).toBe(true);
+    // They read six maps, so they no longer fit after a layer with four.
+    const fewer = patchLayer(typed, 1, { filters: 4 });
+    expect(restoreConnections(fewer, 3, lenet)).toBe(fewer);
+    const more = patchLayer(lenet, 3, { filters: 20 });
+    expect(restoreConnections(more, 3, lenet)).toBe(more);
   });
 
   it('keeps shared tables the same size', () => {
