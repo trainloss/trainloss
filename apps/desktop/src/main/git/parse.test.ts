@@ -42,11 +42,18 @@ describe('parseStatus', () => {
 });
 
 describe('parseLog', () => {
+  const record = (sha: string, parents: string, body = '') =>
+    [
+      sha,
+      sha.slice(0, 3),
+      `subject ${sha}`,
+      'Ada',
+      '2026-12-18T10:00:00+00:00',
+      parents,
+      body,
+    ].join(FIELD) + RECORD;
+
   it('marks merges and pushed commits', () => {
-    const record = (sha: string, parents: string) =>
-      [sha, sha.slice(0, 3), `subject ${sha}`, 'Ada', '2026-12-18T10:00:00+00:00', parents].join(
-        FIELD,
-      ) + RECORD;
     const commits = parseLog(
       `${record('aaaa', 'bbbb cccc')}\n${record('bbbb', 'dddd')}`,
       new Set(['aaaa']),
@@ -55,6 +62,15 @@ describe('parseLog', () => {
       ['aaaa', true, false],
       ['bbbb', false, true],
     ]);
+  });
+
+  it('reads the description under the subject', () => {
+    const [described, plain] = parseLog(
+      `${record('aaaa', 'bbbb', 'Two lines\nof it.\n\nAnd a trailer: yes\n')}\n${record('bbbb', '')}`,
+      null,
+    );
+    expect(described!.body).toBe('Two lines\nof it.\n\nAnd a trailer: yes');
+    expect(plain!.body).toBe('');
   });
 });
 

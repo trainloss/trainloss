@@ -493,9 +493,9 @@
 
 .reword {
   display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px 6px 2px 30px;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px 10px 6px 34px;
 }
 
 .foldCount {

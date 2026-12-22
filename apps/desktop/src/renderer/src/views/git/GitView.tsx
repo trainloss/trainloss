@@ -11,11 +11,11 @@ import {
   Plus,
   RefreshCw,
   Undo2,
-  X,
 } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
   changeWord,
+  commitMessage,
   foldableCount,
   type GitChange,
   type GitCommit,
@@ -327,6 +327,11 @@ function IdentityForm({ view }: { view: ReadyOverview }) {
   );
 }
 
+/** Ctrl+Enter, or Command+Enter on a Mac, sends a message that can hold several lines. */
+function sends(event: KeyboardEvent): boolean {
+  return event.key === 'Enter' && (event.ctrlKey || event.metaKey);
+}
+
 function CommitBox({ view }: { view: ReadyOverview }) {
   const message = useGit((state) => state.message);
   const amend = useGit((state) => state.amend);
@@ -361,7 +366,7 @@ function CommitBox({ view }: { view: ReadyOverview }) {
         value={message}
         onChange={(event) => setMessage(event.target.value)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !disabled) {
+          if (sends(event) && !disabled) {
             event.preventDefault();
             void commitFromBox();
           }
@@ -377,7 +382,9 @@ function CommitBox({ view }: { view: ReadyOverview }) {
             checked={amend}
             onChange={(event) => {
               setAmend(event.target.checked);
-              if (event.target.checked && !message.trim() && newest) setMessage(newest.subject);
+              if (event.target.checked && !message.trim() && newest) {
+                setMessage(commitMessage(newest));
+              }
             }}
           />
           Amend the last commit
@@ -573,9 +580,16 @@ function Changes({ view }: { view: ReadyOverview }) {
   );
 }
 
-/** Typing a new message for the newest commit, in its own row. */
-function RewordRow({ commit, onDone }: { commit: GitCommit; onDone(): void }) {
-  const [text, setText] = useState(commit.subject);
+/** Rows for a box that holds a commit message: all of a short one, a long one scrolls. */
+function messageRows(text: string): number {
+  return Math.min(8, Math.max(2, text.split('\n').length));
+}
+
+/** Changing the newest commit's message, description included, in its own row. */
+function RewordForm({ commit, onDone }: { commit: GitCommit; onDone(): void }) {
+  const [text, setText] = useState(() => commitMessage(commit));
+  const busy = useGit((state) => state.busy);
+  const disabled = Boolean(busy) || !text.trim();
   const save = async () => {
     const result = await runGit('Rewording', () => invoke('git:reword', commit.sha, text));
     if (result?.ok) onDone();
@@ -588,20 +602,33 @@ function RewordRow({ commit, onDone }: { commit: GitCommit; onDone(): void }) {
         void save();
       }}
     >
-      <input
-        className={styles.field}
+      <textarea
+        className={styles.message}
         autoFocus
         aria-label="New commit message"
+        rows={messageRows(text)}
+        spellCheck
         value={text}
         onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => event.key === 'Escape' && onDone()}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') onDone();
+          else if (sends(event) && !disabled) {
+            event.preventDefault();
+            void save();
+          }
+        }}
       />
-      <IconButton label="Save message" size="sm" type="submit" disabled={!text.trim()}>
-        <Check size={13} strokeWidth={2} />
-      </IconButton>
-      <IconButton label="Cancel" size="sm" onClick={onDone}>
-        <X size={13} strokeWidth={1.8} />
-      </IconButton>
+      <div className={styles.bannerActions}>
+        <Button onClick={onDone}>Cancel</Button>
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={disabled}
+          {...tip('Save message', { keys: formatBinding('Mod+Enter') })}
+        >
+          Save
+        </Button>
+      </div>
     </form>
   );
 }
@@ -613,16 +640,11 @@ function FoldForm({ view, onDone }: { view: ReadyOverview; onDone(): void }) {
   const touched = useRef(false);
   const countId = useId();
 
-  // The folded commits' subjects, oldest first, until the user writes their own.
+  // The folded commits' messages, oldest first, until the user writes their own. The oldest
+  // one's subject becomes the subject; a blank line sets the rest apart as the description.
   useEffect(() => {
     if (touched.current) return;
-    setMessage(
-      view.commits
-        .slice(0, howMany)
-        .map((entry) => entry.subject)
-        .reverse()
-        .join('\n'),
-    );
+    setMessage(view.commits.slice(0, howMany).map(commitMessage).reverse().join('\n\n'));
   }, [howMany, view.commits]);
 
   const fold = async () => {
@@ -657,7 +679,7 @@ function FoldForm({ view, onDone }: { view: ReadyOverview; onDone(): void }) {
       <textarea
         className={styles.message}
         aria-label="Message for the folded commit"
-        rows={Math.min(6, Math.max(2, message.split('\n').length))}
+        rows={messageRows(message)}
         value={message}
         onChange={(event) => {
           touched.current = true;
@@ -719,7 +741,7 @@ function History({ view }: { view: ReadyOverview }) {
               <p className={styles.railMark}>On {remote}</p>
             ) : null}
             {rewording && entry.sha === editable ? (
-              <RewordRow commit={entry} onDone={() => setRewording(false)} />
+              <RewordForm commit={entry} onDone={() => setRewording(false)} />
             ) : (
               <div
                 className={styles.commitRow}

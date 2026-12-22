@@ -20,6 +20,8 @@ export interface GitCommit {
   sha: string;
   shortSha: string;
   subject: string;
+  /** The description under the subject; empty when the commit has none. */
+  body: string;
   author: string;
   /** ISO 8601. */
   date: string;
@@ -112,10 +114,14 @@ export interface GitDiffFile {
 }
 
 export interface GitCommitDetail extends GitCommit {
-  body: string;
   email: string;
   parents: string[];
   files: GitDiffFile[];
+}
+
+/** A commit's whole message: the subject, then the description when it has one. */
+export function commitMessage(commit: GitCommit): string {
+  return commit.body ? `${commit.subject}\n\n${commit.body}` : commit.subject;
 }
 
 /** The newest commits a squash may fold: unpushed and not merges, newest first. */

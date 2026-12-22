@@ -86,7 +86,7 @@ export function parseStatus(text: string): StatusResult {
 /** Field and record separators for `git log --format`. */
 export const FIELD = '\x1f';
 export const RECORD = '\x1e';
-export const LOG_FORMAT = ['%H', '%h', '%s', '%an', '%aI', '%P'].join('%x1f') + '%x1e';
+export const LOG_FORMAT = ['%H', '%h', '%s', '%an', '%aI', '%P', '%b'].join('%x1f') + '%x1e';
 
 /** Reads `git log --format=LOG_FORMAT`. `unpushed` holds the ids the remotes lack. */
 export function parseLog(text: string, unpushed: Set<string> | null): GitCommit[] {
@@ -94,13 +94,14 @@ export function parseLog(text: string, unpushed: Set<string> | null): GitCommit[
   for (const record of text.split(RECORD)) {
     const trimmed = record.replace(/^\s+/, '');
     if (!trimmed) continue;
-    const [sha = '', shortSha = '', subject = '', author = '', date = '', parents = ''] =
+    const [sha = '', shortSha = '', subject = '', author = '', date = '', parents = '', body = ''] =
       trimmed.split(FIELD);
     if (!sha) continue;
     commits.push({
       sha,
       shortSha,
       subject,
+      body: body.trim(),
       author,
       date,
       merge: parents.trim().split(' ').filter(Boolean).length > 1,

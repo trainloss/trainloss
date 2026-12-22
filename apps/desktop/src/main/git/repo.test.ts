@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { ReadyOverview } from '@shared/git';
+import { commitMessage, type ReadyOverview } from '@shared/git';
 import {
   abortOperation,
   commit,
@@ -159,9 +159,15 @@ describe('a local repository', () => {
     expect(await reword(dir, view.commits[1]!.sha, 'x')).toMatchObject({ ok: false });
 
     identify(dir, 'Grace');
-    expect(await reword(dir, view.commits[0]!.sha, 'Add file four')).toMatchObject({ ok: true });
+    const message = 'Add file four\n\nIt was missing.';
+    expect(await reword(dir, view.commits[0]!.sha, message)).toMatchObject({ ok: true });
     view = await ready(dir);
-    expect(view.commits[0]).toMatchObject({ subject: 'Add file four', author: 'Ada' });
+    expect(view.commits[0]).toMatchObject({
+      subject: 'Add file four',
+      body: 'It was missing.',
+      author: 'Ada',
+    });
+    expect(commitMessage(view.commits[0]!)).toBe(message);
 
     writeFileSync(join(dir, 'staged.txt'), 'keep\n');
     await stage(dir, ['staged.txt']);
