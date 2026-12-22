@@ -60,7 +60,8 @@ const cellTheme = EditorView.theme({
   '&.cm-focused': { outline: 'none' },
   '.cm-content': { padding: '8px 0' },
   '.cm-line': { padding: '0 10px' },
-  '.cm-scroller': { overflow: 'visible' },
+  // The cell grows to fit its lines, and a long line scrolls inside the cell.
+  '.cm-scroller': { overflowX: 'auto', overflowY: 'visible' },
 });
 
 function extensions(type: CellType, cellKey: string): Extension[] {
