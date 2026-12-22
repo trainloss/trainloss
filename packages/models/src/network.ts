@@ -206,18 +206,32 @@ function widthOf(layer: NetworkLayer, input: number[] | null): number {
   return input[0]!;
 }
 
-/** Input maps read by each filter. */
+/** How many input maps each filter reads. */
 export function filterInputs(layer: ConvLayer, channels: number): number[] {
   const { filters, inputsPerFilter } = layer;
-  if (layer.table) return layer.table.map((maps) => maps.length);
-  if (Array.isArray(inputsPerFilter)) {
-    if (inputsPerFilter.length !== filters) {
-      throw new Error(`${layer.name} lists inputs for ${inputsPerFilter.length} filters`);
-    }
-    return inputsPerFilter;
+  if (layer.table) return inputMaps(layer, channels).map((maps) => maps.length);
+  if (inputsPerFilter === undefined) {
+    const share = channels / groupsOf(layer, channels);
+    return Array.from({ length: filters }, () => share);
   }
-  const each = inputsPerFilter ?? channels / (layer.groups ?? 1);
-  return Array.from({ length: filters }, () => each);
+  const each = Array.isArray(inputsPerFilter)
+    ? inputsPerFilter
+    : Array.from({ length: filters }, () => inputsPerFilter);
+  if (each.length !== filters) {
+    throw new Error(`${layer.name} lists inputs for ${each.length} filters`);
+  }
+  if (each.some((count) => count > channels)) {
+    throw new Error(`${layer.name} reads more maps than its input has`);
+  }
+  return each;
+}
+
+function groupsOf(layer: ConvLayer, channels: number): number {
+  const groups = layer.groups ?? 1;
+  if (channels % groups !== 0 || layer.filters % groups !== 0) {
+    throw new Error(`${layer.name} cannot split ${channels} maps into ${groups} groups`);
+  }
+  return groups;
 }
 
 /**
@@ -236,11 +250,8 @@ export function inputMaps(layer: ConvLayer, channels: number): number[][] {
     }
     return layer.table;
   }
-  const groups = layer.groups ?? 1;
-  if (channels % groups !== 0 || layer.filters % groups !== 0) {
-    throw new Error(`${layer.name} cannot split ${channels} maps into ${groups} groups`);
-  }
   if (layer.inputsPerFilter === undefined) {
+    const groups = groupsOf(layer, channels);
     const share = channels / groups;
     const perGroup = layer.filters / groups;
     return Array.from({ length: layer.filters }, (_, filter) => {
@@ -248,10 +259,9 @@ export function inputMaps(layer: ConvLayer, channels: number): number[][] {
       return Array.from({ length: share }, (_, offset) => start + offset);
     });
   }
-  return filterInputs(layer, channels).map((count, filter) => {
-    if (count > channels) throw new Error(`${layer.name} reads more maps than its input has`);
-    return Array.from({ length: count }, (_, offset) => (filter + offset) % channels);
-  });
+  return filterInputs(layer, channels).map((count, filter) =>
+    Array.from({ length: count }, (_, offset) => (filter + offset) % channels),
+  );
 }
 
 /** Parameters of one bottleneck block, split into convolutions and batch norms. */
@@ -330,7 +340,7 @@ function analyzeLayer(
       const outHeight = windowOutput(height, layer.kernel, stride, padding);
       const outWidth = windowOutput(width, layer.kernel, stride, padding);
       if (outHeight < 1 || outWidth < 1) throw new Error(`${layer.name} has no output units`);
-      const reads = inputMaps(layer, channels).map((maps) => maps.length);
+      const reads = filterInputs(layer, channels);
       const area = layer.kernel * layer.kernel;
       const weights = reads.reduce((sum, maps) => sum + maps * area, 0);
       const bias = layer.bias ?? 'map';

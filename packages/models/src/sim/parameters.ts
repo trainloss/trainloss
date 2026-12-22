@@ -1,6 +1,6 @@
 import {
   analyzeNetwork,
-  inputMaps,
+  filterInputs,
   type Activation,
   type ConvLayer,
   type NetworkAnalysis,
@@ -161,7 +161,7 @@ export function networkParameters(
 
       case 'conv': {
         const channels = input![0]!;
-        const maps = inputMaps(layer, channels);
+        const reads = filterInputs(layer, channels);
         const area = layer.kernel * layer.kernel;
         const activation = activationAfter(spec, index);
         const weightInit = (fanIn: number): Init =>
@@ -170,12 +170,12 @@ export function networkParameters(
             : { kind: 'random', std: initStd(fanIn, activation) };
         const bias = layer.bias ?? 'map';
         if (usesMapConv(layer)) {
-          maps.forEach((read, filter) => {
+          reads.forEach((read, filter) => {
             add(
               `${name}.filters.${filter}.weight`,
-              [1, read.length, layer.kernel, layer.kernel],
+              [1, read, layer.kernel, layer.kernel],
               `Filter ${filter + 1} kernel`,
-              weightInit(read.length * area),
+              weightInit(read * area),
               filter,
             );
             if (bias === 'map') {
@@ -184,7 +184,7 @@ export function networkParameters(
           });
           if (bias === 'unit') add(`${name}.bias`, entry.output, 'Unit biases', ZERO);
         } else {
-          const perFilter = maps[0]!.length;
+          const perFilter = reads[0]!;
           add(
             `${name}.weight`,
             [layer.filters, perFilter, layer.kernel, layer.kernel],
