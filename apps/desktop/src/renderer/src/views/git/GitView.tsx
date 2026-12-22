@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import {
+  canAmend,
   changeWord,
   commitMessage,
   foldableCount,
@@ -338,8 +339,6 @@ function CommitBox({ view }: { view: ReadyOverview }) {
   const busy = useGit((state) => state.busy);
   const setMessage = useGit((state) => state.setMessage);
   const setAmend = useGit((state) => state.setAmend);
-  const newest = view.commits[0];
-  const canAmend = Boolean(newest && !newest.pushed && !newest.merge && !view.stopped);
   const changed = view.staged.length + view.unstaged.length;
   let label: string;
   if (amend)
@@ -375,17 +374,12 @@ function CommitBox({ view }: { view: ReadyOverview }) {
       <Button type="submit" variant="primary" disabled={disabled} className={styles.commitButton}>
         {busy === 'Committing' || busy === 'Amending' ? busy : label}
       </Button>
-      {canAmend ? (
+      {canAmend(view) ? (
         <label className={styles.check}>
           <input
             type="checkbox"
             checked={amend}
-            onChange={(event) => {
-              setAmend(event.target.checked);
-              if (event.target.checked && !message.trim() && newest) {
-                setMessage(commitMessage(newest));
-              }
-            }}
+            onChange={(event) => setAmend(event.target.checked)}
           />
           Amend the last commit
         </label>

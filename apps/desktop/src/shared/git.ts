@@ -124,6 +124,12 @@ export function commitMessage(commit: GitCommit): string {
   return commit.body ? `${commit.subject}\n\n${commit.body}` : commit.subject;
 }
 
+/** Whether the newest commit can still take changes: not pushed, not a merge, nothing stopped. */
+export function canAmend(overview: ReadyOverview): boolean {
+  const newest = overview.commits[0];
+  return Boolean(newest && !newest.pushed && !newest.merge && !overview.stopped);
+}
+
 /** The newest commits a squash may fold: unpushed and not merges, newest first. */
 export function foldableCount(overview: ReadyOverview): number {
   let count = 0;

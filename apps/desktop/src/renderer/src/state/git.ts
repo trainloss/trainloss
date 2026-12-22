@@ -1,5 +1,12 @@
 import { create } from 'zustand';
-import type { GitOverview, GitResult, ReadyOverview } from '@shared/git';
+import {
+  canAmend,
+  commitMessage,
+  type GitCommit,
+  type GitOverview,
+  type GitResult,
+  type ReadyOverview,
+} from '@shared/git';
 import { errorMessage, invoke, subscribe } from '../lib/bridge';
 import { notify } from './notifications';
 
@@ -13,11 +20,17 @@ interface GitState {
   needsIdentity: boolean;
   /** The commit message being written. */
   message: string;
+  /** The message goes to the newest commit, not to a new one. */
   amend: boolean;
   setMessage(message: string): void;
+  /** Amending puts the newest commit's message in an empty box, and takes it out again. */
   setAmend(amend: boolean): void;
   dismissAsk(): void;
   dismissIdentity(): void;
+}
+
+function newestCommit(overview: GitOverview | null): GitCommit | null {
+  return (overview?.state === 'ready' && overview.commits[0]) || null;
 }
 
 export const useGit = create<GitState>()((set) => ({
@@ -28,7 +41,13 @@ export const useGit = create<GitState>()((set) => ({
   message: '',
   amend: false,
   setMessage: (message) => set({ message }),
-  setAmend: (amend) => set({ amend }),
+  setAmend: (amend) =>
+    set(({ message, overview }) => {
+      const newest = newestCommit(overview);
+      const own = newest ? commitMessage(newest) : '';
+      if (amend) return { amend, message: message.trim() ? message : own };
+      return { amend, message: message === own ? '' : message };
+    }),
   dismissAsk: () => set({ ask: null }),
   dismissIdentity: () => set({ needsIdentity: false }),
 }));
@@ -36,6 +55,15 @@ export const useGit = create<GitState>()((set) => ({
 export function readyOverview(): ReadyOverview | null {
   const view = useGit.getState().overview;
   return view?.state === 'ready' ? view : null;
+}
+
+/** Whether the commit being amended is still the newest and can still change. */
+function sameToAmend(before: GitOverview | null, after: GitOverview): boolean {
+  return (
+    after.state === 'ready' &&
+    canAmend(after) &&
+    newestCommit(before)?.sha === newestCommit(after)?.sha
+  );
 }
 
 let loading = false;
@@ -52,6 +80,10 @@ export async function refreshGit(): Promise<void> {
     do {
       again = false;
       const overview = await invoke('git:overview');
+      const before = useGit.getState();
+      // Amending ends when the commit was pushed or another one landed on it, from here or
+      // from a terminal. The box would otherwise hold a message for the wrong commit.
+      if (before.amend && !sameToAmend(before.overview, overview)) before.setAmend(false);
       useGit.setState({ overview });
     } while (again);
   } catch (error) {
