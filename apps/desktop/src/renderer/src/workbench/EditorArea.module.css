@@ -7,14 +7,20 @@
   background: var(--bg);
 }
 
-.tabs {
+.strip {
   display: flex;
   flex: none;
   height: var(--tab-height);
-  overflow-x: auto;
-  overflow-y: hidden;
   background: var(--bg-panel);
   border-bottom: 1px solid var(--line);
+}
+
+.tabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
 }
 
@@ -108,13 +114,10 @@
   min-height: 0;
 }
 
-.tabActions {
-  position: sticky;
-  right: 0;
+.actions {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 2px;
-  margin-left: auto;
   padding: 0 8px;
-  background: var(--bg-panel);
 }

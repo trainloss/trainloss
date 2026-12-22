@@ -1,5 +1,5 @@
 import { ChevronDown, Play, X } from 'lucide-react';
-import type { KeyboardEvent, MouseEvent } from 'react';
+import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from 'react';
 import { formatBinding } from '../commands/keybindings';
 import { requestClose } from '../editor/actions';
 import { isPythonFile, runPythonFile } from '../editor/run';
@@ -13,7 +13,6 @@ import { tip } from '../ui/Tooltip';
 
 function Tab({ tab, active }: { tab: EditorTab; active: boolean }) {
   const activate = useEditors((state) => state.activate);
-
   const onClose = (event: MouseEvent) => {
     event.stopPropagation();
     void requestClose(tab.id);
@@ -61,42 +60,62 @@ function Tab({ tab, active }: { tab: EditorTab; active: boolean }) {
   );
 }
 
+function PythonActions({ path }: { path: string }) {
+  return (
+    <div className={styles.actions}>
+      <IconButton label="Run Python file" size="sm" onClick={() => void runPythonFile(path)}>
+        <Play size={14} strokeWidth={1.8} />
+      </IconButton>
+      <IconButton label="Run on target" size="sm" onClick={() => void chooseTarget(path)}>
+        <ChevronDown size={14} strokeWidth={1.8} />
+      </IconButton>
+    </div>
+  );
+}
+
 export function EditorArea() {
   const tabs = useEditors((state) => state.tabs);
   const activeId = useEditors((state) => state.activeId);
   const active = tabs.find((tab) => tab.id === activeId) ?? null;
+  const strip = useRef<HTMLDivElement>(null);
+  const empty = tabs.length === 0;
+
+  // The active tab stays in sight, however it became active and whatever size the strip gets.
+  useEffect(() => {
+    const element = strip.current;
+    if (empty || !element) return;
+    const observer = new ResizeObserver(() =>
+      element
+        .querySelector('[aria-selected="true"]')
+        ?.scrollIntoView({ block: 'nearest', inline: 'nearest' }),
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [activeId, empty]);
 
   return (
     <section className={styles.area} aria-label="Editors">
-      {tabs.length > 0 ? (
-        <div role="tablist" aria-label="Open editors" className={styles.tabs}>
-          {tabs.map((tab) => (
-            <Tab key={tab.id} tab={tab} active={tab.id === activeId} />
-          ))}
+      {empty ? null : (
+        <div className={styles.strip}>
+          <div
+            ref={strip}
+            role="tablist"
+            aria-label="Open editors"
+            className={styles.tabs}
+            onWheel={(event) => {
+              // A mouse wheel only turns up and down; the strip only moves sideways.
+              if (!event.deltaX) event.currentTarget.scrollLeft += event.deltaY;
+            }}
+          >
+            {tabs.map((tab) => (
+              <Tab key={tab.id} tab={tab} active={tab.id === activeId} />
+            ))}
+          </div>
           {active?.input.kind === 'file' && isPythonFile(active.input.path) ? (
-            <div className={styles.tabActions}>
-              <IconButton
-                label="Run Python file"
-                size="sm"
-                onClick={() => {
-                  if (active.input.kind === 'file') void runPythonFile(active.input.path);
-                }}
-              >
-                <Play size={14} strokeWidth={1.8} />
-              </IconButton>
-              <IconButton
-                label="Run on target"
-                size="sm"
-                onClick={() => {
-                  if (active.input.kind === 'file') void chooseTarget(active.input.path);
-                }}
-              >
-                <ChevronDown size={14} strokeWidth={1.8} />
-              </IconButton>
-            </div>
+            <PythonActions path={active.input.path} />
           ) : null}
         </div>
-      ) : null}
+      )}
       <div className={styles.content} role={active ? 'tabpanel' : undefined}>
         {active ? <EditorHost key={active.id} tab={active} /> : <Shortcuts />}
       </div>
