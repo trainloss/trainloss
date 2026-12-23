@@ -1,0 +1,35 @@
+.field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  margin: 4px 12px 6px;
+  padding: 0 2px 0 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-md);
+  background: var(--bg-input);
+  color: var(--ink-3);
+}
+
+.field:focus-within {
+  border-color: var(--focus);
+}
+
+.field svg {
+  flex: none;
+}
+
+.field input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  outline: none;
+  user-select: text;
+}
+
+.field input::placeholder {
+  color: var(--ink-3);
+}

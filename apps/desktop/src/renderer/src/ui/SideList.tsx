@@ -12,6 +12,11 @@ export function SideView({ actions, children }: { actions?: ReactNode; children:
   );
 }
 
+/** A list in a side view without a title of its own. */
+export function List({ children }: { children: ReactNode }) {
+  return <ul className={styles.list}>{children}</ul>;
+}
+
 /** A titled list in a side view. */
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (

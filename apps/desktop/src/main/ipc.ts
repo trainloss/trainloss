@@ -36,7 +36,7 @@ import {
 import { showContextMenu } from './context-menu';
 import { engine } from './engine/engine';
 import * as git from './git';
-import { chooseDataset, datasetLibrary, recentDatasets, scanDatasets } from './datasets';
+import { chooseDataset, datasetLibrary } from './datasets';
 import { checkEngineParams } from './engine/params';
 import { installPackages } from './engine/install';
 import { inWords } from './file-errors';
@@ -58,7 +58,7 @@ import {
   removeDownload,
   subsetFiles,
 } from './hub/service';
-import { chooseModelFolder, inspectModel, recentModels, scanModels } from './models';
+import { chooseModelFolder, inspectModel } from './models';
 import { modelLibrary } from './models/library';
 import { receiveAppReply } from './app-bridge';
 import { customModels, deleteCustomModel } from './custom-models';
@@ -219,13 +219,9 @@ export function registerIpc(): void {
     }
   });
   handle('models:open', () => chooseModelFolder());
-  handle('models:recent', () => recentModels());
-  handle('models:scan', () => scanModels());
   handle('models:library', () => modelLibrary());
 
   handle('datasets:open', (_context, kind) => chooseDataset(kind === 'folder' ? 'folder' : 'file'));
-  handle('datasets:recent', () => recentDatasets());
-  handle('datasets:scan', () => scanDatasets());
   handle('datasets:library', () => datasetLibrary());
 
   handle('hub:search', (_context, query, cursor) => answer(() => searchHub(query, cursor)));

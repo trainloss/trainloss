@@ -196,16 +196,9 @@ export interface IpcRequests {
   /** The window's answer to an `app:command`. */
   'app:reply': { args: [reply: AppReply]; result: void };
   'models:open': { args: []; result: string | null };
-  'models:recent': { args: []; result: string[] };
-  'models:scan': {
-    args: [];
-    result: { workspace: string[]; cache: { repo: string; path: string }[] };
-  };
   /** Every model on this computer, with what its files say about it. */
   'models:library': { args: []; result: LocalModel[] };
   'datasets:open': { args: [kind: 'file' | 'folder']; result: string | null };
-  'datasets:recent': { args: []; result: string[] };
-  'datasets:scan': { args: []; result: string[] };
   /** Every dataset on this computer, with its size. */
   'datasets:library': { args: []; result: LocalDataset[] };
   /** A page of models, datasets or papers on the Hugging Face Hub; `cursor` is a page's `next`. */
@@ -377,12 +370,8 @@ const REQUESTS: Record<RequestChannel, true> = {
   'papers:read': true,
   'app:reply': true,
   'models:open': true,
-  'models:recent': true,
-  'models:scan': true,
   'models:library': true,
   'datasets:open': true,
-  'datasets:recent': true,
-  'datasets:scan': true,
   'datasets:library': true,
   'hub:search': true,
   'hub:model': true,
