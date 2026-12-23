@@ -1,6 +1,6 @@
 # Getting started
 
-This page covers the first steps in TrainLoss: opening a project, setting up Python and looking inside a model.
+This page covers the first steps in TrainLoss: opening a project, setting up Python, finding models and datasets, and looking inside a model.
 
 ## Open a project
 
@@ -25,9 +25,47 @@ On macOS and Linux, when TrainLoss is not started from a terminal, it reads PATH
 
 When a feature needs a package that the interpreter lacks, such as `torch` or `tokenizers`, TrainLoss offers to install it.
 
+## Find models, datasets and papers
+
+Search opens from the magnifying glass in the activity bar or with Ctrl+K (Cmd+K on macOS). It looks through the Hugging Face Hub and what is on this computer, and lists what is on this computer first. Type a name or a topic, or paste an address from huggingface.co or arxiv.org. The arrow keys move through the results, and Enter opens the one that is selected.
+
+### Models
+
+The filters narrow the results by size, task and license. At first the list holds the models TrainLoss can open and leaves out converted copies, such as GGUF files. The first filter changes that, either to every model or to only those that run in the Pass view.
+
+A model's page shows what works in TrainLoss, view by view, with the reason when something does not. Below are the architecture, the license, the files and the model card, with links to the model it was made from, its training data and its papers.
+
+Open reads the model from the Hub: its configuration, and parts of its weights as the views need them. Download puts the whole model in the Hugging Face cache, where Transformers and other tools find it too. A downloaded model is read from the disk and works without a connection.
+
+### Datasets
+
+A dataset's page shows its rows. Choose a split, search the rows for a text, or go to a row by its number. Pictures show in the table, and a click on a row shows all of it. The filters narrow the results by the number of rows, contents, task, language and license.
+
+Download asks which splits to take and how much of each. For a large dataset it suggests the first 2 GB of the training split, with the validation or test split when that is small. The files go to the `data` folder of the project, or to another folder you choose, as Parquet files with a README that names the source and the license. In a project, a `.gitignore` beside them keeps the data out of commits.
+
+The project templates read the folder as it is. In a pretraining project:
+
+```sh
+python prepare.py data/TinyStories
+```
+
+Open shows the downloaded rows, the length of the documents and, with a tokenizer chosen, the number of tokens.
+
+### Papers
+
+Without a search, Papers lists what is trending on Hugging Face. A paper's page has its abstract and the models and datasets that cite it. Open PDF downloads the paper from arXiv and shows it in the PDF viewer, and Ask the agent attaches it to your next message.
+
+### Downloads
+
+The status bar shows how far downloads are. Its list can cancel one, which removes what had arrived, or continue one that was cut short from where it stopped. Every file is checked against the checksum the Hub gives for it.
+
+Some repositories are private, or gated: their authors decide who gets access. For these, add your Hugging Face token under Connections in Settings. The token is sent to Hugging Face and to no other server.
+
+TrainLoss follows the environment variables of the Hugging Face libraries: `HF_HOME` or `HF_HUB_CACHE` for the folder of downloaded models, and `HF_ENDPOINT` for a mirror, which then takes the place of huggingface.co in everything above.
+
 ## Look inside a model
 
-The Models view lists landmark models from the 1958 Mark I Perceptron to OLMo 2 1B, model folders in the project and models in the Hugging Face cache. Enter a repository name, such as `HuggingFaceTB/SmolLM2-135M`, to open a model from the Hub.
+The Models view lists landmark models from the 1958 Mark I Perceptron to OLMo 2 1B, model folders in the project and downloaded models. Type a repository name, such as `HuggingFaceTB/SmolLM2-135M`, in its search field and press Enter to open a model from the Hub.
 
 A model opens in a 3D view with the model panel beside it. The switcher at the top left of the view picks what it shows; the Tokenizer view is for language models.
 
@@ -48,7 +86,7 @@ The speech bubble beside a paper, or Ask the agent in the PDF viewer's toolbar, 
 
 ### Follow a pass
 
-Each landmark network starts from an input like the one its authors used: a handwritten digit for LeNet, a printed letter for the Mark I Perceptron, a word for NETtalk, simple pictures for AlexNet, VGG-16 and ResNet-50, and a sentence with its translation for the sequence-to-sequence model and the 2017 Transformer. Draw your own digit or letter, paint a picture, open an image file or type your own text, and save an input under a name to use it again. For a language model, the text you type appears as tokens where the model reads them, before it runs; Run, or Enter, sends it through. The model loads while the Pass view is open, so Run only sends the text through, and a text run before with the same model and settings comes back at once from a store on disk, even after TrainLoss restarts. The store keeps up to 512 MB and drops the passes used least recently.
+Each landmark network starts from an input like the one its authors used: a handwritten digit for LeNet, a printed letter for the Mark I Perceptron, a word for NETtalk, simple pictures for AlexNet, VGG-16 and ResNet-50, and a sentence with its translation for the sequence-to-sequence model and the 2017 Transformer. Draw your own digit or letter, paint a picture, open an image file or type your own text, and save an input under a name to use it again. For a language model, the text you type appears as tokens where the model reads them, before it runs; Run, or Enter, sends it through. The model loads while the Pass view is open, so Run only sends the text through. A model from the Hub that is not on this computer yet is downloaded first, on the first run. A text run before with the same model and settings comes back at once from a store on disk, even after TrainLoss restarts. The store keeps up to 512 MB and drops the passes used least recently.
 
 The 3D view shows the whole model from the side while the pass moves through it: the step it is at lights up and the layers it has not reached wait in the dark. Each step of a layered network draws its output on its layer, maps on the panels and values on the units. A short note above the part the pass is at names the step; at the end it shows how likely each answer is. The crosshair button makes the camera move in on each step instead.
 
@@ -153,7 +191,7 @@ Attached papers show above the message box. The paper clip beside the account at
 
 ### Let the agent work TrainLoss
 
-Besides the project's files, the agent has tools for TrainLoss itself. It lists the models, reads what is open, opens a model in any view, and reads and opens papers without asking. Changing a model's architecture, resetting it, and saving or deleting a model entry wait for your approval, like file changes. A changed architecture shows in the model panel, where Reset takes it back.
+Besides the project's files, the agent has tools for TrainLoss itself. It lists the models, reads what is open, opens a model in any view, searches the Hugging Face Hub, looks at the rows of a dataset, and reads and opens papers without asking. Downloading a model or a dataset, changing a model's architecture, resetting it, and saving or deleting a model entry wait for your approval, like file changes. A changed architecture shows in the model panel, where Reset takes it back.
 
 These tools work on every connection. Claude Code and Codex reach them through a server TrainLoss runs on this computer for the length of each reply, open only to that reply.
 

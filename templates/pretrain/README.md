@@ -26,6 +26,8 @@ python prepare.py corpus/ --tokenizer HuggingFaceTB/SmolLM2-135M
 
 `prepare.py` reads `.txt` files as one document each, and `.jsonl` and `.parquet` files as one document per row, from the `text` field. Each document ends with the tokenizer's end-of-sequence token. About 0.5% of documents go to the validation split. Any tokenizer from the Hugging Face Hub or a local folder works if it has an end-of-sequence token.
 
+A dataset downloaded on TrainLoss's Search page is a folder in `data/` that `prepare.py` reads as it is, such as `python prepare.py data/TinyStories`. When the text is in another column, name it with `--field`.
+
 ## Train
 
 ```sh

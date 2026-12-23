@@ -7,7 +7,7 @@ Each step of the workflow has a defined place where another provider can be adde
 | Compute        | The terminal on this computer                                                                                                             | A [run target](run-targets.md) in the project, or code                                                     |
 | Training logs  | JSON Lines, CSV, Hugging Face Trainer output folders                                                                                      | A log format in code                                                                                       |
 | Agent model    | Claude and ChatGPT plans through Claude Code and Codex; Anthropic, OpenAI, Google Gemini and OpenAI-compatible servers through an API key | Any server that accepts the OpenAI Chat Completions API, as a connection in Settings, or a service in code |
-| Agent tools    | Files, commands, model inspection, run summaries                                                                                          | A tool in code                                                                                             |
+| Agent tools    | Files, commands, model inspection, run summaries, Hugging Face search and downloads                                                       | A tool in code                                                                                             |
 | Engine methods | `system`, `weights`, `tokenizer`, `inference`, `dataset`, `notebook`                                                                      | A Python module in code                                                                                    |
 
 Paths below are relative to the repository root.
