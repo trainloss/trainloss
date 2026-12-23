@@ -283,7 +283,9 @@ export function ArchitectureCanvas({
   // Following a pass: the tokens until it runs, then each part of the model as the pass
   // reaches it, with two stages on either side for context, still from the side. Not
   // following, the whole model stays in view and the step lights up in it.
-  const [tokenRows, setTokenRows] = useState(0);
+  // The space the tokens take up, as a key: another text may need more of it.
+  const [tokenSpace, setTokenSpace] = useState('');
+  const framedTokens = useRef(tokenSpace);
   const framedPart = useRef(false);
   const followed = useRef(follow);
   useEffect(() => {
@@ -293,6 +295,8 @@ export function ArchitectureCanvas({
     if (!scene || !stream || !current || !passView) return;
     const stoppedFollowing = followed.current && !follow;
     followed.current = follow;
+    const otherTokens = framedTokens.current !== tokenSpace;
+    framedTokens.current = tokenSpace;
     // Zoomed into a part, the camera flies in to it whether or not it follows the pass.
     if (shownFocus) {
       framedPart.current = true;
@@ -303,7 +307,8 @@ export function ArchitectureCanvas({
     const leftPart = framedPart.current;
     framedPart.current = false;
     if (!follow) {
-      if (leftPart || stoppedFollowing) fitPass();
+      // A view the user moved stays where it is when another text runs.
+      if (leftPart || stoppedFollowing || (otherTokens && scene.framing)) fitPass();
       return;
     }
     if (progress === null || progress <= -2) {
@@ -312,7 +317,7 @@ export function ArchitectureCanvas({
     // The model is read when the step changes, not when an edit rebuilds it; the focus
     // by its key.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [passView, follow, progress, tokenRows, keepKey]);
+  }, [passView, follow, progress, tokenSpace, keepKey]);
 
   // The part shown alone, and what its step lights.
   useEffect(() => {
@@ -332,7 +337,7 @@ export function ArchitectureCanvas({
     if (mode === 'tokenizer' && stream.rows !== rows) {
       scene.fit(stream.bounds, true, stream.view);
     } else if (mode === 'pass') {
-      setTokenRows(stream.rows);
+      setTokenSpace(JSON.stringify(stream.bounds));
     }
     scene.requestRender();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -379,7 +384,7 @@ export function ArchitectureCanvas({
     placed.current = true;
     // The keys stand for the focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [anchor, showNote, progress, spec, tokenRows, keepKey, litKey]);
+  }, [anchor, showNote, progress, spec, tokenSpace, keepKey, litKey]);
 
   useEffect(() => {
     tokenStream.current?.setSelected(selectedToken);
