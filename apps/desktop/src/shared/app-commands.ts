@@ -1,8 +1,9 @@
+import type { HubKind } from './hub';
 import type { PdfSource } from './papers';
 
 /**
  * What the main process can ask the window to do. For the agent's app tools: report what
- * is open, open models and papers, change a model's architecture the way its settings
+ * is open, open models, papers and the Search page, change a model's architecture the way its settings
  * panel does, and read a PDF's text with the window's PDF reader. Before the window
  * closes: save its files.
  */
@@ -27,6 +28,8 @@ export type AppCommand =
   | { name: 'reset-architecture'; source: string }
   | { name: 'pdf-text'; pdf: PdfSource; first: number; maxCharacters: number }
   | { name: 'open-pdf'; pdf: PdfSource; title: string }
+  /** Shows the Search page: one item by its `id`, or the results for `text`. */
+  | { name: 'open-search'; kind: HubKind; id: string | null; text: string }
   /** Fails when a file is still unsaved afterwards. */
   | { name: 'save-files' };
 

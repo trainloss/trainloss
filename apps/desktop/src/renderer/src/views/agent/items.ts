@@ -22,6 +22,10 @@ const TOOL_LABELS: Record<string, string> = {
   model_entry_format: 'Read entry format',
   save_model_entry: 'Save model entry',
   delete_model_entry: 'Delete model entry',
+  search_hub: 'Search Hugging Face',
+  describe_dataset: 'Describe dataset',
+  download_from_hub: 'Download',
+  show_in_search: 'Show in Search',
   // Claude Code's and Codex's own tools.
   Read: 'Read file',
   Write: 'Write file',

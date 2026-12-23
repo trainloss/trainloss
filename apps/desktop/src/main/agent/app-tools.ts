@@ -31,13 +31,14 @@ import { announceCustomModels, customModels, deleteCustomModel } from '../custom
 import { inspectModel } from '../models';
 import { papers } from '../papers';
 import { currentWorkspace, workspacePath } from '../workspace';
+import { HUB_TOOLS, HUB_TOOLS_GUIDE } from './hub-tools';
 import { toolSchema as schema } from './input';
 import type { Tool } from './types';
 
 /**
  * Tools that work TrainLoss itself rather than the project's files: what is open, the
- * models and their architecture, the papers behind them, and model entries made from a
- * paper. The API agents call them directly; Claude Code and Codex reach them through
+ * models and their architecture, the papers behind them, model entries made from a paper, and
+ * the Hugging Face Hub. The API agents call them directly; Claude Code and Codex reach them through
  * TrainLoss's MCP server.
  */
 
@@ -421,10 +422,13 @@ const listPapers: Tool = {
 
 const readPaper: Tool = {
   name: 'read_paper',
-  description: `Reads the text of a paper, page by page, up to about ${PAPER_CHARACTERS.toLocaleString('en-US')} characters a call. Give a paper id from list_papers or the user's message, or the path of a PDF in the project. The first read of a built-in paper downloads its open copy. Equations and tables come out as plain text, so check numbers against the surrounding prose.`,
+  description: `Reads the text of a paper, page by page, up to about ${PAPER_CHARACTERS.toLocaleString('en-US')} characters a call. Give a paper id from list_papers or the user's message, the arXiv number of any other paper, or the path of a PDF in the project. The first read of a paper downloads its open copy. Equations and tables come out as plain text, so check numbers against the surrounding prose.`,
   schema: schema(
     {
-      paper: { type: 'string', description: 'A paper id, or a PDF path in the project.' },
+      paper: {
+        type: 'string',
+        description: 'A paper id, an arXiv number, or a PDF path in the project.',
+      },
       first_page: { type: 'integer', description: 'The page to start from. Defaults to 1.' },
     },
     ['paper'],
@@ -447,7 +451,12 @@ const openPaper: Tool = {
   description:
     "Opens a paper or a PDF in the project in TrainLoss's PDF viewer for the user to read.",
   schema: schema(
-    { paper: { type: 'string', description: 'A paper id, or a PDF path in the project.' } },
+    {
+      paper: {
+        type: 'string',
+        description: 'A paper id, an arXiv number, or a PDF path in the project.',
+      },
+    },
     ['paper'],
   ),
   needsApproval: false,
@@ -586,6 +595,7 @@ export const APP_TOOLS: Tool[] = [
   entryFormat,
   saveEntry,
   deleteEntry,
+  ...HUB_TOOLS,
 ];
 
 /** What the agent is told about these tools, in its instructions. */
@@ -593,4 +603,5 @@ export const APP_TOOLS_GUIDE = [
   'TrainLoss has its own tools besides the file tools. list_models, describe_model and get_view show the models and what is open; open_model, change_architecture and reset_architecture work the model views the way the user does; list_papers, read_paper and open_paper read the papers behind the models and any PDF in the project.',
   "When the user asks for a model entry from a paper (for a model TrainLoss does not have yet), read the whole paper with read_paper, call model_entry_format, then save_model_entry with what the paper states. If the architecture is not one TrainLoss can draw, choose the closest form and say in the entry's summary what differs. If save_model_entry reports problems, fix them and save again.",
   'Papers and PDFs the user refers to in a message are named in it; read them with read_paper before answering about them.',
+  HUB_TOOLS_GUIDE,
 ].join('\n\n');

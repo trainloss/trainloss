@@ -21,6 +21,7 @@ import {
   describeTransformerAblations,
 } from '../views/model/transformer/TransformerEdit';
 import { pdfText } from '../views/pdf/read';
+import { openSearch, useSearch } from '../views/search/store';
 import { customModelFor } from './custom-models';
 import { editorTitle, useEditors, type EditorTab } from './editors';
 import { requestMode } from './model-mode';
@@ -61,6 +62,13 @@ function shown(path: string): string {
   return root ? relativeTo(root, path) : path;
 }
 
+/** What the Search page shows. */
+function describeSearch(): string {
+  const { kind, text, detail } = useSearch.getState();
+  const looking = `Search page: ${kind}${text.trim() ? ` for “${text.trim()}”` : ''}`;
+  return detail ? `${looking}, with ${detail.id} shown` : looking;
+}
+
 function tabLine(tab: EditorTab, active: boolean): string {
   const mark = active ? ' (active)' : '';
   switch (tab.input.kind) {
@@ -70,6 +78,8 @@ function tabLine(tab: EditorTab, active: boolean): string {
       return `- ${tab.title}: paper ${tab.input.key}${mark}`;
     case 'file':
       return `- ${tab.title}: file ${shown(tab.input.path)}${mark}`;
+    case 'search':
+      return `- ${describeSearch()}${mark}`;
     default:
       return `- ${tab.title}: ${tab.input.kind}${mark}`;
   }
@@ -225,6 +235,13 @@ async function run(command: AppCommand): Promise<string> {
       return pdfText(command.pdf, command.first, command.maxCharacters);
     case 'open-pdf':
       return openPdf(command.pdf, command.title);
+    case 'open-search': {
+      const { kind, id, text } = command;
+      openSearch({ kind, quiet: true, ...(id ? { id } : { text }) });
+      return id
+        ? `The Search page shows ${id}.`
+        : `The Search page shows ${kind}${text ? ` for “${text}”` : ''}.`;
+    }
     case 'save-files':
       if (!(await saveTabs(unsavedTabs(useEditors.getState().tabs)))) {
         throw new Error('Some files are still unsaved');
