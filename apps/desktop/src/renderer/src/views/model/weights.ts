@@ -29,6 +29,14 @@ export function weightsOnDisk(info: ModelInfo): boolean {
   return Boolean(info.path ?? info.cached);
 }
 
+/** The repository to download before the model can run, or null when it is on disk. */
+export function missingModel(info: ModelInfo): string | null {
+  if (weightsOnDisk(info)) return null;
+  const source = parseModelSource(info.source);
+  // Downloads are of what is published now. The engine fetches another revision itself.
+  return source.kind === 'hub' && source.revision === 'main' ? source.repo : null;
+}
+
 export interface LayerWeights {
   query: Float64Array;
   kv: Float64Array;

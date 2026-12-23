@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TRACE_GONE } from '@shared/engine';
+import type { Download } from '@shared/hub';
 import type { ModelInfo } from '@shared/models';
 import type * as Engine from '../../state/engine';
 
@@ -15,6 +16,7 @@ vi.mock('../../state/engine', async (importOriginal) => ({
   callEngine: engine.callEngine,
 }));
 
+const { useDownloads } = await import('../../state/downloads');
 const { EngineError } = await import('../../state/engine');
 const { runTrace, traceDetail } = await import('./inference');
 
@@ -47,12 +49,41 @@ const INFO: ModelInfo = {
   files: [],
   hasTokenizer: true,
   revision: 'abc123',
+  cached: '/cache/models--org--model/snapshots/abc123',
 };
 
 describe('running a text', () => {
   beforeEach(() => {
     bridge.invoke.mockReset();
     engine.callEngine.mockReset();
+    useDownloads.setState({ items: [] });
+  });
+
+  it('downloads a model that is not on this computer first', async () => {
+    const download = { id: 'model:org/model', state: 'running', error: null } as Download;
+    bridge.invoke.mockImplementation(async (channel: string) =>
+      channel === 'hub:downloadModel' ? download : null,
+    );
+    engine.callEngine.mockResolvedValue(RAW);
+    const run = runTrace({ ...INFO, cached: null }, 'the');
+    await vi.waitFor(() => expect(useDownloads.getState().items).toHaveLength(1));
+    expect(bridge.invoke).toHaveBeenCalledWith('hub:downloadModel', 'org/model');
+    expect(engine.callEngine).not.toHaveBeenCalled();
+    useDownloads.setState({ items: [{ ...download, state: 'done' }] });
+    expect((await run).id).toBe(41);
+  });
+
+  it('does not download one whose text ran before, or another revision', async () => {
+    bridge.invoke.mockImplementation(async (channel: string) =>
+      channel === 'passCache:get' ? JSON.stringify(RAW) : null,
+    );
+    expect((await runTrace({ ...INFO, cached: null }, 'the')).cached).toBe(true);
+    bridge.invoke.mockResolvedValue(null);
+    engine.callEngine.mockResolvedValue(RAW);
+    await runTrace({ ...INFO, cached: null, source: 'hf:org/model@v2' }, 'the');
+    expect(bridge.invoke.mock.calls.some(([channel]) => channel === 'hub:downloadModel')).toBe(
+      false,
+    );
   });
 
   it('reads a text run before from the store, without the engine', async () => {

@@ -4,8 +4,9 @@ import type { ModelInfo } from '@shared/models';
 import type { LayerNote } from '@trainloss/viz';
 import { decodeFloat32 } from '../../lib/binary';
 import { invoke } from '../../lib/bridge';
+import { bringModel } from '../../state/downloads';
 import { callEngine, EngineError } from '../../state/engine';
-import { engineSource, type EngineSource } from './weights';
+import { engineSource, missingModel, type EngineSource } from './weights';
 
 /** The engine traces at most this many tokens of the text. */
 export const MAX_TRACE_TOKENS = 128;
@@ -152,6 +153,8 @@ export interface TraceOptions {
   ablate?: TraceAblations | null;
   /** Configuration values that differ from the checkpoint's; the weights are carried over. */
   config?: Record<string, unknown> | null;
+  /** Stops waiting for a model that is being downloaded. */
+  signal?: AbortSignal;
 }
 
 /**
@@ -216,12 +219,13 @@ function requestFor(info: ModelInfo, text: string, options: TraceOptions): Trace
 
 /**
  * Runs a text through a model. A text run before with the same model and settings comes
- * back from the store at once, even after the app restarts.
+ * back from the store at once, even after the app restarts. For any other, a model that is
+ * not on this computer is downloaded first, until `signal` stops the wait.
  */
 export async function runTrace(
   info: ModelInfo,
   text: string,
-  options: TraceOptions = {},
+  { signal, ...options }: TraceOptions = {},
 ): Promise<InferenceTrace> {
   const request = requestFor(info, text, options);
   const key = storeKey(request, 'trace');
@@ -235,6 +239,8 @@ export async function runTrace(
       // A damaged entry runs again and is replaced.
     }
   }
+  const missing = missingModel(info);
+  if (missing) await bringModel(missing, signal);
   const raw = await callEngine<RawTrace>('inference.trace', traceParams(request));
   store(key, raw);
   const trace = decodeTrace(raw);
@@ -246,11 +252,12 @@ const warming = new Map<string, Promise<void>>();
 
 /**
  * Starts the engine and loads a model in the background, so the first run of a text does
- * not wait for them. Failures are left for the run itself to report.
+ * not wait for them. Failures are left for the run itself to report, and so is a model that
+ * has to be downloaded first.
  */
 export function preloadModel(info: ModelInfo, config: Record<string, unknown> | null): void {
   const source = engineSource(info);
-  if (!source) return;
+  if (!source || missingModel(info)) return;
   const settings = config && Object.keys(config).length ? config : null;
   const key = JSON.stringify({ source, settings });
   if (warming.has(key)) return;

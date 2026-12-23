@@ -24,6 +24,7 @@ import {
 } from '@shared/models';
 import { errorMessage, invoke } from '../../lib/bridge';
 import { useCustomModels } from '../../state/custom-models';
+import { useLibrary } from '../../state/library';
 import { onModeRequest } from '../../state/model-mode';
 import {
   NO_TRANSFORMER_ABLATIONS,
@@ -424,6 +425,17 @@ function hubRepo(source: string): string | null {
 
 const NO_OVERRIDES: Record<string, unknown> = {};
 
+/** Whether a model that was read again has the same files in the same place. */
+function sameFiles(a: ModelInfo, b: ModelInfo): boolean {
+  return (
+    a.path === b.path &&
+    a.cached === b.cached &&
+    a.revision === b.revision &&
+    a.tensors.length === b.tensors.length &&
+    a.files.length === b.files.length
+  );
+}
+
 function TransformerEditor({ source, custom }: { source: string; custom?: CustomModel }) {
   const landmark = custom
     ? undefined
@@ -442,12 +454,18 @@ function TransformerEditor({ source, custom }: { source: string; custom?: Custom
   const update = useModelEdits((state) => state.update);
   const reset = useModelEdits((state) => state.reset);
 
+  // A model that is downloaded or removed while it is open is read again from where it is.
+  const downloaded = useLibrary((state) =>
+    state.loaded && repo ? state.models.some((model) => model.repository === repo) : null,
+  );
   useEffect(() => {
     if (!inspected) return;
     let cancelled = false;
     invoke('models:inspect', inspected).then(
       (result) => {
-        if (!cancelled) setInfo(result);
+        if (cancelled) return;
+        setInfo((before) => (before && sameFiles(before, result) ? before : result));
+        setInfoError(null);
       },
       (error: unknown) => {
         if (!cancelled) setInfoError(errorMessage(error));
@@ -456,7 +474,7 @@ function TransformerEditor({ source, custom }: { source: string; custom?: Custom
     return () => {
       cancelled = true;
     };
-  }, [inspected]);
+  }, [inspected, downloaded]);
 
   // A landmark's built-in configuration matches the Hub copy, and using it from the start
   // avoids rebuilding the view when the Hub answers. An entry's configuration comes from

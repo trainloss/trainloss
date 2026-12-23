@@ -5,11 +5,13 @@ import {
   type ElementTarget,
   type PartFocus,
 } from '@trainloss/viz';
-import { PenLine, Play, Save, Trash2, X } from 'lucide-react';
+import { Download as DownloadIcon, PenLine, Play, Save, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { modelDownloadId } from '@shared/hub';
 import { weightFiles } from '@shared/model-files';
 import type { ModelInfo } from '@shared/models';
 import { errorMessage } from '../../../lib/bridge';
+import { isActive, progressOf, useDownloads } from '../../../state/downloads';
 import { callEngine, missingPackagesOf } from '../../../state/engine';
 import type { TransformerAblations } from '../../../state/model-edits';
 import { notify } from '../../../state/notifications';
@@ -29,7 +31,7 @@ import {
   type InferenceTrace,
 } from '../inference';
 import styles from '../network/Network.module.css';
-import { engineSource } from '../weights';
+import { engineSource, missingModel } from '../weights';
 import { buildScope, LAYERS_GROUP } from './calc';
 import type { NormRole } from './detail';
 import { type Step } from './pass-view';
@@ -115,8 +117,15 @@ export function useTransformerPass({
   const [speed, setSpeed] = useTabState<Speed>('pass.speed', 1);
   const lastText = useRef<string | null>(run.trace ? run.text : null);
   const loadedInfo = useRef<ModelInfo | null>(null);
+  const closed = useRef<AbortController | null>(null);
 
   const canRun = Boolean(info && weightFiles(info.files) && info.hasTokenizer);
+  const missing = info ? missingModel(info) : null;
+  const download = useDownloads((state) =>
+    missing
+      ? (state.items.find((item) => item.id === modelDownloadId(missing) && isActive(item)) ?? null)
+      : null,
+  );
 
   const start = useCallback(
     async (input: string) => {
@@ -125,7 +134,11 @@ export function useTransformerPass({
       lastText.current = input;
       setRunning(true);
       try {
-        const trace = await runTrace(info, input, { ablate: ablations, config });
+        const trace = await runTrace(info, input, {
+          ablate: ablations,
+          config,
+          ...(closed.current ? { signal: closed.current.signal } : {}),
+        });
         setRun({ trace, settings: settingsKey, text: input, error: null, missingPackages: [] });
         return trace;
       } catch (error) {
@@ -145,6 +158,13 @@ export function useTransformerPass({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [info, settingsKey],
   );
+
+  // A model the first run downloads is not run once its view is gone.
+  useEffect(() => {
+    const controller = new AbortController();
+    closed.current = controller;
+    return () => controller.abort();
+  }, []);
 
   // Opening the pass loads the model in the background, so Run only runs the text.
   useEffect(() => {
@@ -453,6 +473,10 @@ export function useTransformerPass({
     missingPackages: run.missingPackages,
     running,
     canRun,
+    /** Whether the model has to be downloaded before it can run. */
+    missing: missing !== null,
+    /** The download the run waits for, while it goes on. */
+    download,
     steps,
     /** The whole model's step, which the 3D view follows when no part is zoomed into. */
     modelIndex,
@@ -604,8 +628,17 @@ function PassBar({ pass }: { pass: TransformerPassState }) {
         {...tip('Run', { keys: 'Enter' })}
         onClick={() => pass.play(text)}
       >
-        <Play size={13} strokeWidth={2} />
-        {running ? 'Running…' : 'Run'}
+        {running && pass.download ? (
+          <>
+            <DownloadIcon size={13} strokeWidth={2} aria-label="Downloading" />
+            {Math.floor(progressOf(pass.download) * 100)}%
+          </>
+        ) : (
+          <>
+            <Play size={13} strokeWidth={2} />
+            {running ? 'Running…' : 'Run'}
+          </>
+        )}
       </button>
       <span className={own.barSeparator} aria-hidden="true" />
       <Transport

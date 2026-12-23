@@ -27,6 +27,27 @@ function zoomHint(pass: TransformerPassState): string | null {
   }
 }
 
+/** What Run does before the first pass, and what it is busy with. */
+function explain({ info, config, canRun, running, missing, download }: TransformerPassState) {
+  if (!info) return 'Reading the model…';
+  if (!canRun) return 'This model has no weights or tokenizer to run.';
+  const size = formatBytes(weightSize(info.files));
+  if (download) {
+    const { received, bytes } = download;
+    const amount = bytes ? `, ${formatBytes(received)} of ${formatBytes(bytes)}` : '';
+    return `Downloading the model${amount}. The text runs once it is here.`;
+  }
+  if (running) return 'Running…';
+  const changed = config ? ', with your changed settings and the checkpoint’s weights' : '';
+  return `Press Run, or Enter in the text box, to ${
+    missing
+      ? `download the model (${size}) and send the text through it`
+      : 'send the text through the model'
+  }. It waits at the first step; step through with the arrows or press play. The model${
+    missing ? '' : ` (${size} of weights)`
+  } loads into memory while this view is open${changed}, and a text you have run before comes back at once.`;
+}
+
 /**
  * A short note in the 3D view over the part the pass is at: which step it is and, at the
  * end, the next-token probabilities. The calculation itself is on the right.
@@ -38,23 +59,14 @@ export function TransformerPassNote({
   pass: TransformerPassState;
   spec: ArchitectureSpec;
 }): ReactNode {
-  const { trace, step, info, config, running, canRun } = pass;
+  const { trace, step } = pass;
 
   if (!trace || !step) {
-    const weightBytes = info ? weightSize(info.files) : 0;
     return (
       <div className={styles.note}>
         <p className={styles.eyebrow}>The tokens the model will read</p>
         <h3 className={styles.title}>Run the text through {spec.layers} layers</h3>
-        <p className={styles.explain}>
-          {!canRun
-            ? info
-              ? 'This model has no weights or tokenizer to run.'
-              : 'Reading the model…'
-            : running
-              ? 'Running…'
-              : `Press Run, or Enter in the text box, to send the text through the model. It waits at the first step; step through with the arrows or press play. The model${weightBytes ? ` (${formatBytes(weightBytes)} of weights)` : ''} loads into memory while this view is open${config ? ', with your changed settings and the checkpoint’s weights' : ''}, and a text you have run before comes back at once.`}
-        </p>
+        <p className={styles.explain}>{explain(pass)}</p>
         {pass.error ? (
           <>
             <p className={styles.error}>{pass.error}</p>
