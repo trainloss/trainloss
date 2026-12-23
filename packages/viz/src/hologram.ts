@@ -18,6 +18,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DObject, CSS2DRenderer } from 'three/addons/renderers/CSS2DRenderer.js';
 import { fitDistance } from './framing';
 import { PALETTE } from './materials';
+import { placeNames, type SceneName } from './names';
 
 /** The scene background. */
 export const BACKGROUND = 0x0b0e13;
@@ -78,8 +79,8 @@ const NOTE_MARGIN = 10;
 /** How far the pointer may move in a click, in pixels; further is a drag. */
 export const CLICK_TOLERANCE = 4;
 
-/** Pixels kept between names written in the scene that were moved apart. */
-const LABEL_GAP = 1;
+/** Pixels kept between a name written in the scene and the edges of the free view. */
+const LABEL_MARGIN = 1;
 
 /** The direction that is up on screen for a camera looking back along `toward`. */
 function screenUp(toward: Vector3, up: Vector3): Vector3 {
@@ -502,26 +503,10 @@ export class Hologram {
     }
   };
 
-  /**
-   * Moves names written in the scene sideways where the edge of the free view would cut them,
-   * and down where they would cover names placed before them, such as the tokens of a text
-   * seen from the side. Names are placed from the top down, so a column of them keeps its
-   * order, and layers' names after the rest; a layer's name moves at most its own height, and
-   * one that would still cover another is hidden, since the layer list names it.
-   */
+  /** Moves the names written in the scene to where they can be read. */
   private spreadLabels(): void {
-    const items: {
-      element: HTMLElement;
-      layerName: boolean;
-      left: number;
-      right: number;
-      top: number;
-      height: number;
-      x: number;
-    }[] = [];
-    const view = this.container.getBoundingClientRect();
-    const low = view.left + this.insets.left + LABEL_GAP;
-    const high = view.right - this.insets.right - LABEL_GAP;
+    const elements: HTMLElement[] = [];
+    const names: SceneName[] = [];
     for (const child of this.labels.domElement.children) {
       const element = child as HTMLElement;
       if (element.classList.contains('trainloss-viz-anchor')) continue;
@@ -530,52 +515,34 @@ export class Hologram {
       const rect = element.getBoundingClientRect();
       if (!rect.width || !rect.height) continue;
       const shift = this.labelShifts.get(element) ?? { x: 0, y: 0 };
-      const left = rect.left - shift.x;
-      // A name goes out of the view together with what it names.
-      const inView = left + rect.width / 2 > low && left + rect.width / 2 < high;
-      const x = inView
-        ? Math.round(Math.max(low - left, 0) + Math.min(high - left - rect.width, 0))
-        : 0;
-      items.push({
-        element,
-        layerName: element.classList.contains('trainloss-viz-layer'),
-        left: left + x,
-        right: left + x + rect.width,
+      const token = element.classList.contains('trainloss-viz-token');
+      elements.push(element);
+      names.push({
+        left: rect.left - shift.x,
         top: rect.top - shift.y,
+        width: rect.width,
         height: rect.height,
-        x,
+        token: token ? Number(element.dataset['index']) : null,
+        layer: element.classList.contains('trainloss-viz-layer'),
       });
     }
-    items.sort((a, b) => Number(a.layerName) - Number(b.layerName) || a.top - b.top);
-    const placed: { left: number; right: number; top: number; bottom: number }[] = [];
-    for (const { element, layerName, left, right, top: start, height, x } of items) {
-      let top = start;
-      let hidden = false;
-      for (;;) {
-        const below = top;
-        const cover = placed.find(
-          (other) =>
-            other.left < right &&
-            left < other.right &&
-            other.top < below + height &&
-            below < other.bottom,
-        );
-        if (!cover) break;
-        top = cover.bottom + LABEL_GAP;
-        if (layerName && top - start > height) {
-          hidden = true;
-          break;
-        }
-      }
-      const y = hidden ? 0 : Math.round(top - start);
+    const view = this.container.getBoundingClientRect();
+    const { top, right, bottom, left } = this.insets;
+    const places = placeNames(names, {
+      left: view.left + left + LABEL_MARGIN,
+      right: view.right - right - LABEL_MARGIN,
+      top: view.top + top + this.noteBand,
+      bottom: view.bottom - bottom - LABEL_MARGIN,
+    });
+    places.forEach(({ x, y, hidden }, index) => {
+      const element = elements[index]!;
       const last = this.labelShifts.get(element);
       if (x !== (last?.x ?? 0) || y !== (last?.y ?? 0)) {
         element.style.translate = x || y ? `${x}px ${y}px` : '';
         this.labelShifts.set(element, { x, y });
       }
       element.style.visibility = hidden ? 'hidden' : '';
-      if (!hidden) placed.push({ left, right, top, bottom: top + height });
-    }
+    });
   }
 
   /**
