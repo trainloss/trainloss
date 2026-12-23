@@ -16,6 +16,7 @@ import {
 import { Crosshair, Maximize, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { weightFiles } from '@shared/model-files';
 import type { ModelInfo } from '@shared/models';
 import { errorMessage } from '../../lib/bridge';
 import { missingPackagesOf } from '../../state/engine';
@@ -546,7 +547,9 @@ export function ArchitectureCanvas({
             id: 'weights',
             label: 'Weights',
             unavailable: !info?.tensors.length
-              ? 'No weights in this model'
+              ? weightFiles(info?.files ?? [])
+                ? 'Needs safetensors weights'
+                : 'No weights in this model'
               : edited
                 ? 'Reset the architecture to see the weights'
                 : null,
@@ -560,7 +563,7 @@ export function ArchitectureCanvas({
             id: 'pass',
             label: 'Pass',
             unavailable:
-              info?.tensors.length && info.hasTokenizer
+              info && weightFiles(info.files) && info.hasTokenizer
                 ? null
                 : 'Needs the weights and the tokenizer',
           },

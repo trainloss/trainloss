@@ -7,6 +7,7 @@ import {
 } from '@trainloss/viz';
 import { PenLine, Play, Save, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { weightFiles } from '@shared/model-files';
 import type { ModelInfo } from '@shared/models';
 import { errorMessage } from '../../../lib/bridge';
 import { callEngine, missingPackagesOf } from '../../../state/engine';
@@ -115,7 +116,7 @@ export function useTransformerPass({
   const lastText = useRef<string | null>(run.trace ? run.text : null);
   const loadedInfo = useRef<ModelInfo | null>(null);
 
-  const canRun = Boolean(info && info.tensors.length && info.hasTokenizer);
+  const canRun = Boolean(info && weightFiles(info.files) && info.hasTokenizer);
 
   const start = useCallback(
     async (input: string) => {

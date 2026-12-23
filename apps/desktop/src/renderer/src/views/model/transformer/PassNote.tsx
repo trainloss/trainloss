@@ -1,6 +1,7 @@
 import type { ArchitectureSpec } from '@trainloss/models';
 import { visibleText } from '@trainloss/viz';
 import type { ReactNode } from 'react';
+import { weightSize } from '@shared/model-files';
 import { formatBytes } from '../describe';
 import { percent } from '../inference';
 import { InstallButton } from '../InstallButton';
@@ -40,9 +41,7 @@ export function TransformerPassNote({
   const { trace, step, info, config, running, canRun } = pass;
 
   if (!trace || !step) {
-    const weightBytes = info?.files
-      .filter((file) => file.name.endsWith('.safetensors'))
-      .reduce((sum, file) => sum + file.size, 0);
+    const weightBytes = info ? weightSize(info.files) : 0;
     return (
       <div className={styles.note}>
         <p className={styles.eyebrow}>The tokens the model will read</p>

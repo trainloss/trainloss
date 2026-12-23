@@ -1,6 +1,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { weightFiles as weightsIn } from '@shared/model-files';
 import { cacheFolderRepo, type ModelFile, type ModelInfo, type ModelTensor } from '@shared/models';
 import { readLocalHeader } from './safetensors';
 
@@ -162,7 +163,7 @@ export async function findModelFolders(root: string, maxDepth = 5, limit = 200):
   return found;
 }
 
-/** Lists repositories in the Hugging Face cache that include safetensors weights. */
+/** Lists repositories in the Hugging Face cache whose weights are there. */
 export async function listCachedModels(): Promise<{ repo: string; path: string }[]> {
   const cache = huggingFaceCache();
   let entries;
@@ -178,7 +179,8 @@ export async function listCachedModels(): Promise<{ repo: string; path: string }
     const snapshot = await resolveCacheSnapshot(path);
     try {
       const files = await readdir(snapshot);
-      if (files.some((file) => file.endsWith('.safetensors'))) {
+      const weights = weightsIn(files.map((name) => ({ name, size: 0 })));
+      if (weights?.kind === 'safetensors' || (weights && files.includes('config.json'))) {
         models.push({ repo: cacheRepoName(path) ?? entry.name, path });
       }
     } catch {

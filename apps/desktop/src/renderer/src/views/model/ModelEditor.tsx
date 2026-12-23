@@ -15,6 +15,7 @@ import {
 } from '@trainloss/models';
 import type { ElementTarget } from '@trainloss/viz';
 import { useEffect, useMemo, useState } from 'react';
+import { weightSize } from '@shared/model-files';
 import {
   hubSource,
   parseModelSource,
@@ -203,9 +204,7 @@ function Inspector({
   const components = stored?.components ?? counted.components;
   const selectedTensors =
     selected && info && !edited ? tensorsFor(selected, info.tensors, spec) : [];
-  const weightBytes = info?.files
-    .filter((file) => file.name.endsWith('.safetensors'))
-    .reduce((sum, file) => sum + file.size, 0);
+  const weightBytes = info ? weightSize(info.files) : 0;
   const dtypes = info ? [...new Set(info.tensors.map((tensor) => tensor.dtype))] : [];
   const headOff =
     selected?.kind === 'head' && selected.layer !== null && selected.index !== null
@@ -311,9 +310,19 @@ function Inspector({
           {info ? (
             <Rows
               rows={[
-                ['Tensors', count(info.tensors.length)],
-                ['Data types', dtypes.join(', ') || 'None'],
-                ['Weight files', weightBytes ? formatBytes(weightBytes) : 'None'],
+                // A PyTorch file does not say what it holds without being loaded.
+                ...(info.tensors.length || !weightBytes
+                  ? ([
+                      ['Tensors', count(info.tensors.length)],
+                      ['Data types', dtypes.join(', ') || 'None'],
+                    ] as DetailRow[])
+                  : []),
+                [
+                  'Weight files',
+                  weightBytes
+                    ? `${formatBytes(weightBytes)}${info.tensors.length ? '' : ', PyTorch'}`
+                    : 'None',
+                ],
                 ['Tokenizer', info.hasTokenizer ? 'Included' : 'Not included'],
                 ...(info.revision
                   ? ([['Revision', info.revision.slice(0, 12)]] as DetailRow[])
