@@ -23,6 +23,11 @@ export function huggingFaceCache(): string {
   return join(home, 'hub');
 }
 
+/** The cache's folder for a model repository. */
+export function cacheFolder(repo: string): string {
+  return join(huggingFaceCache(), `models--${repo.split('/').join('--')}`);
+}
+
 async function isDirectory(path: string): Promise<boolean> {
   try {
     return (await stat(path)).isDirectory();
@@ -35,7 +40,7 @@ async function isDirectory(path: string): Promise<boolean> {
  * A cache folder such as `models--gpt2` holds one folder per downloaded commit. This
  * picks the commit that `refs/main` points to, or the newest one.
  */
-async function resolveCacheSnapshot(folder: string): Promise<string> {
+export async function resolveCacheSnapshot(folder: string): Promise<string> {
   const snapshots = join(folder, 'snapshots');
   if (!(await isDirectory(snapshots))) return folder;
   try {

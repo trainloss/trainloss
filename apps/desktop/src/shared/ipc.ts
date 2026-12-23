@@ -26,6 +26,16 @@ import type {
   GitResult,
   UncommittedChoice,
 } from './git';
+import type {
+  HubDatasetDetails,
+  HubModelDetails,
+  HubPage,
+  HubPaperDetails,
+  HubQuery,
+  HubResult,
+  RowsRequest,
+  TablePage,
+} from './hub';
 import type { ModelInfo } from './models';
 import type { PaperRef } from './papers';
 import type { RunChunk, RunEntry } from './runs';
@@ -187,6 +197,19 @@ export interface IpcRequests {
   'datasets:open': { args: [kind: 'file' | 'folder']; result: string | null };
   'datasets:recent': { args: []; result: string[] };
   'datasets:scan': { args: []; result: string[] };
+  /** A page of models, datasets or papers on the Hugging Face Hub; `cursor` is a page's `next`. */
+  'hub:search': { args: [query: HubQuery, cursor: string | null]; result: HubResult<HubPage> };
+  'hub:model': { args: [id: string]; result: HubResult<HubModelDetails> };
+  'hub:dataset': { args: [id: string]; result: HubResult<HubDatasetDetails> };
+  'hub:paper': { args: [id: string]; result: HubResult<HubPaperDetails> };
+  /** A repository's README as Markdown, or null when it has none. */
+  'hub:card': {
+    args: [kind: 'model' | 'dataset', id: string, revision: string];
+    result: HubResult<string | null>;
+  };
+  'hub:rows': { args: [request: RowsRequest]; result: HubResult<TablePage> };
+  /** A picture from a dataset's row, which only the main process may fetch. */
+  'hub:picture': { args: [address: string]; result: HubResult<Uint8Array> };
   'runs:scan': { args: []; result: RunEntry[] };
   'runs:read': { args: [path: string, offset: number]; result: RunChunk };
   'engine:interpreter': { args: []; result: { path: string; version: string } | null };
@@ -332,6 +355,13 @@ const REQUESTS: Record<RequestChannel, true> = {
   'datasets:open': true,
   'datasets:recent': true,
   'datasets:scan': true,
+  'hub:search': true,
+  'hub:model': true,
+  'hub:dataset': true,
+  'hub:paper': true,
+  'hub:card': true,
+  'hub:rows': true,
+  'hub:picture': true,
   'runs:scan': true,
   'runs:read': true,
   'engine:interpreter': true,

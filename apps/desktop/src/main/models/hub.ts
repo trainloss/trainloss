@@ -1,34 +1,19 @@
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { net } from 'electron';
 import type { ModelFile, ModelInfo, ModelTensor } from '@shared/models';
+import { weightFiles as weightsIn } from '@shared/model-files';
 import { hubSource } from '@shared/models';
-import { readSecret } from '../secrets';
-import { hubProblem } from './hub-problem';
-import { huggingFaceCache } from './local';
+import { hubClient } from '../hub';
+import { cacheFolder } from './local';
 import { headerLength, parseHeader } from './safetensors';
-
-const HUB = 'https://huggingface.co';
 
 interface HubModel {
   sha: string;
   siblings: { rfilename: string; size?: number }[];
 }
 
-async function hubFetch(path: string, range?: [number, number]): Promise<Response> {
-  const headers: Record<string, string> = {};
-  const token = await readSecret('huggingface.token');
-  if (token) headers['Authorization'] = `Bearer ${token}`;
-  if (range) headers['Range'] = `bytes=${range[0]}-${range[1]}`;
-  const response = await net.fetch(`${HUB}${path}`, { headers });
-  const code = response.headers.get('X-Error-Code');
-  const problem = hubProblem(response.status, code, Boolean(token));
-  if (problem) throw new Error(problem);
-  return response;
-}
-
 async function readRange(url: string, start: number, end: number): Promise<Uint8Array> {
-  const response = await hubFetch(url, [start, end]);
+  const response = await hubClient().open(url, { headers: { Range: `bytes=${start}-${end}` } });
   const bytes = new Uint8Array(await response.arrayBuffer());
   // A server that ignores Range sends the whole file; keep only the requested bytes.
   return bytes.byteLength > end - start + 1 ? bytes.subarray(start, end + 1) : bytes;
@@ -41,19 +26,10 @@ async function remoteHeader(repo: string, sha: string, file: string) {
   return parseHeader(json, length);
 }
 
-/**
- * Reads a repository's configuration and the safetensors headers of its weights with
- * range requests. Only the headers are downloaded, never the weights.
- */
 /** The cache's folder for a commit of a repository, when it holds every one of `files`. */
 async function cachedSnapshot(repo: string, sha: string, files: string[]): Promise<string | null> {
   if (!files.length) return null;
-  const folder = join(
-    huggingFaceCache(),
-    `models--${repo.split('/').join('--')}`,
-    'snapshots',
-    sha,
-  );
+  const folder = join(cacheFolder(repo), 'snapshots', sha);
   const present = await Promise.all(
     files.map(async (file) => {
       try {
@@ -66,10 +42,15 @@ async function cachedSnapshot(repo: string, sha: string, files: string[]): Promi
   return present.every(Boolean) ? folder : null;
 }
 
+/**
+ * Reads a repository's configuration and the safetensors headers of its weights with
+ * range requests. Only the headers are downloaded, never the weights.
+ */
 export async function inspectHub(repo: string, revision: string): Promise<ModelInfo> {
-  const model = (await (
-    await hubFetch(`/api/models/${repo}/revision/${encodeURIComponent(revision)}?blobs=true`)
-  ).json()) as HubModel;
+  const client = hubClient();
+  const model = await client.json<HubModel>(
+    `/api/models/${repo}/revision/${encodeURIComponent(revision)}?blobs=true`,
+  );
   const names = new Set(model.siblings.map((sibling) => sibling.rfilename));
   const files: ModelFile[] = model.siblings.map((sibling) => ({
     name: sibling.rfilename,
@@ -77,17 +58,14 @@ export async function inspectHub(repo: string, revision: string): Promise<ModelI
   }));
 
   const config = names.has('config.json')
-    ? ((await (await hubFetch(`/${repo}/resolve/${model.sha}/config.json`)).json()) as Record<
-        string,
-        unknown
-      >)
+    ? await client.json<Record<string, unknown>>(`/${repo}/resolve/${model.sha}/config.json`)
     : null;
 
   let weightFiles: string[];
   if (names.has('model.safetensors.index.json')) {
-    const index = (await (
-      await hubFetch(`/${repo}/resolve/${model.sha}/model.safetensors.index.json`)
-    ).json()) as { weight_map: Record<string, string> };
+    const index = await client.json<{ weight_map: Record<string, string> }>(
+      `/${repo}/resolve/${model.sha}/model.safetensors.index.json`,
+    );
     weightFiles = [...new Set(Object.values(index.weight_map))];
   } else {
     weightFiles = [...names].filter((name) => !name.includes('/') && name.endsWith('.safetensors'));
@@ -100,7 +78,12 @@ export async function inspectHub(repo: string, revision: string): Promise<ModelI
         header: await remoteHeader(repo, model.sha, file),
       })),
     ),
-    cachedSnapshot(repo, model.sha, weightFiles),
+    cachedSnapshot(
+      repo,
+      model.sha,
+      // PyTorch weights have no header to read here, but the engine runs them.
+      weightFiles.length ? weightFiles : (weightsIn(files)?.files.map((file) => file.name) ?? []),
+    ),
   ]);
   const tensors: ModelTensor[] = headers.flatMap(({ file, header }) =>
     header.tensors.map(({ name, dtype, shape }) => ({ name, dtype, shape, file })),

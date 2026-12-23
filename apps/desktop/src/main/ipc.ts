@@ -1,6 +1,7 @@
 import { app, BrowserWindow, clipboard, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { IpcRequests, Platform, RequestChannel } from '@shared/ipc';
 import { isAllowedEngineMethod } from '@shared/engine';
+import type { HubResult } from '@shared/hub';
 import { SECRET_KEYS } from '@shared/settings';
 import {
   agentState,
@@ -38,6 +39,17 @@ import { chooseDataset, recentDatasets, scanDatasets } from './datasets';
 import { checkEngineParams } from './engine/params';
 import { installPackages } from './engine/install';
 import { inWords } from './file-errors';
+import {
+  hubClient,
+  readCard,
+  readDatasetDetails,
+  readModelDetails,
+  readPaperDetails,
+  readPicture,
+  readRows,
+  searchHub,
+} from './hub';
+import { hubFailure } from './hub/client';
 import { chooseModelFolder, inspectModel, recentModels, scanModels } from './models';
 import { receiveAppReply } from './app-bridge';
 import { customModels, deleteCustomModel } from './custom-models';
@@ -95,6 +107,15 @@ export function handle<C extends RequestChannel>(channel: C, handler: Handler<C>
   });
 }
 
+/** A failure on the Hub is an answer too: the page shows what can be done about it. */
+async function answer<T>(ask: () => Promise<T>): Promise<HubResult<T>> {
+  try {
+    return { ok: true, value: await ask() };
+  } catch (error) {
+    return { ok: false, failure: hubFailure(error) };
+  }
+}
+
 export function registerIpc(): void {
   handle('app:info', () => ({
     version: app.getVersion(),
@@ -147,10 +168,12 @@ export function registerIpc(): void {
   handle('settings:set', (_context, key, value) => setSetting(key, value));
   handle('secrets:status', () => secretStatus());
   // Connection keys go through connections:update; only named secrets are set here.
-  handle('secrets:set', (_context, key, value) => {
+  handle('secrets:set', async (_context, key, value) => {
     if (!(SECRET_KEYS as readonly string[]).includes(key))
       throw new Error(`Unknown secret: ${key}`);
-    return setSecret(key, value);
+    await setSecret(key, value);
+    // Another account sees other repositories.
+    if (key === 'huggingface.token') hubClient().forget();
   });
 
   handle('engine:status', () => engine.status);
@@ -190,6 +213,14 @@ export function registerIpc(): void {
   handle('datasets:open', (_context, kind) => chooseDataset(kind === 'folder' ? 'folder' : 'file'));
   handle('datasets:recent', () => recentDatasets());
   handle('datasets:scan', () => scanDatasets());
+
+  handle('hub:search', (_context, query, cursor) => answer(() => searchHub(query, cursor)));
+  handle('hub:model', (_context, id) => answer(() => readModelDetails(id)));
+  handle('hub:dataset', (_context, id) => answer(() => readDatasetDetails(id)));
+  handle('hub:paper', (_context, id) => answer(() => readPaperDetails(id)));
+  handle('hub:card', (_context, kind, id, revision) => answer(() => readCard(kind, id, revision)));
+  handle('hub:rows', (_context, request) => answer(() => readRows(request)));
+  handle('hub:picture', (_context, address) => answer(() => readPicture(address)));
 
   handle('runs:scan', () => scanRuns());
   handle('runs:read', (_context, path, offset) => readRun(path, offset));
