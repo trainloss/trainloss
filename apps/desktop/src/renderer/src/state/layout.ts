@@ -20,6 +20,8 @@ interface LayoutState {
   agentDocks: number;
   /** Width of the side panel beside an open model. */
   modelPanelWidth: number;
+  /** Width of the results beside the details on the Search page. */
+  searchListWidth: number;
   showSideView(view: SideView): void;
   /** Shows a view, or hides the side bar when that view is already open. */
   toggleSideView(view: SideView): void;
@@ -34,12 +36,14 @@ interface LayoutState {
   /** Registers a view with an Agent tab; call the returned function when it closes. */
   dockAgent(): () => void;
   setModelPanelWidth(width: number): void;
+  setSearchListWidth(width: number): void;
 }
 
 export const SIDE_LIMITS = { min: 180, max: 520 } as const;
 export const PANEL_LIMITS = { min: 120, max: 640 } as const;
 export const AGENT_LIMITS = { min: 280, max: 640 } as const;
 export const MODEL_PANEL_LIMITS = { min: 280, max: 640 } as const;
+export const SEARCH_LIST_LIMITS = { min: 260, max: 720 } as const;
 
 const clamp = (value: number, limits: { min: number; max: number }) =>
   Math.min(limits.max, Math.max(limits.min, Math.round(value)));
@@ -57,6 +61,7 @@ export const useLayout = create<LayoutState>()(
       agentWidth: 380,
       agentDocks: 0,
       modelPanelWidth: 340,
+      searchListWidth: 400,
 
       showSideView: (view) => set({ sideView: view, sideVisible: true }),
       toggleSideView(view) {
@@ -73,6 +78,7 @@ export const useLayout = create<LayoutState>()(
       showAgent: (visible) => set({ agentVisible: visible }),
       setAgentWidth: (width) => set({ agentWidth: clamp(width, AGENT_LIMITS) }),
       setModelPanelWidth: (width) => set({ modelPanelWidth: clamp(width, MODEL_PANEL_LIMITS) }),
+      setSearchListWidth: (width) => set({ searchListWidth: clamp(width, SEARCH_LIST_LIMITS) }),
       dockAgent() {
         set((state) => ({ agentDocks: state.agentDocks + 1 }));
         let docked = true;

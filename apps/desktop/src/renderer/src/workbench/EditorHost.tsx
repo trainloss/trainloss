@@ -40,6 +40,10 @@ const CommitEditor = lazy(() =>
   import('../views/git/CommitEditor').then((module) => ({ default: module.CommitEditor })),
 );
 
+const SearchView = lazy(() =>
+  import('../views/search/SearchView').then((module) => ({ default: module.SearchView })),
+);
+
 function isPdfPath(path: string): boolean {
   return path.toLowerCase().endsWith('.pdf');
 }
@@ -119,6 +123,12 @@ function Editor({ tab }: { tab: EditorTab }) {
         </Suspense>
       );
     }
+    case 'search':
+      return (
+        <Suspense fallback={null}>
+          <SearchView />
+        </Suspense>
+      );
     default:
       return <EmptyState message={`${tab.title} cannot be displayed`} />;
   }

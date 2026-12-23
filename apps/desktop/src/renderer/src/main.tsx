@@ -4,6 +4,7 @@ import { App } from './App';
 import { registerBuiltinCommands } from './commands/builtin';
 import { reportUnsaved } from './editor/actions';
 import { initDocuments } from './editor/documents';
+import { initDownloads } from './state/downloads';
 import { initEngine } from './state/engine';
 import { initConnections } from './state/connections';
 import { initGit } from './state/git';
@@ -26,6 +27,7 @@ void initEngine();
 void initWorkspace().then(initTree);
 initGit();
 initConnections();
+initDownloads();
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing #root element');

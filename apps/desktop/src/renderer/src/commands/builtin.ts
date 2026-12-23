@@ -8,6 +8,7 @@ import { useLayout } from '../state/layout';
 import { notifyError } from '../state/notifications';
 import { useOutput } from '../state/output';
 import { useWorkspace } from '../state/workspace';
+import { openSearch } from '../views/search/store';
 import { openSettings } from '../views/settings/section';
 import { usePalette } from './palette';
 import { registerCommands } from './registry';
@@ -31,6 +32,12 @@ export function registerBuiltinCommands(): () => void {
       keybinding: 'Mod+Shift+P',
       hidden: true,
       run: () => usePalette.getState().show(),
+    },
+    {
+      id: 'search.open',
+      title: 'Search models, datasets and papers',
+      keybinding: 'Mod+K',
+      run: () => openSearch(),
     },
     {
       id: 'workbench.openSettings',

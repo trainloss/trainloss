@@ -4,6 +4,7 @@ import { useGit } from '../state/git';
 import { useLayout } from '../state/layout';
 import { useEngine } from '../state/engine';
 import { ENCODING_NAMES, useStatus } from '../state/status';
+import { DownloadsItem } from './DownloadsItem';
 import styles from './StatusBar.module.css';
 import { tip } from '../ui/Tooltip';
 
@@ -106,6 +107,7 @@ export function StatusBar() {
       <div className={styles.group}>
         <EngineItem />
         <GitItem />
+        <DownloadsItem className={styles.item} />
       </div>
       <div className={styles.group}>
         <CursorPosition />

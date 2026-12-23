@@ -17,7 +17,9 @@ export type EditorInput =
   | { kind: 'diff'; root: string; path: string; staged: boolean; from?: string }
   | { kind: 'commit'; root: string; sha: string }
   /** A paper, by the key `paperKey` gives it, read in the PDF viewer. */
-  | { kind: 'paper'; key: string; title: string };
+  | { kind: 'paper'; key: string; title: string }
+  /** Models, datasets and papers on this computer and the Hugging Face Hub. */
+  | { kind: 'search' };
 
 export interface EditorTab {
   id: string;
@@ -38,6 +40,8 @@ export function editorId(input: EditorInput): string {
       return `commit:${input.root}:${input.sha}`;
     case 'paper':
       return `paper:${input.key}`;
+    case 'search':
+      return 'search';
     default:
       return `${input.kind}:${input.source}`;
   }
@@ -67,6 +71,8 @@ export function editorTitle(input: EditorInput): string {
       return `Commit ${input.sha.slice(0, 7)}`;
     case 'paper':
       return input.title;
+    case 'search':
+      return 'Search';
   }
 }
 

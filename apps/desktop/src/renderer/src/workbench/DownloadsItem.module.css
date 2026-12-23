@@ -1,0 +1,106 @@
+.root {
+  position: relative;
+  min-width: 0;
+}
+
+.label {
+  max-width: 260px;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.label[data-failed] {
+  color: var(--bad);
+}
+
+.panel {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 0;
+  z-index: 80;
+  width: min(400px, calc(100vw - 24px));
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-menu);
+  color: var(--ink);
+  outline: none;
+}
+
+.panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 36px;
+  padding: 0 8px 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.panel h2 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+}
+
+.panel header button {
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--focus);
+  font-size: var(--text-sm);
+}
+
+.panel header button:hover {
+  background: var(--hover);
+}
+
+.panel ul {
+  max-height: min(380px, 60vh);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.entry {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 8px 10px 14px;
+}
+
+.entry + .entry {
+  border-top: 1px solid var(--line);
+}
+
+.name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.name strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-md);
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.name span {
+  margin: 0 6px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.name button:not([aria-label]) {
+  height: 24px;
+  padding: 0 10px;
+  font-size: var(--text-sm);
+}

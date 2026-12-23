@@ -8,6 +8,7 @@ import {
   type SettingsSection,
 } from '@shared/settings';
 import { invoke } from '../../lib/bridge';
+import { hubAccessChanged } from '../../state/hub-access';
 import { notifyError } from '../../state/notifications';
 import { useSettings } from '../../state/settings';
 import { Button } from '../../ui/Button';
@@ -208,7 +209,10 @@ function HuggingFace({ section }: { section: SettingsSection }) {
       secretKey="huggingface.token"
       label="Hugging Face token"
       stored={status['huggingface.token']}
-      onChanged={refresh}
+      onChanged={() => {
+        refresh();
+        hubAccessChanged();
+      }}
     />
   );
 }

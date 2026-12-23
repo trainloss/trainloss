@@ -91,14 +91,26 @@ function placeFormulas(body: HTMLElement, formulas: Formula[]): void {
 }
 
 /**
+ * The address on the Hugging Face Hub of a picture a card names, or null for a picture
+ * from anywhere else.
+ */
+export type HubPictures = (source: string) => string | null;
+
+/**
  * Leaves pictures in files for `RichHtml` to load. The page could not load them, and showed
  * a broken picture. Nothing is fetched from the web because a notebook names it, so a
- * picture there becomes a link.
+ * picture there becomes a link. A card's own pictures come from the Hub, as the card does.
  */
-function placePictures(body: HTMLElement): void {
+function placePictures(body: HTMLElement, onHub?: HubPictures): void {
   for (const image of body.querySelectorAll('img')) {
     const source = image.getAttribute('src') ?? '';
     if (!source || /^(data|blob):/i.test(source)) continue;
+    const address = onHub?.(source);
+    if (address) {
+      image.setAttribute('data-hub-src', address);
+      image.removeAttribute('src');
+      continue;
+    }
     if (!/^(https?:)?\/\//i.test(source)) {
       image.setAttribute('data-src', source);
       image.removeAttribute('src');
@@ -117,10 +129,10 @@ function placePictures(body: HTMLElement): void {
 }
 
 /** HTML that is safe to show in the page, for `RichHtml`. */
-export function sanitizeHtml(html: string, formulas: Formula[] = []): string {
+export function sanitizeHtml(html: string, formulas: Formula[] = [], onHub?: HubPictures): string {
   // With RETURN_DOM, DOMPurify answers with the body of a page of its own.
   const body = DOMPurify.sanitize(html, { ...PURIFY, RETURN_DOM: true }) as HTMLElement;
-  placePictures(body);
+  placePictures(body, onHub);
   if (formulas.length) placeFormulas(body, formulas);
   return body.innerHTML;
 }
@@ -137,6 +149,12 @@ export function renderLatex(source: string): string {
   const page = document.implementation.createHTMLDocument();
   page.body.textContent = text;
   return sanitizeHtml(page.body.innerHTML, formulas);
+}
+
+/** A model's or dataset's card as sanitized HTML. */
+export function renderCard(source: string, onHub: HubPictures): string {
+  const { text, formulas } = takeFormulas(source, mark);
+  return sanitizeHtml(marked.parse(text, { async: false, gfm: true }), formulas, onHub);
 }
 
 /** Markdown cell source as sanitized HTML, with `attachment:` images resolved. */

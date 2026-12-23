@@ -2,7 +2,12 @@ import { formatBinding } from '../commands/keybindings';
 import { getCommand } from '../commands/registry';
 import styles from './Shortcuts.module.css';
 
-const SHORTCUTS = ['workbench.showCommands', 'workbench.openSettings', 'workbench.toggleAgent'];
+const SHORTCUTS = [
+  'workbench.showCommands',
+  'search.open',
+  'workbench.openSettings',
+  'workbench.toggleAgent',
+];
 
 /** Shown in the editor area when no editor is open. */
 export function Shortcuts() {

@@ -1,3 +1,4 @@
+import { totalmem } from 'node:os';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron';
 import type { IpcRequests, Platform, RequestChannel } from '@shared/ipc';
 import { isAllowedEngineMethod } from '@shared/engine';
@@ -128,6 +129,7 @@ export function registerIpc(): void {
   handle('app:info', () => ({
     version: app.getVersion(),
     platform: process.platform as Platform,
+    memory: totalmem(),
     versions: {
       electron: process.versions.electron,
       chrome: process.versions.chrome,

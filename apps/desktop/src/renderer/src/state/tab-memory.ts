@@ -75,14 +75,18 @@ const SETTLE_MS = 300;
 /**
  * Brings an element of the view back to where it was scrolled. What it holds can load or be
  * measured after the tab is shown, so the place is held until the height settles or the
- * user moves.
+ * user moves. `name` tells apart the places of a view that has several.
  */
-export function useTabScroll(target: RefObject<HTMLElement | null>, shown = true): void {
+export function useTabScroll(
+  target: RefObject<HTMLElement | null>,
+  shown = true,
+  name = 'scroll',
+): void {
   const tab = useContext(TabContext);
   useLayoutEffect(() => {
     const element = target.current;
     if (!shown || !element) return;
-    const place = recall<{ top: number; left: number }>(tab, 'scroll')?.value;
+    const place = recall<{ top: number; left: number }>(tab, name)?.value;
     let frame = 0;
     const release = () => {
       cancelAnimationFrame(frame);
@@ -107,7 +111,7 @@ export function useTabScroll(target: RefObject<HTMLElement | null>, shown = true
     }
     const onScroll = () => {
       if (frame) return;
-      remember(tab, 'scroll', { top: element.scrollTop, left: element.scrollLeft });
+      remember(tab, name, { top: element.scrollTop, left: element.scrollLeft });
     };
     const moves = ['wheel', 'pointerdown', 'keydown'] as const;
     element.addEventListener('scroll', onScroll, { passive: true });
@@ -117,5 +121,5 @@ export function useTabScroll(target: RefObject<HTMLElement | null>, shown = true
       element.removeEventListener('scroll', onScroll);
       for (const move of moves) element.removeEventListener(move, release);
     };
-  }, [tab, target, shown]);
+  }, [tab, target, shown, name]);
 }

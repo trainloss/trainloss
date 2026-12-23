@@ -80,6 +80,8 @@ export interface ProjectCreated {
 export interface AppInfo {
   version: string;
   platform: Platform;
+  /** The computer's memory in bytes. */
+  memory: number;
   versions: { electron: string; chrome: string; node: string };
 }
 

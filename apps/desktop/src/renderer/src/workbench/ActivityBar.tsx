@@ -7,12 +7,16 @@ import {
   MessageSquare,
   PanelLeftClose,
   PanelLeftOpen,
+  Search,
   Settings,
 } from 'lucide-react';
+import { Fragment } from 'react';
 import { formatBinding } from '../commands/keybindings';
+import { useEditors } from '../state/editors';
 import { useGit } from '../state/git';
 import { useLayout, type SideView } from '../state/layout';
 import { IconButton } from '../ui/IconButton';
+import { openSearch } from '../views/search/store';
 import { openSettings } from '../views/settings/section';
 import styles from './ActivityBar.module.css';
 
@@ -23,6 +27,23 @@ const VIEWS: { id: SideView; label: string; icon: typeof Files; keys?: string }[
   { id: 'datasets', label: 'Datasets', icon: Database },
   { id: 'runs', label: 'Runs', icon: Activity },
 ];
+
+/** Opens the Search page, which is an editor and not a side view. */
+function SearchButton() {
+  const active = useEditors((state) => state.activeId === 'search');
+  return (
+    <IconButton
+      label="Search models, datasets and papers"
+      keys={formatBinding('Mod+K')}
+      tooltipSide="right"
+      size="lg"
+      active={active}
+      onClick={() => openSearch()}
+    >
+      <Search size={20} strokeWidth={1.6} />
+    </IconButton>
+  );
+}
 
 export function ActivityBar() {
   const sideView = useLayout((state) => state.sideView);
@@ -63,24 +84,26 @@ export function ActivityBar() {
           const active = sideVisible && sideView === id;
           const badge = id === 'git' && changes ? changes : 0;
           return (
-            <IconButton
-              key={id}
-              label={badge ? `${label}, ${badge} changed` : label}
-              keys={keys ? formatBinding(keys) : null}
-              tooltipSide="right"
-              size="lg"
-              active={active}
-              aria-pressed={active}
-              className={styles.item}
-              onClick={() => toggleSideView(id)}
-            >
-              <Icon size={20} strokeWidth={1.6} />
-              {badge ? (
-                <span className={styles.badge} aria-hidden>
-                  {badge > 99 ? '99+' : badge}
-                </span>
-              ) : null}
-            </IconButton>
+            <Fragment key={id}>
+              <IconButton
+                label={badge ? `${label}, ${badge} changed` : label}
+                keys={keys ? formatBinding(keys) : null}
+                tooltipSide="right"
+                size="lg"
+                active={active}
+                aria-pressed={active}
+                className={styles.item}
+                onClick={() => toggleSideView(id)}
+              >
+                <Icon size={20} strokeWidth={1.6} />
+                {badge ? (
+                  <span className={styles.badge} aria-hidden>
+                    {badge > 99 ? '99+' : badge}
+                  </span>
+                ) : null}
+              </IconButton>
+              {id === 'explorer' ? <SearchButton /> : null}
+            </Fragment>
           );
         })}
       </div>
