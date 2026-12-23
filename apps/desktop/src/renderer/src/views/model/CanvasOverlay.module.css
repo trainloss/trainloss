@@ -38,6 +38,13 @@
   opacity: 0.4;
 }
 
+/* In a narrow view the tabs close up, to stay clear of the buttons in the other corner. */
+@container (max-width: 350px) {
+  .mode {
+    padding: 0 5px;
+  }
+}
+
 .layout {
   --ink: #eef7fd;
   --ink-2: rgba(222, 240, 250, 0.84);

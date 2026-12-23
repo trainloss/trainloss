@@ -1,4 +1,5 @@
 .canvas {
+  container-type: inline-size;
   position: relative;
   min-width: 0;
   height: 100%;
