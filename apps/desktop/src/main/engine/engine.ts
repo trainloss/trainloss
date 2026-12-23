@@ -52,6 +52,17 @@ class Engine {
     }
   }
 
+  /**
+   * Gives a running engine the Hugging Face token that Settings holds now. One that is not
+   * running reads it when it starts.
+   */
+  async updateToken(): Promise<void> {
+    const client = this.starting ? await this.starting.catch(() => null) : this.client;
+    const token = (await readSecret('huggingface.token')) ?? process.env['HF_TOKEN'] ?? null;
+    // The token is saved whatever happens to an engine that is just stopping.
+    await client?.call('system.token', { token }).catch(() => undefined);
+  }
+
   private ensureRunning(): Promise<RpcClient> {
     if (this.client) return Promise.resolve(this.client);
     this.starting ??= this.start().finally(() => {

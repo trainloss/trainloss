@@ -88,3 +88,12 @@ def info() -> dict[str, Any]:
 @method("system.ping")
 def ping() -> str:
     return "pong"
+
+
+@method("system.token")
+def set_token(token: str | None) -> None:
+    """Uses another Hugging Face token from now on, so a new one needs no restart."""
+    if token:
+        os.environ["HF_TOKEN"] = token
+    else:
+        os.environ.pop("HF_TOKEN", None)

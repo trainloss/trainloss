@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from trainloss_engine import hub
+from trainloss_engine import hub, system
 
 
 class Recorder(ThreadingHTTPServer):
@@ -87,6 +87,18 @@ def test_token_stays_for_a_renamed_repository(
     monkeypatch.setenv("HF_TOKEN", "secret")
     hub.open_file("gpt2", "main", "config.json").close()
     assert [request["token"] for request in main.seen] == ["Bearer secret", "Bearer secret"]
+
+
+def test_a_new_token_needs_no_restart(
+    servers: tuple[Recorder, Recorder], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    main, _ = servers
+    monkeypatch.setenv("HF_ENDPOINT", main.address)
+    monkeypatch.setenv("HF_TOKEN", "old")
+    for token in ("new", None):
+        system.set_token(token)
+        hub.open_file("owner/name", "main", "config.json").close()
+    assert [request["token"] for request in main.seen] == ["Bearer new", None]
 
 
 def test_the_hub_is_the_endpoint_unless_another_is_named(monkeypatch: pytest.MonkeyPatch) -> None:

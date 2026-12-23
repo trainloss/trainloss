@@ -172,8 +172,10 @@ export function registerIpc(): void {
     if (!(SECRET_KEYS as readonly string[]).includes(key))
       throw new Error(`Unknown secret: ${key}`);
     await setSecret(key, value);
+    if (key !== 'huggingface.token') return;
     // Another account sees other repositories.
-    if (key === 'huggingface.token') hubClient().forget();
+    hubClient().forget();
+    await engine.updateToken();
   });
 
   handle('engine:status', () => engine.status);
