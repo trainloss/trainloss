@@ -8,3 +8,8 @@ import { runFileFormat } from './runs';
 export function isScannedDataFile(name: string): boolean {
   return /\.(jsonl|jsonl\.gz|json\.gz|parquet)$/i.test(name) && !runFileFormat(name);
 }
+
+/** Files the engine reads as data. */
+export function isDataFile(name: string): boolean {
+  return /\.(jsonl|jsonl\.gz|json|json\.gz|parquet|txt)$/i.test(name) && !runFileFormat(name);
+}

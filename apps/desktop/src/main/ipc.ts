@@ -35,7 +35,7 @@ import {
 import { showContextMenu } from './context-menu';
 import { engine } from './engine/engine';
 import * as git from './git';
-import { chooseDataset, recentDatasets, scanDatasets } from './datasets';
+import { chooseDataset, datasetLibrary, recentDatasets, scanDatasets } from './datasets';
 import { checkEngineParams } from './engine/params';
 import { installPackages } from './engine/install';
 import { inWords } from './file-errors';
@@ -50,7 +50,15 @@ import {
   searchHub,
 } from './hub';
 import { hubFailure } from './hub/client';
+import {
+  downloadDataset,
+  downloadModel,
+  downloads,
+  removeDownload,
+  subsetFiles,
+} from './hub/service';
 import { chooseModelFolder, inspectModel, recentModels, scanModels } from './models';
+import { modelLibrary } from './models/library';
 import { receiveAppReply } from './app-bridge';
 import { customModels, deleteCustomModel } from './custom-models';
 import { papers } from './papers';
@@ -61,6 +69,7 @@ import { secretStatus, setSecret } from './secrets';
 import { createTargets, readTargets } from './targets';
 import { getCachedPass, putCachedPass } from './pass-cache';
 import { createProject } from './projects';
+import { reveal } from './reveal';
 import { createFromTemplate, listTemplates } from './templates';
 import { readRun, scanRuns } from './runs';
 import { createTerminal, killTerminal, resizeTerminal, writeTerminal } from './terminal';
@@ -77,7 +86,6 @@ import {
   readTextFile,
   recentWorkspaces,
   renameEntry,
-  revealEntry,
   trashEntry,
   writeFiles,
   writeTextFile,
@@ -145,7 +153,7 @@ export function registerIpc(): void {
   handle('fs:trash', (_context, path) => inWords(path, () => trashEntry(path)));
   handle('files:unsaved', (_context, names) => setUnsaved(names));
 
-  handle('shell:reveal', (_context, path) => revealEntry(path));
+  handle('shell:reveal', (_context, path) => reveal(path));
   handle('clipboard:write', (_context, text) => clipboard.writeText(text));
 
   handle('menu:context', ({ window }, items) => (window ? showContextMenu(window, items) : null));
@@ -211,10 +219,12 @@ export function registerIpc(): void {
   handle('models:open', () => chooseModelFolder());
   handle('models:recent', () => recentModels());
   handle('models:scan', () => scanModels());
+  handle('models:library', () => modelLibrary());
 
   handle('datasets:open', (_context, kind) => chooseDataset(kind === 'folder' ? 'folder' : 'file'));
   handle('datasets:recent', () => recentDatasets());
   handle('datasets:scan', () => scanDatasets());
+  handle('datasets:library', () => datasetLibrary());
 
   handle('hub:search', (_context, query, cursor) => answer(() => searchHub(query, cursor)));
   handle('hub:model', (_context, id) => answer(() => readModelDetails(id)));
@@ -223,6 +233,13 @@ export function registerIpc(): void {
   handle('hub:card', (_context, kind, id, revision) => answer(() => readCard(kind, id, revision)));
   handle('hub:rows', (_context, request) => answer(() => readRows(request)));
   handle('hub:picture', (_context, address) => answer(() => readPicture(address)));
+  handle('hub:files', (_context, dataset, subset) => answer(() => subsetFiles(dataset, subset)));
+  handle('hub:downloads', () => downloads().list());
+  handle('hub:downloadModel', (_context, id) => downloadModel(id));
+  handle('hub:downloadDataset', (_context, request) => downloadDataset(request));
+  handle('hub:retry', (_context, id) => downloads().retry(id));
+  handle('hub:cancel', (_context, id) => downloads().cancel(id));
+  handle('hub:remove', (_context, kind, id) => removeDownload(kind, id));
 
   handle('runs:scan', () => scanRuns());
   handle('runs:read', (_context, path, offset) => readRun(path, offset));

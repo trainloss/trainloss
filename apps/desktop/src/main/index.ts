@@ -4,6 +4,7 @@ import { initAgent, stopAgent } from './agent';
 import { engine } from './engine/engine';
 import { stopAppToolServer } from './agent/app-server';
 import { initGit } from './git';
+import { downloads } from './hub/service';
 import { registerIpc } from './ipc';
 import { loadLoginPath } from './login-path';
 import { menuTemplate } from './menu';
@@ -49,6 +50,7 @@ if (!app.requestSingleInstanceLock()) {
     initGit();
     initAgent();
     await restoreLastWorkspace();
+    void downloads().restore();
     createMainWindow();
 
     app.on('activate', () => {

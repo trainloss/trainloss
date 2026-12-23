@@ -27,13 +27,18 @@ import type {
   UncommittedChoice,
 } from './git';
 import type {
+  DatasetDownloadRequest,
+  Download,
   HubDatasetDetails,
   HubModelDetails,
   HubPage,
   HubPaperDetails,
   HubQuery,
   HubResult,
+  LocalDataset,
+  LocalModel,
   RowsRequest,
+  SubsetFiles,
   TablePage,
 } from './hub';
 import type { ModelInfo } from './models';
@@ -194,9 +199,13 @@ export interface IpcRequests {
     args: [];
     result: { workspace: string[]; cache: { repo: string; path: string }[] };
   };
+  /** Every model on this computer, with what its files say about it. */
+  'models:library': { args: []; result: LocalModel[] };
   'datasets:open': { args: [kind: 'file' | 'folder']; result: string | null };
   'datasets:recent': { args: []; result: string[] };
   'datasets:scan': { args: []; result: string[] };
+  /** Every dataset on this computer, with its size. */
+  'datasets:library': { args: []; result: LocalDataset[] };
   /** A page of models, datasets or papers on the Hugging Face Hub; `cursor` is a page's `next`. */
   'hub:search': { args: [query: HubQuery, cursor: string | null]; result: HubResult<HubPage> };
   'hub:model': { args: [id: string]; result: HubResult<HubModelDetails> };
@@ -210,6 +219,20 @@ export interface IpcRequests {
   'hub:rows': { args: [request: RowsRequest]; result: HubResult<TablePage> };
   /** A picture from a dataset's row, which only the main process may fetch. */
   'hub:picture': { args: [address: string]; result: HubResult<Uint8Array> };
+  /** The files a download of a dataset's subset can take. */
+  'hub:files': { args: [dataset: string, subset: string]; result: HubResult<SubsetFiles> };
+  'hub:downloads': { args: []; result: Download[] };
+  'hub:downloadModel': { args: [id: string]; result: Download };
+  /** Starts downloading part of a dataset; null when the user chose no folder for it. */
+  'hub:downloadDataset': { args: [request: DatasetDownloadRequest]; result: Download | null };
+  'hub:retry': { args: [id: string]; result: void };
+  /** Stops a download and removes what arrived, or takes a finished one off the list. */
+  'hub:cancel': { args: [id: string]; result: void };
+  /**
+   * Moves a downloaded model, named by its repository, or a downloaded dataset, named by its
+   * folder, to the system's trash.
+   */
+  'hub:remove': { args: [kind: 'model' | 'dataset', id: string]; result: void };
   'runs:scan': { args: []; result: RunEntry[] };
   'runs:read': { args: [path: string, offset: number]; result: RunChunk };
   'engine:interpreter': { args: []; result: { path: string; version: string } | null };
@@ -305,6 +328,8 @@ export interface IpcEvents {
   /** The repository changed: a command ran here or git ran elsewhere. */
   'git:changed': { payload: null };
   'models:customChanged': { payload: CustomModel[] };
+  /** The list of downloads changed, or one moved on. */
+  'hub:downloads': { payload: Download[] };
   /** Something for the window to do; it answers on `app:reply`. */
   'app:command': { payload: AppRequest };
 }
@@ -352,9 +377,11 @@ const REQUESTS: Record<RequestChannel, true> = {
   'models:open': true,
   'models:recent': true,
   'models:scan': true,
+  'models:library': true,
   'datasets:open': true,
   'datasets:recent': true,
   'datasets:scan': true,
+  'datasets:library': true,
   'hub:search': true,
   'hub:model': true,
   'hub:dataset': true,
@@ -362,6 +389,13 @@ const REQUESTS: Record<RequestChannel, true> = {
   'hub:card': true,
   'hub:rows': true,
   'hub:picture': true,
+  'hub:files': true,
+  'hub:downloads': true,
+  'hub:downloadModel': true,
+  'hub:downloadDataset': true,
+  'hub:retry': true,
+  'hub:cancel': true,
+  'hub:remove': true,
   'runs:scan': true,
   'runs:read': true,
   'engine:interpreter': true,
@@ -439,6 +473,7 @@ const EVENTS: Record<EventChannel, true> = {
   'connections:changed': true,
   'connections:signIn': true,
   'git:changed': true,
+  'hub:downloads': true,
 };
 
 export const REQUEST_CHANNELS = Object.keys(REQUESTS) as RequestChannel[];

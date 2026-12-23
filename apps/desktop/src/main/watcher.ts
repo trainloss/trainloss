@@ -1,10 +1,13 @@
 import { watch, type FSWatcher } from 'node:fs';
 import { dirname, join, sep } from 'node:path';
+import { isUnfinishedFile } from '@shared/hub';
 
 const IGNORED_SEGMENTS = new Set(['.git', 'node_modules', '__pycache__', '.venv', '.mypy_cache']);
 const DEBOUNCE_MS = 150;
 
 function isIgnored(relativePath: string): boolean {
+  // A file that is still arriving changes many times a second, and nothing reads it yet.
+  if (isUnfinishedFile(relativePath)) return true;
   return relativePath.split(/[\\/]/).some((segment) => IGNORED_SEGMENTS.has(segment));
 }
 

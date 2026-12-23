@@ -1,11 +1,21 @@
 import { realpath } from 'node:fs/promises';
+import { basename } from 'node:path';
 import { BrowserWindow, dialog } from 'electron';
+import { weightFiles } from '@shared/model-files';
 import { parseModelSource, type ModelInfo } from '@shared/models';
+import { HubError } from '../hub/client';
 import { JsonStore } from '../json-store';
 import { isInside } from '../paths';
 import { currentWorkspace } from '../workspace';
 import { inspectHub } from './hub';
-import { findModelFolders, huggingFaceCache, inspectLocal, listCachedModels } from './local';
+import {
+  cacheFolder,
+  findModelFolders,
+  huggingFaceCache,
+  inspectLocal,
+  listCachedModels,
+  resolveCacheSnapshot,
+} from './local';
 
 const MAX_RECENT = 20;
 const store = new JsonStore<{ recent: string[] }>('models', { recent: [] });
@@ -34,9 +44,35 @@ async function remember(path: string): Promise<void> {
   }));
 }
 
+/**
+ * A Hub model read from its downloaded copy, or null when its weights are not here. It
+ * keeps its name on the Hub, so it stays the same model in the same tab once downloaded.
+ */
+async function inspectDownloaded(source: string, repo: string): Promise<ModelInfo | null> {
+  try {
+    const folder = await resolveCacheSnapshot(cacheFolder(repo));
+    const info = await inspectLocal(folder);
+    if (!weightFiles(info.files)) return null;
+    return { ...info, source, name: repo, path: null, cached: folder, revision: basename(folder) };
+  } catch {
+    return null;
+  }
+}
+
 export async function inspectModel(source: string): Promise<ModelInfo> {
   const parsed = parseModelSource(source);
-  if (parsed.kind === 'hub') return inspectHub(parsed.repo, parsed.revision);
+  if (parsed.kind === 'hub') {
+    const downloaded =
+      parsed.revision === 'main' ? await inspectDownloaded(source, parsed.repo) : null;
+    // The Hub is asked when something is missing here, such as a tokenizer.
+    if (downloaded?.config && downloaded.hasTokenizer) return downloaded;
+    try {
+      return await inspectHub(parsed.repo, parsed.revision);
+    } catch (error) {
+      if (downloaded && error instanceof HubError && error.unreachable) return downloaded;
+      throw error;
+    }
+  }
   await assertModelPath(parsed.path);
   return inspectLocal(parsed.path);
 }
