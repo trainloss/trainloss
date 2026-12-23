@@ -19,11 +19,19 @@ export default function PrivacyPage() {
         <p>The App connects to other services only for features that you use:</p>
         <ul>
           <li>
-            <strong>Hugging Face Hub.</strong> When you open a model by its repository name, the App
-            downloads the model&apos;s configuration and file headers from huggingface.co. When you
-            tokenize text or run inference with that model, the Python engine downloads the model
-            files. If you add a Hugging Face token in Settings, the App sends it with these
-            requests.
+            <strong>Hugging Face Hub.</strong> When you search for models, datasets or papers, the
+            App sends the words and filters to huggingface.co. When you look at a result, it
+            downloads that repository&apos;s description, file list and card, and for a dataset the
+            rows you view or search. When you open a model by its repository name, the App downloads
+            its configuration and the parts of its files that the views need. It downloads whole
+            models and datasets when you choose Download, when you approve a download by the agent,
+            and when you first run text through a model. If you add a Hugging Face token in
+            Settings, the App sends it with these requests, and to no other server.
+          </li>
+          <li>
+            <strong>Papers.</strong> When you open a paper for the first time, or the agent reads
+            it, the App downloads its PDF from arXiv, the publisher&apos;s open archive or the
+            authors&apos; page.
           </li>
           <li>
             <strong>Agent providers.</strong> When you send a message to the agent, the App sends

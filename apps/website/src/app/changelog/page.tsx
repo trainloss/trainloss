@@ -23,6 +23,7 @@ const RELEASES: Release[] = [
       'TrainLoss is the workbench for machine learning workloads: training code, notebooks, training runs and views of the models they produce, in one app.',
     tags: [
       'Model views',
+      'Search',
       'Notebooks',
       'Runs',
       'Templates',
@@ -33,6 +34,7 @@ const RELEASES: Release[] = [
     changes: [
       'Model views: the structure in 3D from config.json and safetensors headers, or from tensor names and shapes for other architectures; a pass that sends an input through the model step by step, drawn over the 3D view with the step it is at lit, and the calculation inside each step; weights as 3D norms, filters drawn on their maps, histograms and matrices; and the tokenizer stage by stage.',
       'Edit and export: change a model’s settings in the model panel and watch it rebuild in 3D, add, remove or skip layers and switch off units or heads, then write PyTorch or Hugging Face Transformers code and a notebook with the same changes.',
+      'Search: models, datasets and papers on the Hugging Face Hub and on your computer, with filters for size, task and license. Each model says which views it has in TrainLoss, a dataset’s rows can be read and searched before it is downloaded into the project, and downloads continue where they were cut short.',
       'Papers: the paper that introduced each landmark model and the earlier work it built on.',
       'Models in your own code: a PyTorch model defined in a notebook or Python file opens in the model views under its own layer names.',
       'Landmark models from the 1958 Mark I Perceptron to OLMo 2 1B, and any model folder or Hugging Face Hub repository with a transformer config.json or safetensors weights.',

@@ -43,6 +43,10 @@ const COMPATIBILITY: { title: string; text: string }[] = [
     text: 'Hugging Face Hub repositories and local folders with a transformer config.json or safetensors weights. Transformer language models open in every model view; other architectures open in the Architecture view. PyTorch models defined in notebooks and Python files open in the model views too.',
   },
   {
+    title: 'Datasets',
+    text: 'JSON Lines, JSON, Parquet and text files, and datasets on the Hugging Face Hub, which download as Parquet.',
+  },
+  {
     title: 'Training logs',
     text: 'metrics.jsonl files, PyTorch Lightning CSV logs and Hugging Face Trainer output folders.',
   },
@@ -285,6 +289,29 @@ export default function Home() {
               Export writes the model as PyTorch or Hugging Face Transformers code with the same
               changes, and Create notebook saves a notebook with the weights and input the app ran
               with.
+            </p>
+          </Feature>
+
+          <Feature
+            id="search"
+            label="Search"
+            title="Models, datasets and papers in one search"
+            media={
+              <Window
+                src="/shots/search.webp"
+                alt="The Search page with datasets found for tiny stories, and the rows of roneneldan/TinyStories beside them"
+              />
+            }
+          >
+            <p>
+              Search looks through the Hugging Face Hub and the models, datasets and papers on your
+              computer. Each model says which views it has in TrainLoss, so you know what will work
+              before you download it.
+            </p>
+            <p>
+              Read and search a dataset&apos;s rows, then download the splits you need into the
+              project, where the training templates read them. A paper opens in the PDF viewer, or
+              goes to the agent with your question.
             </p>
           </Feature>
 
