@@ -33,6 +33,7 @@ function store(answer: (url: string) => Response | Promise<Response>, where = fo
       return answer(url);
     },
     async (model, id) => (model === 'small' && id === OWN.id ? OWN : null),
+    async (id) => ({ ...OWN, id, title: `Paper ${id}`, identifier: `arXiv:${id}` }),
   );
   return { papers, asked };
 }
@@ -47,6 +48,16 @@ describe('the paper store', () => {
     expect(await papers.read(ref)).toEqual(PDF);
     expect(asked).toEqual(['https://arxiv.org/pdf/1706.03762']);
     expect(await papers.cached(ref)).toBe(true);
+  });
+
+  it('reads any paper on arXiv by its number, from a folder of its own', async () => {
+    const where = await mkdtemp(join(folder, 'arxiv-'));
+    const { papers, asked } = store(() => new Response(PDF), where);
+    const ref = { kind: 'arxiv', id: '2305.07759' } as const;
+    expect((await papers.paper(ref)).title).toBe('Paper 2305.07759');
+    expect(await papers.read(ref)).toEqual(PDF);
+    expect(asked).toEqual(['https://arxiv.org/pdf/2305.07759']);
+    expect(papers.file(ref)).toBe(join(where, 'arxiv', '2305.07759.pdf'));
   });
 
   it('keeps nothing when the answer is a web page, an error or too large', async () => {

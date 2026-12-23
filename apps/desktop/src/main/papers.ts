@@ -3,12 +3,13 @@ import { dirname, join } from 'node:path';
 import { app, net } from 'electron';
 import { PAPERS, paperPdf, type Paper } from '@trainloss/models';
 import { paperKey, type PaperRef } from '@shared/papers';
+import { readPaperDetails } from './hub';
 
 /**
- * Papers open in the PDF viewer from a copy kept in the app's data folder. A built-in
- * paper's copy is downloaded from its open source (arXiv, the publisher's open archive or
- * the authors' own page) the first time it is opened; a model entry's paper may also be a
- * PDF the user gave the agent, kept when the entry was saved.
+ * Papers open in the PDF viewer from a copy kept in the app's data folder. The copy is
+ * downloaded from the paper's open source (arXiv, the publisher's open archive or the
+ * authors' own page) the first time it is opened; a model entry's paper may also be a PDF
+ * the user gave the agent, kept when the entry was saved.
  */
 
 export const MAX_PAPER_BYTES = 100 * 1024 * 1024;
@@ -69,22 +70,37 @@ export class PaperStore {
     private readonly fetcher: Fetcher,
     /** A model entry's paper, by the entry and the paper's id. */
     private readonly customPaper: (model: string, id: string) => Promise<Paper | null>,
+    /** What is known of a paper on arXiv, by its number. */
+    private readonly arxivPaper: (id: string) => Promise<Paper>,
   ) {}
 
   /** Where a paper's copy is kept. */
   file(ref: PaperRef): string {
-    return ref.kind === 'builtin'
-      ? join(this.folder, `${ref.id}.pdf`)
-      : join(this.folder, 'custom', ref.model, `${ref.id}.pdf`);
+    switch (ref.kind) {
+      case 'builtin':
+        return join(this.folder, `${ref.id}.pdf`);
+      case 'custom':
+        return join(this.folder, 'custom', ref.model, `${ref.id}.pdf`);
+      case 'arxiv':
+        return join(this.folder, 'arxiv', `${ref.id}.pdf`);
+    }
   }
 
   async paper(ref: PaperRef): Promise<Paper> {
-    const found =
-      ref.kind === 'builtin'
-        ? (PAPERS.get(ref.id) ?? null)
-        : await this.customPaper(ref.model, ref.id);
+    const found = await this.find(ref);
     if (!found) throw new Error(`There is no paper ${paperKey(ref)}`);
     return found;
+  }
+
+  private find(ref: PaperRef): Promise<Paper | null> | Paper | null {
+    switch (ref.kind) {
+      case 'builtin':
+        return PAPERS.get(ref.id) ?? null;
+      case 'custom':
+        return this.customPaper(ref.model, ref.id);
+      case 'arxiv':
+        return this.arxivPaper(ref.id);
+    }
   }
 
   /** True when the paper can be read: it has a copy here or an open one to download. */
@@ -178,6 +194,24 @@ export class PaperStore {
   }
 }
 
+/** A paper as the Hub lists it. One it does not know still opens, by its number. */
+async function describeArxivPaper(id: string): Promise<Paper> {
+  const listed = await readPaperDetails(id).catch(() => null);
+  const [first = '', ...others] = listed?.authors ?? [];
+  return {
+    id,
+    title: listed?.title ?? `arXiv ${id}`,
+    authors: others.length ? `${first} et al.` : first,
+    // The first two digits of an arXiv number are the year it was submitted in.
+    year: listed?.published
+      ? new Date(listed.published).getFullYear()
+      : 2000 + Number(id.slice(0, 2)),
+    venue: 'arXiv',
+    identifier: `arXiv:${id}`,
+    contribution: listed?.summary ?? '',
+  };
+}
+
 let store: PaperStore | null = null;
 let lookup: (model: string, id: string) => Promise<Paper | null> = async () => null;
 
@@ -191,6 +225,7 @@ export function papers(): PaperStore {
     join(app.getPath('userData'), 'papers'),
     (url, signal) => net.fetch(url, { signal, redirect: 'follow' }),
     (model, id) => lookup(model, id),
+    describeArxivPaper,
   );
   return store;
 }
