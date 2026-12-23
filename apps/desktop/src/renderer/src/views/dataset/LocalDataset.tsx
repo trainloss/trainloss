@@ -1,11 +1,11 @@
 import { LANDMARK_MODELS } from '@trainloss/models';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { hubSource, parseModelSource } from '@shared/models';
-import { errorMessage, invoke } from '../../lib/bridge';
+import { errorMessage } from '../../lib/bridge';
 import { count, formatBytes } from '../../lib/format';
 import { basename, relativeTo } from '../../lib/paths';
 import { missingPackagesOf } from '../../state/engine';
-import { useWorkspace } from '../../state/workspace';
+import { followLibrary, useLibrary } from '../../state/library';
 import { useTabScroll, useTabState } from '../../state/tab-memory';
 import { InstallButton } from '../model/InstallButton';
 import { Bars } from './Bars';
@@ -14,13 +14,18 @@ import styles from './DatasetEditor.module.css';
 import { LengthChart } from './LengthChart';
 import {
   loadFields,
+  loadRows,
   measuredRows,
   PROFILE_MEASURES,
   runProfile,
   type DatasetFields,
   type DatasetProfile,
+  type FileRows,
   type ProfileMeasure,
 } from './profile';
+import { RowsTable } from './RowsTable';
+import { useRows } from './useRows';
+import { Select } from '../../ui/Select';
 import { tip } from '../../ui/Tooltip';
 
 interface Failure {
@@ -32,31 +37,59 @@ function failure(error: unknown): Failure {
   return { message: errorMessage(error), missingPackages: missingPackagesOf(error) };
 }
 
-/** Models whose tokenizer can count tokens: ones in the open folder, then landmarks. */
+/** Models whose tokenizer can count tokens: ones on this computer, then landmarks. */
 function useTokenizerChoices(): { value: string; label: string }[] {
-  const [local, setLocal] = useState<string[]>([]);
-  const root = useWorkspace((state) => state.workspace?.root ?? null);
-  useEffect(() => {
-    let cancelled = false;
-    invoke('models:scan').then(
-      (scan) => {
-        if (!cancelled) setLocal(scan.workspace);
-      },
-      () => undefined,
-    );
-    return () => {
-      cancelled = true;
-    };
-  }, [root]);
-  return useMemo(
-    () => [
-      ...local.map((path) => ({
-        value: path,
-        label: root ? relativeTo(root, path) || basename(path) : basename(path),
-      })),
-      ...LANDMARK_MODELS.map((model) => ({ value: hubSource(model.id), label: model.name })),
-    ],
-    [local, root],
+  const models = useLibrary((state) => state.models);
+  useEffect(followLibrary, []);
+  return useMemo(() => {
+    const here = models
+      .filter(({ place }) => place !== 'recent')
+      .map(({ source, name }) => ({ value: source, label: name }));
+    const known = new Set(here.map(({ value }) => value));
+    const landmarks = LANDMARK_MODELS.map((model) => ({
+      value: hubSource(model.id),
+      label: model.name,
+    }));
+    return [...here, ...landmarks.filter(({ value }) => !known.has(value))];
+  }, [models]);
+}
+
+/** The rows of the dataset, one of its files at a time. */
+function LocalRows({ path, attempt }: { path: string; attempt: number }) {
+  const [file, setFile] = useTabState<string | null>('file', null);
+  const rows = useRows<Failure>(JSON.stringify([path, file, attempt]), (offset, text) =>
+    loadRows(path, file, offset, text).then(
+      (value) => ({ ok: true as const, value }),
+      (error: unknown) => ({ ok: false as const, failure: failure(error) }),
+    ),
+  );
+  const [files, setFiles] = useState<string[]>([]);
+  const page = rows.page as FileRows | null;
+  if (page && page.files.length !== files.length) setFiles(page.files);
+  return (
+    <section className={styles.section}>
+      <h3 className={styles.heading}>Rows</h3>
+      <RowsTable
+        rows={rows}
+        searchable
+        controls={
+          files.length > 1 ? (
+            <Select
+              label="File"
+              value={file ?? files[0]!}
+              options={files.map((name) => ({ value: name, label: name }))}
+              onChange={setFile}
+            />
+          ) : null
+        }
+      >
+        {rows.failure ? (
+          <p className={styles.note} role="alert">
+            {rows.failure.message}
+          </p>
+        ) : null}
+      </RowsTable>
+    </section>
   );
 }
 
@@ -208,6 +241,9 @@ export function LocalDataset({ path }: { path: string }) {
         ) : null}
         {!profile && !error ? <p className={styles.note}>Reading dataset</p> : null}
       </header>
+
+      {/* A missing package is asked for once, above. */}
+      {error?.missingPackages.length ? null : <LocalRows path={path} attempt={attempt} />}
 
       {profile ? (
         <div className={loading ? styles.stale : undefined}>

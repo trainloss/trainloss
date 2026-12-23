@@ -1,3 +1,4 @@
+import { ROWS_PER_PAGE, type TablePage } from '@shared/hub';
 import { callEngine } from '../../state/engine';
 
 export interface DatasetFields {
@@ -41,6 +42,22 @@ export function runProfile(
   tokenizer: Record<string, string> | null,
 ): Promise<DatasetProfile> {
   return callEngine<DatasetProfile>('dataset.profile', { path, groupField, tokenizer });
+}
+
+/** One page of the rows in one of a dataset's files. */
+export interface FileRows extends TablePage {
+  /** Every data file of the dataset, by its path below the dataset's folder. */
+  files: string[];
+  file: string;
+}
+
+export function loadRows(
+  path: string,
+  file: string | null,
+  offset: number,
+  query: string,
+): Promise<FileRows> {
+  return callEngine<FileRows>('dataset.rows', { path, file, offset, limit: ROWS_PER_PAGE, query });
 }
 
 export interface MeasuredRow {

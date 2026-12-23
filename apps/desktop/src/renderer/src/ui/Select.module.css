@@ -1,0 +1,43 @@
+.select {
+  height: 26px;
+  min-width: 0;
+  max-width: 220px;
+  padding: 0 24px 0 9px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius-md);
+  background-color: var(--bg-input);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a92a0' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-position: right 7px center;
+  background-repeat: no-repeat;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  outline: none;
+  appearance: none;
+  field-sizing: content;
+}
+
+.select:hover:not(:disabled) {
+  border-color: var(--ink-3);
+  color: var(--ink);
+}
+
+.select:focus-visible {
+  border-color: var(--focus);
+}
+
+.select[data-set] {
+  border-color: var(--ink-3);
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.select:disabled {
+  opacity: 0.5;
+}
+
+.select option {
+  background: var(--bg-raised);
+  color: var(--ink);
+  font-weight: 400;
+}

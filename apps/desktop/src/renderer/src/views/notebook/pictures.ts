@@ -24,9 +24,17 @@ export function pictureFile(address: string, folder: string): string {
   return path.startsWith('/') ? path : joinPath(folder, path);
 }
 
+/** A picture of unknown type. Only SVG has to be named; the browser tells the others apart. */
+export function pictureBlob(bytes: Uint8Array): Blob {
+  const start = new TextDecoder().decode(bytes.subarray(0, 256)).trimStart();
+  const drawing = start.startsWith('<svg') || start.startsWith('<?xml');
+  return new Blob([bytes as BlobPart], drawing ? { type: 'image/svg+xml' } : {});
+}
+
 /**
- * Loads the pictures that `root` names by file. One that cannot be shown says why in its
- * place. Returns a function that lets the loaded ones go.
+ * Loads the pictures that `root` names by file, and those of a card from the Hub. One that
+ * cannot be shown says why in its place, or leaves its description there. Returns a function
+ * that lets the loaded ones go.
  */
 export function loadPictures(root: HTMLElement, folder: string | null): () => void {
   const urls: string[] = [];
@@ -54,6 +62,18 @@ export function loadPictures(root: HTMLElement, folder: string | null): () => vo
         image.src = url;
       })
       .catch((error: unknown) => live && fail(errorMessage(error)));
+  }
+  for (const image of root.querySelectorAll<HTMLImageElement>('img[data-hub-src]')) {
+    const drop = () => live && image.replaceWith(image.alt);
+    invoke('hub:picture', image.dataset['hubSrc']!)
+      .then((result) => {
+        if (!live) return;
+        if (!result.ok) return drop();
+        const url = URL.createObjectURL(pictureBlob(result.value));
+        urls.push(url);
+        image.src = url;
+      })
+      .catch(drop);
   }
   return () => {
     live = false;
