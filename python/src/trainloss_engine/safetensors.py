@@ -7,10 +7,8 @@ the Hugging Face Hub are read with HTTP range requests.
 from __future__ import annotations
 
 import json
-import os
 import struct
 import threading
-import urllib.request
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -20,10 +18,10 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from .hub import open_file
 from .rpc import INVALID_PARAMS, EngineError
 
 MAX_HEADER_BYTES = 100 * 1024 * 1024
-HUB = "https://huggingface.co"
 # Tensors downloaded from the Hub stay in memory up to this size, so that the statistics,
 # unit norms and matrix view of one tensor share a single download.
 HUB_CACHE_BYTES = 128 * 1024 * 1024
@@ -158,13 +156,8 @@ class HubSource(Source):
         self._cached_bytes = 0
 
     def _get(self, file: str, start: int, end: int) -> bytes:
-        url = f"{HUB}/{self.repo}/resolve/{self.revision}/{file}"
-        headers = {"Range": f"bytes={start}-{end}", "User-Agent": "trainloss-engine"}
-        token = os.environ.get("HF_TOKEN")
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
-        request = urllib.request.Request(url, headers=headers)
-        with urllib.request.urlopen(request, timeout=120) as response:
+        headers = {"Range": f"bytes={start}-{end}"}
+        with open_file(self.repo, self.revision, file, headers) as response:
             data: bytes = response.read()
         expected = end - start + 1
         # A server that ignores Range sends the whole file.

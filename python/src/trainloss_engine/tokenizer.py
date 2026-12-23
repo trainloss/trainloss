@@ -11,17 +11,16 @@ the input text.
 from __future__ import annotations
 
 import json
-import os
 import threading
-import urllib.request
+import urllib.error
 from pathlib import Path
 from typing import Any
 
 from tokenizers import Tokenizer
 
+from .hub import cached_file, open_file
 from .rpc import INVALID_PARAMS, EngineError, method
 
-HUB = "https://huggingface.co"
 MAX_TEXT = 20_000
 MAX_MERGE_WORDS = 64
 
@@ -38,15 +37,11 @@ def _read_tokenizer_json(source: dict[str, Any]) -> tuple[tuple[str, ...], str]:
         return ("local", str(path), str(path.stat().st_mtime_ns)), path.read_text(encoding="utf-8")
     if kind == "hub" and isinstance(source.get("repo"), str):
         revision = str(source.get("revision") or "main")
-        url = f"{HUB}/{source['repo']}/resolve/{revision}/tokenizer.json"
-        headers = {"User-Agent": "trainloss-engine"}
-        token = os.environ.get("HF_TOKEN")
-        if token:
-            headers["Authorization"] = f"Bearer {token}"
+        cached = cached_file(source["repo"], revision, "tokenizer.json")
+        if cached:
+            return ("hub", source["repo"], revision), cached.read_text(encoding="utf-8")
         try:
-            with urllib.request.urlopen(
-                urllib.request.Request(url, headers=headers), timeout=120
-            ) as response:
+            with open_file(source["repo"], revision, "tokenizer.json") as response:
                 text: str = response.read().decode("utf-8")
         except urllib.error.HTTPError as error:
             if error.code == 404:
