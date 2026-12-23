@@ -50,6 +50,7 @@ import { NetworkWorkbench, type WorkbenchModel } from './network/NetworkWorkbenc
 import { NetworkEditor } from './NetworkEditor';
 import { NotebookModelEditor } from './NotebookModel';
 import { PapersSection } from './PapersView';
+import { ShowInSearch } from './ShowInSearch';
 import { SidePanel } from './SidePanel';
 import { TokenizerSection } from './TokenizerSection';
 import { TransformerExport } from './transformer/TransformerCode';
@@ -333,6 +334,7 @@ function Inspector({
           ) : (
             <p className={styles.note}>{infoError ?? 'Reading'}</p>
           )}
+          <ShowInSearch repo={repo} />
         </section>
       ) : null}
 
@@ -549,7 +551,7 @@ function TransformerEditor({ source, custom }: { source: string; custom?: Custom
       const reason = info.config
         ? 'TrainLoss has no description of this architecture'
         : 'The model has no config.json';
-      return <NetworkEditor info={info} reason={reason} />;
+      return <NetworkEditor info={info} repo={repo} reason={reason} />;
     }
     if (infoError) return <EmptyState message={infoError} />;
     if (info && !info.config) {

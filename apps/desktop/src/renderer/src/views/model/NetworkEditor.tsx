@@ -10,6 +10,7 @@ import { Rows } from './InspectorParts';
 import styles from './ModelEditor.module.css';
 import { NetworkCanvas } from './NetworkCanvas';
 import { moduleRows, NETWORK_COMPONENT_LABELS } from './network-describe';
+import { ShowInSearch } from './ShowInSearch';
 import { SidePanel } from './SidePanel';
 import { tip } from '../../ui/Tooltip';
 
@@ -59,11 +60,18 @@ export function Parameters({ total, components }: { total: number; components: C
   );
 }
 
+interface NetworkEditorProps {
+  info: ModelInfo;
+  /** The model's repository on the Hugging Face Hub, if it has one. */
+  repo: string | null;
+  reason: string | null;
+}
+
 /**
  * A checkpoint whose architecture TrainLoss has no description for, drawn from the
  * names and shapes of its tensors.
  */
-function CheckpointNetworkView({ info, reason }: { info: ModelInfo; reason: string | null }) {
+export function NetworkEditor({ info, repo, reason }: NetworkEditorProps) {
   const network = useMemo(() => networkFromTensors(info.tensors), [info]);
   const layout = useMemo(() => checkpointLayout(network), [network]);
   const [selected, setSelected] = useTabState<NetworkTarget | null>('selected', null);
@@ -144,12 +152,9 @@ function CheckpointNetworkView({ info, reason }: { info: ModelInfo; reason: stri
               ...(info.revision ? ([['Revision', info.revision.slice(0, 12)]] as DetailRow[]) : []),
             ]}
           />
+          <ShowInSearch repo={repo} />
         </section>
       </SidePanel>
     </div>
   );
-}
-
-export function NetworkEditor({ info, reason }: { info: ModelInfo; reason: string | null }) {
-  return <CheckpointNetworkView info={info} reason={reason} />;
 }
