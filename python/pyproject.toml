@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "trainloss-engine"
-version = "0.1.0"
+version = "0.2.0"
 description = "The Python process behind the TrainLoss desktop app: model inspection, weight statistics, tokenization and inference traces."
 readme = "README.md"
 license = "Apache-2.0"

@@ -17,7 +17,7 @@ interface Release {
 
 const RELEASES: Release[] = [
   {
-    version: '0.1.0',
+    version: '0.2.0',
     title: 'Introducing TrainLoss',
     intro:
       'TrainLoss is the workbench for machine learning workloads: training code, notebooks, training runs and views of the models they produce, in one app.',
