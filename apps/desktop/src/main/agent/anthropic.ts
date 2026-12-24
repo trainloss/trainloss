@@ -7,8 +7,8 @@ type MessageParam = Anthropic.Beta.BetaMessageParam;
 type ToolParam = Anthropic.Beta.BetaTool;
 
 const MAX_TOKENS = 64_000;
-/** Turns whose tool input could not be parsed are tried again this many times. */
-const JSON_RETRIES = 2;
+/** A reply that breaks off part-way is asked for again this many times. */
+const RETRIES = 2;
 
 export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
 
@@ -203,12 +203,14 @@ export function anthropicProvider(options: AnthropicOptions): Provider {
         try {
           message = await stream.finalMessage();
         } catch (error) {
-          // With eager input streaming, a tool input that is not valid JSON fails the
-          // stream. Only that case is tried again; API errors and aborts are not.
+          // A reply breaks off when its connection drops or, with eager input streaming,
+          // when a tool input is not valid JSON. Other API errors would only repeat, and
+          // the SDK itself tries again when no reply begins.
+          const dropped = stream.response && error instanceof Anthropic.APIConnectionError;
           if (
-            error instanceof Anthropic.APIError ||
+            (error instanceof Anthropic.APIError && !dropped) ||
             request.signal.aborted ||
-            attempt >= JSON_RETRIES
+            attempt >= RETRIES
           ) {
             throw error;
           }
@@ -231,13 +233,14 @@ export function anthropicProvider(options: AnthropicOptions): Provider {
           native: content,
         };
         const usage = usageOf(message.usage);
+        const details = message.stop_details;
         switch (message.stop_reason) {
           case 'refusal':
             return {
               turn,
               stop: 'refusal',
               model: message.model,
-              detail: message.stop_details?.category ?? undefined,
+              detail: (details?.type === 'refusal' && details.category) || undefined,
               usage,
             };
           case 'max_tokens':

@@ -29,7 +29,7 @@
     "@lydell/node-pty": "^1.1.0"
   },
   "devDependencies": {
-    "@anthropic-ai/sdk": "^1.16.0",
+    "@anthropic-ai/sdk": "^1.25.0",
     "@codemirror/autocomplete": "^6.20.4",
     "@codemirror/commands": "^6.11.2",
     "@codemirror/lang-css": "^6.3.1",
@@ -59,7 +59,7 @@
     "katex": "^0.19.1",
     "lucide-react": "^1.94.0",
     "marked": "^18.4.4",
-    "openai": "^7.67.0",
+    "openai": "^7.82.1",
     "pdfjs-dist": "6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
