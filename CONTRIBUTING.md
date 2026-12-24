@@ -97,11 +97,11 @@ These rules apply to all text in the app, the website, the documentation and leg
 
 Maintainers release from `main`:
 
-1. Set the new version in `apps/desktop/package.json` and `python/pyproject.toml`, and commit it as `chore: release 0.2.0`.
+1. Set the new version in `apps/desktop/package.json`, `python/pyproject.toml` and `python/src/trainloss_engine/__init__.py`, describe the release in `apps/website/src/app/changelog/page.tsx`, and commit it as `chore: release 0.2.0`.
 2. Tag the commit and push the tag: `git tag v0.2.0` and `git push origin v0.2.0`.
-3. The Package workflow builds the installers on each operating system, signs the AppImage and the checksums, and drafts a release with the Windows installer, the Linux AppImage, their checksums and the signatures. Read the drafted notes, then publish the release.
+3. The Package workflow builds the Windows installer and the Linux AppImage, signs the AppImage and the checksums, and drafts a release with the installers, their checksums and the signatures. Read the drafted notes, then publish the release.
 
-The signatures are made with the TrainLoss release key. Its public part is `apps/website/public/release-key.asc`, which the website serves, and the `RELEASE_SIGNING_KEY` repository secret holds the subkey that signs. To try the packaging and the signing without a release, run the Package workflow by hand.
+The signatures are made with the TrainLoss release key. Its public part is `apps/website/public/release-key.asc`, which the website serves, and the `RELEASE_SIGNING_KEY` repository secret holds the subkey that signs. To try the packaging and the signing without a release, run the Package workflow by hand. It then packages the app on macOS too, which a release does not include.
 
 ## License
 

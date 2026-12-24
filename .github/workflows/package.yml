@@ -1,6 +1,7 @@
 # Builds the installers on each operating system and signs the Linux app and the checksums
-# with the TrainLoss release key. A version tag (v0.1.0) also gathers the Windows and Linux
-# installers into a draft release, which a maintainer reviews and publishes on GitHub.
+# with the TrainLoss release key. A version tag (v0.1.0) builds only for Windows and Linux and
+# gathers the installers into a draft release, which a maintainer reviews and publishes on
+# GitHub.
 name: Package
 
 on:
@@ -19,6 +20,10 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
+        exclude:
+          # The macOS build only checks that the app packages. A release does not include it,
+          # so it does not wait for a Mac.
+          - os: ${{ github.ref_type == 'tag' && 'macos-latest' }}
     env:
       # The Windows and macOS builds are not code-signed.
       CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -57,8 +62,8 @@ jobs:
   sign:
     name: Sign the Linux app and the checksums
     needs: package
-    # Runs without the macOS build too, which is not released and may get no machine. Forks do
-    # not have the signing key, so they stop after the installers.
+    # Runs without the macOS build too, which may get no machine. Forks do not have the signing
+    # key, so they stop after the installers.
     if: ${{ !cancelled() && github.repository == 'trainloss/trainloss' }}
     runs-on: ubuntu-latest
     steps:
