@@ -106,13 +106,24 @@ export class AgentService {
   state(): AgentState {
     return {
       conversation: this.record && this.saved(this.record) ? summaryOf(this.record) : null,
-      choice: this.choice,
+      choice: this.current(),
       items: this.record?.items ?? [],
       running: this.running,
       status: this.status,
       waiting: this.waiting,
       earlier: this.earlier,
     };
+  }
+
+  /**
+   * The connection and model the next message goes to. A conversation stays on the
+   * connection it started on, also when another one becomes the default.
+   */
+  private current(): AgentChoice {
+    const record = this.record;
+    return record?.connectionId
+      ? { connectionId: record.connectionId, model: record.model }
+      : this.choice;
   }
 
   private saved(record: ConversationRecord): boolean {
@@ -303,6 +314,7 @@ export class AgentService {
     const outcome = await this.hooks.backend.turn(record, before, message, context, sink, signal);
     this.flush();
     if (outcome.connectionId) record.connectionId = outcome.connectionId;
+    this.hooks.update({ choice: this.current() });
     if (outcome.context) record.context = outcome.context;
     record.updatedAt = new Date().toISOString();
     noteSeen(record, outcome, record.items.length);
@@ -355,11 +367,8 @@ export class AgentService {
   }
 
   /** Retires the live conversation and opens a new one on `standingText`. */
-  private async rotate(standingText: string | null): Promise<void> {
+  private async rotate(standingText: string | null, choice = this.current()): Promise<void> {
     const old = this.record;
-    const choice: AgentChoice = old
-      ? { connectionId: old.connectionId, model: old.model }
-      : this.choice;
     if (old && this.saved(old)) {
       old.retired = true;
       await this.hooks.store.save(old, { current: false });
@@ -429,7 +438,8 @@ export class AgentService {
       this.announce();
       return;
     }
-    await this.rotate(null);
+    // On the connection picked in the panel, or else on the default one.
+    await this.rotate(null, this.choice);
   }
 
   /** Starts a new conversation that carries the work over, as /handoff does. */

@@ -380,7 +380,10 @@ function Picker({ disabled }: { disabled: boolean }) {
   const choice = useAgent((state) => state.choice);
   const connections = useConnections((state) => state.state);
   const models = useConnections((state) => state.models);
-  const current = connections ? connectionById(choice.connectionId) : null;
+  // A conversation whose connection was removed goes on with the default one.
+  const current = connections
+    ? (connectionById(choice.connectionId) ?? connectionById(null))
+    : null;
 
   useEffect(() => {
     if (current && !notReady(current)) loadModels(current.id);

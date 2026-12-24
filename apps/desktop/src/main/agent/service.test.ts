@@ -24,7 +24,14 @@ interface Fake {
   sizes: (ContextSize | null)[];
   handoff: { text: string; error: string | null };
   compact: { before: number | null; after: number | null; error: string | null };
-  turns: { conversation: string; text: string; standing: string | null }[];
+  turns: {
+    conversation: string;
+    text: string;
+    standing: string | null;
+    connection: string | null;
+  }[];
+  /** The connection a conversation without one runs on. */
+  fallback: string;
   prompts: string[];
   approve?: boolean;
 }
@@ -36,12 +43,19 @@ function setup(mode: ConversationMode = 'auto', askPercent = 45) {
     compact: { before: 90_000, after: 4_000, error: null },
     turns: [],
     prompts: [],
+    fallback: 'c1',
   };
   const updates: AgentUpdate[] = [];
   const store = new ConversationStore(folder);
   const backend: Backend = {
     async turn(record, _items, text, _context, sink, signal): Promise<TurnOutcome> {
-      fake.turns.push({ conversation: record.id, text, standing: record.standingText });
+      const connectionId = record.connectionId ?? fake.fallback;
+      fake.turns.push({
+        conversation: record.id,
+        text,
+        standing: record.standingText,
+        connection: connectionId,
+      });
       if (fake.approve !== undefined) {
         const tool = {
           kind: 'tool' as const,
@@ -58,7 +72,7 @@ function setup(mode: ConversationMode = 'auto', askPercent = 45) {
       }
       if (signal.aborted)
         return {
-          connectionId: 'c1',
+          connectionId,
           api: true,
           model: 'm',
           context: null,
@@ -73,7 +87,7 @@ function setup(mode: ConversationMode = 'auto', askPercent = 45) {
         model: 'm',
       });
       return {
-        connectionId: 'c1',
+        connectionId,
         api: true,
         model: 'm',
         context: fake.sizes.shift() ?? null,
@@ -316,6 +330,43 @@ describe('AgentService', () => {
     await again.service.load();
     expect(again.service.state().conversation!.id).toBe(first);
     expect(fake.turns).toHaveLength(2);
+  });
+
+  it('names the connection a conversation is on after another becomes the default', async () => {
+    const { service, fake, updates } = setup('off');
+    await service.load();
+    await service.send('one', {});
+    fake.fallback = 'c2';
+    expect(service.state().choice).toEqual({ connectionId: 'c1', model: '' });
+    expect(updates.findLast((update) => update.choice)?.choice?.connectionId).toBe('c1');
+    await service.send('two', {});
+    // A new one starts on the default, which null stands for.
+    await service.newConversation();
+    expect(service.state().choice.connectionId).toBeNull();
+    await service.send('three', {});
+    expect(service.state().choice.connectionId).toBe('c2');
+    expect(fake.turns.map((turn) => turn.connection)).toEqual(['c1', 'c1', 'c2']);
+  });
+
+  it('starts a new conversation on the connection picked in the panel', async () => {
+    const { service, fake } = setup('off');
+    await service.load();
+    await service.setChoice({ connectionId: 'c3', model: 'big' });
+    await service.send('one', {});
+    await service.newConversation();
+    expect(service.state().choice).toEqual({ connectionId: 'c3', model: 'big' });
+    await service.send('two', {});
+    expect(fake.turns.map((turn) => turn.connection)).toEqual(['c3', 'c3']);
+  });
+
+  it('hands off to a conversation on the same connection, whatever the default is', async () => {
+    const { service, fake } = setup('off');
+    await service.load();
+    await service.send('one', {});
+    fake.fallback = 'c2';
+    await service.send('/handoff', {});
+    await service.send('two', {});
+    expect(fake.turns.map((turn) => turn.connection)).toEqual(['c1', 'c1']);
   });
 
   it('forgets the measured size when the conversation moves to another connection', async () => {
