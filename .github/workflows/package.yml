@@ -37,6 +37,14 @@ jobs:
       - run: pnpm --filter @trainloss/desktop exec electron-builder --publish never
       - name: Check the packaged app
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}node apps/desktop/scripts/check-package.cjs
+      # On Windows, the check above starts the unpacked build. This one runs the installer and
+      # starts the app it leaves, as on a user's computer.
+      - name: Check the installed app
+        if: runner.os == 'Windows'
+        run: |
+          $installer = (Get-Item apps/desktop/release/*.exe).FullName
+          Start-Process $installer -ArgumentList '/S' -Wait
+          node apps/desktop/scripts/check-package.cjs --app "$env:LOCALAPPDATA\Programs\TrainLoss\TrainLoss.exe"
       - uses: actions/upload-artifact@v7
         with:
           name: trainloss-${{ runner.os }}
