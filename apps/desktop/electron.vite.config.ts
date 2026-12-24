@@ -65,11 +65,15 @@ function katexFonts(): Plugin {
   };
 }
 
+/** Lists the licenses of the bundled libraries, which electron-builder puts beside the app. */
+const license = { fileName: 'licenses.md' };
+
 export default defineConfig({
   main: {
     resolve: {
       alias: { '@shared': fromHere('./src/shared') },
     },
+    build: { license },
   },
   preload: {
     resolve: {
@@ -86,6 +90,7 @@ export default defineConfig({
     plugins: [react(), pdfjsData(), katexFonts()],
     build: {
       minify: true,
+      license,
       // Fonts stay files: the content security policy allows fonts from the app itself,
       // not data: URLs.
       assetsInlineLimit: (file: string) =>

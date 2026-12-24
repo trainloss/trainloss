@@ -10,6 +10,8 @@ directories:
   buildResources: resources
 files:
   - out/**/*
+  # Copied beside the app instead, under extraResources.
+  - '!out/*/licenses.md'
   - package.json
   # The window icon on Windows and Linux, which the main process reads from here.
   - resources/icon.png
@@ -34,6 +36,14 @@ extraResources:
     to: engine
     filter:
       - '**/*.py'
+  # The licenses of TrainLoss and of the libraries built into its code, which the build lists.
+  # Electron and Chromium bring their own.
+  - from: ../../LICENSE
+    to: licenses/TrainLoss.txt
+  - from: out/main/licenses.md
+    to: licenses/main-process.md
+  - from: out/renderer/licenses.md
+    to: licenses/interface.md
 win:
   target: nsis
   # No spaces, so the file keeps its name as a release download.

@@ -200,4 +200,4 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Everyone 
 
 ## License
 
-TrainLoss is licensed under the [Apache License 2.0](LICENSE).
+TrainLoss is licensed under the [Apache License 2.0](LICENSE). The licenses of the libraries built into the app are in its `resources/licenses` folder.
