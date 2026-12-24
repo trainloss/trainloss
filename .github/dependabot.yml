@@ -1,11 +1,29 @@
 version: 2
-updates:
-  - package-ecosystem: github-actions
-    directory: /
+
+# All updates come in one pull request a month. A new version waits a week first, so that a
+# bad release has time to be found.
+multi-ecosystem-groups:
+  monthly-updates:
     schedule:
-      interval: weekly
+      interval: monthly
+
+updates:
   - package-ecosystem: npm
     directory: /
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
+    patterns: ['*']
+    multi-ecosystem-group: monthly-updates
+    cooldown:
+      default-days: 7
+    ignore:
+      # The types describe the Node.js inside Electron, so they stay on its major version.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+      # typescript-eslint supports TypeScript up to 6.0.
+      - dependency-name: typescript
+        update-types: ['version-update:semver-major', 'version-update:semver-minor']
+  - package-ecosystem: github-actions
+    directory: /
+    patterns: ['*']
+    multi-ecosystem-group: monthly-updates
+    cooldown:
+      default-days: 7
