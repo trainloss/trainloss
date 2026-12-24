@@ -2,6 +2,11 @@
   color: var(--focus);
 }
 
+/* A tab in code is as wide as in the editor. */
+.rich pre {
+  tab-size: 4;
+}
+
 /* A formula shows its source while KaTeX loads, and for good when KaTeX cannot read it. */
 .rich [data-math]:not([data-set]) {
   color: var(--ink-2);
